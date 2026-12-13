@@ -20,7 +20,8 @@ import { SIGNED_IN_AS, startAt, takeSignedInAs } from '../core/signedin'
 import { releaseApplicantKey } from '../core/direct'
 import type { SignedIn } from '../core/guestjoin'
 import { CheckIcon } from './icons'
-import { accessState, isAdmin, loadAccessInfo, myGrant, onAccessInfo } from '../core/access'
+import { accessState, agentOwner, isAdmin, loadAccessInfo, myGrant, onAccessInfo, remoteAppsOn } from '../core/access'
+import { isGuest } from '../core/invite'
 import { wipe } from '../core/db'
 import { accounts, activeId, allAccounts, discardActiveFor, dropActive, dropSlot, forgetAll, noteAccount, outboxCountOf, readOf, slotAge, takeAlready } from '../core/accounts'
 import { roleBadge } from '../core/roles'
@@ -63,6 +64,7 @@ const Admin = lazyOf(() => import('./Admin'), 'Admin')
 const AboutBelfry = lazyOf(() => import('./Accounts'), 'AboutBelfry')
 const AccountsScreen = lazyOf(() => import('./Accounts'), 'AccountsScreen')
 const Diagnostics = lazyOf(() => import('./Accounts'), 'Diagnostics')
+const RemoteAppsScreen = lazyOf(() => import('./RemoteApps'), 'RemoteAppsScreen')
 const BelfryEventsScreen = lazyOf(() => import('./BelfryEvents'), 'BelfryEventsScreen')
 const BrandingScreen = lazyOf(() => import('./Branding'), 'BrandingScreen')
 const ChannelInfo = lazyOf(() => import('./ChannelInfo'), 'ChannelInfo')
@@ -456,6 +458,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   else if (section === 'me' && a === 'privacy') view = <Privacy />
   else if (section === 'me' && a === 'branding' && THEME === 'belfry') view = <BrandingScreen />
   else if (section === 'me') view = <Me session={session} onSignOut={onSignOut} />
+  else if (section === 'accounts' && a === 'apps' && remoteAppsOn() && !isGuest(me()) && !agentOwner(me())) view = <RemoteAppsScreen key={b ?? ''} id={b ? decodeURIComponent(b) : undefined} />
   else if (section === 'accounts') view = <AccountsScreen link={a === 'link'} />
   else if (section === 'about' && a === 'diagnostics') view = <Diagnostics />
   else if (section === 'about') view = <AboutBelfry />

@@ -64,6 +64,11 @@ export async function loadAccessInfo(): Promise<AccessInfo | null> {
       belfryAdmins = doc.admins.filter((k) => /^[0-9a-f]{64}$/.test(k))
       await kvSet('belfry-admins', belfryAdmins)
     }
+    if (res.ok) { // "Use another Nostr app" (docs/remote-apps.md): only where a bunker link can be made (server 663b3e3)
+      const ra = (doc as { remote_apps?: { bunker?: unknown } }).remote_apps
+      remoteBunker = !!ra && typeof ra === 'object' && ra.bunker === true
+      try { localStorage.setItem(REMOTE_KEY, remoteBunker ? '1' : '0') } catch { /* private mode */ }
+    }
     if (res.ok) setDomains((doc as { domains?: unknown }).domains) // the belfry's names: primary, also, redirects (config.ts)
     if (res.ok) { // members' own agents: agent key → its member's key (absent when there are none)
       belfryAgents = doc.agents && typeof doc.agents === 'object' ? doc.agents : {}
@@ -131,6 +136,12 @@ let belfryAgents: Record<string, string> = {}
 export const agentOwner = (pubkey: string): string | undefined => belfryAgents[pubkey]
 /** Every member's own agent → its member (belfry.json "agents"). */
 export const agentOwners = (): Record<string, string> => ({ ...belfryAgents })
+const REMOTE_KEY = 'belfry-remote-apps'
+let remoteBunker = (() => { try { return localStorage.getItem(REMOTE_KEY) === '1' } catch { return false } })()
+/** belfry.json remote_apps.bunker: the belfry makes bunker links (Accounts › Use another Nostr app). */
+export const remoteAppsOn = () => remoteBunker
+/** Tests and the demo only. */
+export function demoSetRemoteApps(on: boolean) { remoteBunker = on }
 let agentNames: Record<string, string> = {}
 /** The name an agent's owner gave it (shown before its own profile name), or undefined. */
 export const agentGivenName = (pk: string): string | undefined => agentNames[pk]

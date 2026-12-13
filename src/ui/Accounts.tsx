@@ -18,8 +18,10 @@ import { lastCatchUp, me } from '../core/sync'
 import { allSocks, sendTraces } from '../core/conn'
 import { Avatar, back, Btn, Form, go, Sheet, useWide } from './common'
 import { useCommunityName } from './community'
-import { CheckIcon, ChevronRightIcon, CloseIcon, GlobeIcon, PeopleIcon, PhoneIcon, QrIcon } from './icons'
+import { CheckIcon, ChevronRightIcon, CloseIcon, GlobeIcon, PeopleIcon, KeyIcon, PhoneIcon, QrIcon } from './icons'
 import { Arms } from './Login'
+import { agentOwner, remoteAppsOn } from '../core/access'
+import { listApps } from '../core/remoteapps'
 import { browserKind, canPrompt, onInstallChange, promptInstall, runsInstalled } from '../core/install'
 
 /** A face from what the account row kept (its picture, else its first letter): the other
@@ -41,6 +43,9 @@ export function AccountsScreen({ link = false }: { link?: boolean } = {}) {
   const [linking, setLinking] = useState(link && !!myUsername())
   const [switching, setSwitching] = useState('')
   const [, setTick] = useState(0)
+  // how many other Nostr apps are connected (the row's count; unknown or none: no count)
+  const [appCount, setAppCount] = useState(0)
+  useEffect(() => { if (remoteAppsOn() && !isGuest(me()) && !agentOwner(me())) listApps().then((l) => setAppCount(l.filter((a) => a.state === 'connected').length), () => { /* no count */ }) }, [])
   const cur = activeId()
   const mine = accounts().filter((a) => a.pubkey)
   const list: Account[] = mine.some((a) => a.id === cur) ? mine : [{ id: cur, db: '', pubkey: me() }, ...mine]
@@ -61,6 +66,11 @@ export function AccountsScreen({ link = false }: { link?: boolean } = {}) {
               {/* board home/accounts-web (canvas v55): open this account in the Belfry app */}
               {myUsername() && <button className="home-row link-phone-row" onClick={() => setLinking(true)}>
                 <span className="row-ico"><PhoneIcon /></span><span className="t"><b>Link your phone</b><small>Open this account in the Belfry app</small></span><ChevronRightIcon />
+              </button>}
+              {/* board home/remote-entry (Home v53): members only, where the belfry makes bunker links */}
+              {remoteAppsOn() && !isGuest(me()) && !agentOwner(me()) && <button className="home-row remote-apps-row" onClick={() => go('accounts/apps')}>
+                <span className="row-ico"><KeyIcon /></span><span className="t"><b>Use another Nostr app</b><small>Primal, Damus… signed by your belfry</small></span>
+                {appCount > 0 && <span className="count-badge" aria-label={`${appCount} connected`}>{appCount}</span>}<ChevronRightIcon />
               </button>}
             </div>
           ) : (

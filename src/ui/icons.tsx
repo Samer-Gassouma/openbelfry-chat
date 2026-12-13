@@ -122,3 +122,4 @@ export const ShieldIcon = ({ className = 'ico shield' }: { className?: string })
 export const HashIcon = () => <Svg><path d="M5 9h15M4 15h15M10 3 8 21M16 3l-2 18" /></Svg>
 export const PhoneIcon = ({ size = 22 }: { size?: number }) => <svg className="ico" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18.5h2" /></svg>
 export const LaptopIcon = ({ size = 22 }: { size?: number }) => <svg className="ico" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="11.5" rx="2" /><path d="M2 19h20" /></svg>
+export const KeyIcon = () => <Svg><circle cx="8" cy="15" r="4" /><path d="m11 12 9-9M17 6l3 3M15 8l2 2" /></Svg>

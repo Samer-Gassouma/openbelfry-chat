@@ -2637,3 +2637,30 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 /* Accounts › Install the app */
 .install-how p { margin: 0 0 12px; line-height: 1.45 }
 .install-how .btn { margin-top: 6px; width: 100% }
+/* Accounts › Use another Nostr app (boards home/remote-*) */
+.home-row .count-badge { margin-left: auto; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px; background: var(--accent, #18181b); color: #fff; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center }
+.ra-h { font-size: 13px; font-weight: 600; color: var(--muted); margin: 18px 4px 8px }
+.ra-row { display: flex; align-items: center; gap: 4px }
+.ra-row .ra-open { flex: 1; display: flex; align-items: center; gap: 12px; background: none; border: 0; padding: 0; text-align: left; color: inherit; font: inherit; cursor: pointer; min-width: 0 }
+.ra-row .t { min-width: 0 }
+.ra-row .ra-trash { color: #dc2626 }
+.ra-face { flex: none; width: 36px; height: 36px; border-radius: 9px; background: var(--chip, #f4f4f5); display: inline-flex; align-items: center; justify-content: center; font-weight: 700 }
+.ra-face.big { width: 48px; height: 48px; border-radius: 12px; font-size: 20px }
+.ra-head { display: flex; align-items: center; gap: 12px; margin: 4px 0 14px }
+.ra-head b { display: block; font-size: 17px }
+.ra-head small { display: block; color: var(--muted); margin-top: 2px }
+.ra-perms { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px }
+.ra-always em { font-style: normal; color: var(--muted); font-size: 14px }
+.ra-why { margin: 4px 2px 0 }
+.ra-connect, .ra-remove { width: 100%; margin-top: 18px }
+.ra-sheet .btn { width: 100%; margin-top: 8px }
+.ra-sheet .ra-menu { margin: 0 }
+.ra-link { display: flex; align-items: center; gap: 8px; background: var(--chip, #f4f4f5); border-radius: 10px; padding: 10px 12px }
+.ra-link code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px }
+.ra-sheet .ra-link .ra-copy { width: auto; margin: 0; flex: none; display: inline-flex; gap: 6px; align-items: center }
+.ra-wait { display: flex; align-items: center; gap: 8px; color: var(--muted) }
+.ra-code { width: 100%; box-sizing: border-box; font: 13px/1.4 ui-monospace, monospace; padding: 10px; border-radius: 10px; border: 1px solid var(--line, #e4e4e7); background: transparent; color: inherit; resize: vertical; margin: 6px 0 4px }
+.ra-failed h4 { margin: 4px 0 6px; font-size: 17px }
+.ra-failed p { margin: 0 0 10px; line-height: 1.45 }
+.ra-perms .switch-row { padding: 12px 14px; gap: 12px }
+.ra-row .t small { white-space: normal; overflow: visible; text-overflow: clip }
