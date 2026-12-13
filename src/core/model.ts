@@ -880,7 +880,7 @@ export interface Task {
   assignee?: string
   done: boolean
   pending: boolean
-  comments: { author: string; text: string; at: number }[]
+  comments: { author: string; text: string; at: number; /** the 2103 itself: its pictures, mentions, preview */ ev?: Ev }[]
   /** The message it was made from ("Turn into a to-do"), its `q` tag. */
   source?: string
   /** When its assignee last said "working on it now" (a 2101 `working` heartbeat), unix seconds. */
@@ -920,7 +920,7 @@ export const tasklist: (groupId: string) => { name?: string; tasks: Task[] } = p
     } else {
       const t = tasks.get(tag(e, 'e') ?? '')
       if (!t) continue
-      if (e.kind === 2103) { t.comments.push({ author: e.pubkey, text: e.content.slice(0, 2000), at: e.created_at }); t.history.push({ at: e.created_at, who: e.pubkey, what: 'comment', text: e.content.slice(0, 2000) }) }
+      if (e.kind === 2103) { t.comments.push({ author: e.pubkey, text: e.content.slice(0, 2000), at: e.created_at, ev: e }); t.history.push({ at: e.created_at, who: e.pubkey, what: 'comment', text: e.content.slice(0, 2000) }) }
       const a = tag(e, 'action')
       if (a === 'working') {
         // one line per working stretch: not after another beat of the same person within BEAT_FRESH

@@ -257,8 +257,10 @@ export const taskAction = (groupId: string, taskId: string, action: 'claim' | 'u
 export const assignTask = (groupId: string, taskId: string, pubkey: string, on: boolean) =>
   enqueue('groups', { kind: 2101, tags: [['e', taskId], ['action', on ? 'assign' : 'unassign'], ['p', pubkey], ...taskTags(groupId)] })
 
-export const commentTask = (groupId: string, taskId: string, text: string) =>
-  enqueue('groups', { kind: 2103, content: text.slice(0, 2000), tags: [['e', taskId], ...taskTags(groupId)] })
+/** A to-do comment (CH-101): files and mentions exactly as a kind 9 (imeta per file, URL in the
+ *  text; nostr:npub in the text + one p per person); in a private group sealed like a 9. */
+export const commentTask = (groupId: string, taskId: string, text: string, files: File[] = [], extra: string[][] = []) =>
+  enqueue('groups', { kind: 2103, content: text.slice(0, 2000), tags: [['e', taskId], ...taskTags(groupId), ...mentionTags(text), ...extra] }, files)
 
 /** A video call link anyone can open straight away, no account to create it: Jitsi Meet. */
 export const jitsiLink = (title: string) => `https://meet.jit.si/${slug(title).replace(/^channel-.*/, 'meeting')}-${newId(5)}`

@@ -1483,7 +1483,7 @@ export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onPropos
   // typing indicators (docs/typing.md): this conversation or this thread; not by e-mail
   // MSG-43: nothing in the clear in a private group, so no typing there (nothing sent, nothing shown)
   // a private group too: typing goes as a 28572 there (docs/typing.md §7, typing.ts)
-  const tplace = useMemo<Place | null>(() => (groupId && draft && !plain ? (draft.startsWith('t:') ? { h: groupId, root: draft.slice(2) } : { h: groupId }) : null), [groupId, draft, plain])
+  const tplace = useMemo<Place | null>(() => (groupId && draft && !plain ? (draft.startsWith('t:') ? { h: groupId, root: draft.slice(2) } : draft.startsWith('c:') ? { h: groupId } : null) : null), [groupId, draft, plain])
   const tallowed = () => !!groupId && !group(groupId)?.archived && !reading() // a private group too (28572, §7)
   const [ann, setAnn] = useState(announcing)
   useEffect(() => setAnn(announcing), [announcing])

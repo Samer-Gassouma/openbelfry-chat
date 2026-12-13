@@ -9,13 +9,17 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { FORWARD_ERRORS, ForwardFailed, loadForward, onDemoForward, resendForward, setForward, type Forward } from '../core/mailforward'
 import { extras, placeLabel } from '../core/people'
 import { Linkify, Markdown } from './markdown'
+import { Composer } from './Chat'
+import { RichText } from './Topics'
+import { OgCard } from './LinkPreview'
+import { shownFor } from '../core/linkpreview'
 
 const MembersMap = lazy(() => import('./MembersMap'))
 import { setArchived, mayPickAddress, setInbox, setVisibility, setWebPage } from '../core/actions'
 import { inboxKnown, isInbox, isPublicChannel, mailLocal, publicPeriods, slugify, webPage, WEB_RESERVED, type ChannelVisibility, type Group, type WebPage, nameOf } from '../core/model'
 import { NAME, PRIMARY } from '../config'
 import { addTask, admit, assignTask, commentTask, decline, DEFAULT_PROMPT, editChannel, editPod, joinGroup, leaveGroup, setMemberLabels, taskAction } from '../core/actions'
-import { allGroups, archivable, authorOf, followsIt, channelIcon, displayName, group, groups, guestJoins, memberLabels, messages, onIt, recentlyActive, tasklist, isWorking, workingSince, type Task } from '../core/model'
+import { parseMedia, allGroups, archivable, authorOf, followsIt, channelIcon, displayName, group, groups, guestJoins, memberLabels, messages, onIt, recentlyActive, tasklist, isWorking, workingSince, type Task } from '../core/model'
 import { isGuest } from '../core/invite'
 import { useVersion } from '../core/store'
 import { DropBox } from './Drop'
@@ -460,7 +464,6 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
   useVersion()
   const now = useNow()
   const [assigning, setAssigning] = useState(false)
-  const [comment, setComment] = useState('')
   const [deleting, setDeleting] = useState(false)
   const g = group(groupId)
   const t = tasklist(groupId).tasks.find((x) => x.id === taskId)
@@ -473,7 +476,7 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
   const busy = isWorking(t, now)
   const mine = t.assignee === me()
   const ro = !!g?.archived
-  if (t.done) return <DoneTodo t={t} groupId={groupId} ro={ro} where={where} comment={comment} setComment={setComment} />
+  if (t.done) return <DoneTodo t={t} groupId={groupId} ro={ro} where={where} />
   const sheet = deleting && <DeleteTodo t={t} groupId={groupId} onClose={() => setDeleting(false)} />
   return (
     <div className="screen todo-screen">
@@ -516,16 +519,9 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
         {ro && t.source && <button className="link pad-x" onClick={() => go(`c/${encodeURIComponent(groupId)}/thread/${t.source}`)}>Open the message it came from</button>}
         <div className="place-section"><h3>Discussion</h3></div>
         {t.comments.length === 0 && <p className="hint pad-x">No comments yet.</p>}
-        {t.comments.map((c, i) => (
-          <div key={i} className="todo-comment"><Avatar pubkey={c.author} size={28} /><div className="b"><b>{displayName(c.author)}</b><Linkify text={c.text} /></div></div>
-        ))}
+        {t.comments.map((c, i) => <TodoComment key={c.ev?.id ?? i} c={c} groupId={groupId} />)}
       </div>
-      {!ro && (
-        <Form className="todo-cbar" onSubmit={async (e) => { e.preventDefault(); if (comment.trim()) { await commentTask(groupId, t.id, comment.trim()); setComment('') } }}>
-          <input className="input" placeholder="Write a comment…" aria-label="Write a comment" value={comment} onChange={(e) => setComment(e.target.value)} />
-          <button className="btn small" disabled={!comment.trim()} aria-label="Send the comment">Send</button>
-        </Form>
-      )}
+      {!ro && <TodoCommentBox groupId={groupId} taskId={t.id} />}
       {sheet}
     </div>
   )
@@ -563,7 +559,7 @@ export function todoTimeline(t: Task): { at: number; parts: (string | { k: strin
 /** CH-87 (Xavier 30 Nov: "When a todo is done, it shouldn't show the ability to reassign, instead,
  *  just show the timeline"): the title with its green tick, a Done box (who, the day), the timeline,
  *  then the discussion (comments still open). No assign rows anywhere; ⋯ has Reopen (the tick too). */
-function DoneTodo({ t, groupId, ro, where, comment, setComment }: { t: Task; groupId: string; ro: boolean; where: string; comment: string; setComment: (v: string) => void }) {
+function DoneTodo({ t, groupId, ro, where }: { t: Task; groupId: string; ro: boolean; where: string }) {
   const now = useNow()
   const [menu, setMenu] = useState<Anchor | null | undefined>(undefined)
   const [deleting, setDeleting] = useState(false)
@@ -590,16 +586,9 @@ function DoneTodo({ t, groupId, ro, where, comment, setComment }: { t: Task; gro
         </ol>
         <div className="place-section"><h3>Discussion</h3></div>
         {t.comments.length === 0 && <p className="hint pad-x">No comments yet.</p>}
-        {t.comments.map((c, i) => (
-          <div key={i} className="todo-comment"><Avatar pubkey={c.author} size={28} /><div className="b"><b>{displayName(c.author)}</b><Linkify text={c.text} /></div></div>
-        ))}
+        {t.comments.map((c, i) => <TodoComment key={c.ev?.id ?? i} c={c} groupId={groupId} />)}
       </div>
-      {!ro && (
-        <Form className="todo-cbar" onSubmit={async (e) => { e.preventDefault(); if (comment.trim()) { await commentTask(groupId, t.id, comment.trim()); setComment('') } }}>
-          <input className="input" placeholder="Write a comment…" aria-label="Write a comment" value={comment} onChange={(e) => setComment(e.target.value)} />
-          <button className="btn small" disabled={!comment.trim()} aria-label="Send the comment">Send</button>
-        </Form>
-      )}
+      {!ro && <TodoCommentBox groupId={groupId} taskId={t.id} />}
       {menu !== undefined && <SheetOrPopover title="To-do" anchor={menu} onClose={() => setMenu(undefined)}>
         <div className="home-card todo-acts">
           <Btn className="home-row" onClick={async () => { await taskAction(groupId, t.id, 'undone'); setMenu(undefined) }}>
@@ -858,6 +847,27 @@ function Summary({ id, tab, open }: { id: string; tab: Tab; open: (t: Tab) => vo
   return (
     <div className="summary pad-x">
       <p className="hint" style={{ margin: 0 }}>{todo.length} open · {tasks.length - todo.length} done</p>
+    </div>
+  )
+}
+
+/** A to-do comment as a channel message shows: names for mentions, #channels, its pictures and files, its link preview (CH-101). */
+function TodoComment({ c, groupId }: { c: Task['comments'][number]; groupId: string }) {
+  const m = c.ev ? parseMedia(c.ev) : null
+  const text = m ? m.text : c.text
+  const og = c.ev ? shownFor(text, c.ev.tags) : null
+  return (
+    <div className="todo-comment"><Avatar pubkey={c.author} size={28} />
+      <div className="b"><b>{displayName(c.author)}</b>{text && <RichText text={text} groupId={groupId} />}{og && <OgCard shown={og} />}{m && m.media.length > 0 && <MediaGrid media={m.media} />}</div>
+    </div>
+  )
+}
+
+/** UI-84: the one composer (pictures and files, @ people, # channels, a draft per to-do, link previews, the outbox). */
+function TodoCommentBox({ groupId, taskId }: { groupId: string; taskId: string }) {
+  return (
+    <div className="todo-cbar">
+      <Composer groupId={groupId} draft={'todo:' + taskId} placeholder="Write a comment…" onSend={(text, files, _a, pv) => commentTask(groupId, taskId, text, files, pv)} />
     </div>
   )
 }
