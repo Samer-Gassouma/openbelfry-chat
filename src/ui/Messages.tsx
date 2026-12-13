@@ -17,7 +17,7 @@ import { Markdown } from './markdown'
 import { RefText } from './Topics'
 import { RefPreview } from './Refs'
 import { endRef } from '../core/refs'
-import { OutsideFace, OutsideHead, RequestBar, RequestsRow } from './Outside'
+import { BelfryLockButton, OutsideFace, OutsideHead, RequestBar, RequestsRow } from './Outside'
 import { outsideHere, looksOutside, lookupOutside, type Lookup } from '../core/outside'
 import { isOutside, isRequest, outsideKey, outsideFailWords, outsideReport } from '../core/dm'
 import { cancelHeld, heldFailure, heldFor, heldSince, heldWhy, isHeld, retryHeldNow, address, dmSendFacts, discardDm, retryMail, MAIL_CONFIRM_MS, attachmentsOf, dmReactions, reactDm, baseSubject, checkReports, convFor, LookupFailed, convName, isMail, isNewMail, mailAddress, markRead, peers, queueState, report, retryDm, sendDm, thread, threadName, threads, isNotes, notesConv, type Conv, type Dm } from '../core/dm'
@@ -159,7 +159,6 @@ function NewMessage({ onClose }: { onClose: () => void }) {
   const matches = q ? people.filter((p) => p.name.toLowerCase().includes(q) || p.nip05?.toLowerCase().includes(q)).slice(0, 8) : people.slice(0, 8)
   const open = (c: Conv) => { onClose(); go('dm/' + enc(c)) }
   // messages/outside-new-message: name@another-domain, a domain or an npub: who it is on Nostr, asked of the belfry
-  const community = useCommunityName('this belfry')
   const [nostr, setNostr] = useState<{ q: string; l?: Lookup; err?: string } | null>(null)
   const askable = outsideHere() && looksOutside(q) && !isOwnDomain(q.split('@').pop() ?? '')
   useEffect(() => {
@@ -187,7 +186,7 @@ function NewMessage({ onClose }: { onClose: () => void }) {
             <button type="button" className="chan outside-found" onClick={() => open((found.l!.inside ? 'n:' : 'x:') + found.l!.pubkey)}>
               {found.l.inside ? <Avatar pubkey={found.l.pubkey} size={32} /> : <OutsideFace pk={found.l.pubkey} size={32} />}
               <span className="t"><b>{found.l.name || found.l.nip05 || 'Someone on Nostr'}</b>
-                <small>{found.l.inside ? found.l.nip05 : <>On Nostr{found.l.nip05 ? ` · ${found.l.nip05}` : ''} · <span className="outside-tag">outside {community}</span></>}</small></span>
+                <small>{found.l.inside ? found.l.nip05 : `On Nostr${found.l.nip05 ? ` · ${found.l.nip05}` : ''}`}</small></span>
             </button>
           )}
           {askable && found?.err && <div className="hint outside-found-none">{found.err}</div>}
@@ -256,7 +255,7 @@ export function MessageThread({ conv }: { conv: Conv }) {
           : outside ? <OutsideHead conv={conv} />
           : !mail && peers(conv).length === 1
           ? <PersonHead pubkey={peers(conv)[0]} sealed={sealed ? conv : undefined} writing={writers.length > 0} />
-          : <><Who conv={conv} size={30} /><h1><span className="seal-title">{title}{sealed && <LockButton conv={conv} />}</span>{writers.length ? <small className="writing-text">{writingWords(writers)}</small> : sub && <small>{sub}</small>}</h1></>}
+          : <><Who conv={conv} size={30} /><h1><span className="seal-title">{title}{mail ? <BelfryLockButton conv={conv} /> : sealed && <LockButton conv={conv} />}</span>{writers.length ? <small className="writing-text">{writingWords(writers)}</small> : sub && <small>{sub}</small>}</h1></>}
         {mail && !isNewMail(conv) && <button className="icon-btn" aria-label={`New e-mail to ${who}`} title="New e-mail (a new thread)" onClick={() => go('dm/' + enc('m:' + addr))}>＋</button>}
       </div>
       <div className="scroll" ref={scroller}>

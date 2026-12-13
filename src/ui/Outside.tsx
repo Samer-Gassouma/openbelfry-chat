@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import type React from 'react'
 import { decideOutside, outsidePeople } from '../core/settings'
 import { outsideProfile, outsideName, readOutsideSwitch, setOutsideSwitch, type OutsideSwitch } from '../core/outside'
-import { convName, isOutside, outsideKey, requests, thread, type Conv, type Thread } from '../core/dm'
+import { convName, isMail, isOutside, mailAddress, outsideKey, requests, thread, type Conv, type Thread } from '../core/dm'
 import { useVersion } from '../core/store'
 import { useCommunityName } from './community'
 import { Btn, fmtTime, go, Sheet, SwitchRow, up } from './common'
@@ -32,39 +32,52 @@ export function BelfryLock({ size = 13 }: { size?: number }) {
   )
 }
 
-/** The thread's head: face, name, their address and the "outside <community>" tag, the lock. */
-export function OutsideHead({ conv }: { conv: Conv }) {
-  const community = useCommunityName('this belfry')
-  const pk = outsideKey(conv)
-  const p = outsideProfile(pk)
+/** MSG-103: everything through the belfry (an outside person, an e-mail thread) carries this one lock,
+ *  only an icon next to the correspondent's name (no extra line, no "outside" tag); a tap explains it.
+ *  CONV: a people conversation (outside or e-mail); MAIL: a channel inbox thread (Inbound e-mail v24). */
+export function BelfryLockButton({ conv, mail }: { conv?: Conv; mail?: { name: string; address: string } }) {
   const [sheet, setSheet] = useState(false)
   return (
     <>
-      <span className="dm-person-wrap outside-head">
-        <span className="dm-person"><OutsideFace pk={pk} size={34} />
-          <span className="n"><b>{outsideName(pk)}</b>
-            <small>{p?.nip05 && p.nip05 !== outsideName(pk) ? <>{p.nip05} · </> : null}<span className="outside-tag">outside {community}</span></small></span>
-        </span>
-        <button className="seal-lock outside-lock" aria-label="Through your belfry: how this conversation travels" title="Through your belfry" onClick={() => setSheet(true)}><BelfryLock /></button>
-      </span>
-      {sheet && <OutsideLockSheet conv={conv} onClose={() => setSheet(false)} />}
+      <button className="seal-lock outside-lock" aria-label="Through your belfry: how this conversation travels" title="Through your belfry" onClick={(e) => { e.stopPropagation(); setSheet(true) }}><BelfryLock /></button>
+      {sheet && (mail ? <BelfryLockSheet kind="mail" name={mail.name || mail.address} address={mail.address} team onClose={() => setSheet(false)} />
+        : conv && isMail(conv) ? <BelfryLockSheet kind="mail" name={convName(conv)} address={mailAddress(conv)} onClose={() => setSheet(false)} />
+        : conv && <BelfryLockSheet kind="nostr" name={convName(conv)} onClose={() => setSheet(false)} />)}
     </>
   )
 }
 
-/** messages/outside-lock-sheet */
-export function OutsideLockSheet({ conv, onClose }: { conv: Conv; onClose: () => void }) {
-  const name = convName(conv)
-  const first = name.split(' ')[0]
+/** An outside conversation's head: face and name as a member's, the lock next to the name; their
+ *  address under it only when their domain confirmed it to the belfry (outside-profile's nip05). */
+export function OutsideHead({ conv }: { conv: Conv }) {
+  const pk = outsideKey(conv)
+  const name = outsideName(pk)
+  const nip05 = outsideProfile(pk)?.nip05
   return (
-    <Sheet title="Through your belfry" onClose={onClose}>
+    <span className="dm-person-wrap outside-head">
+      <span className="dm-person"><OutsideFace pk={pk} size={34} /><span className="n">{name}{nip05 && nip05 !== name && <small>{nip05}</small>}</span></span>
+      <BelfryLockButton conv={conv} />
+    </span>
+  )
+}
+
+/** The "Through your belfry" sheet: messages/outside-lock-sheet, email/thread-lock-sheet (MSG-98, MSG-103). */
+export function BelfryLockSheet({ kind, name, address, team, onClose }: { kind: 'nostr' | 'mail'; name: string; address?: string; team?: boolean; onClose: () => void }) {
+  return (
+    <Sheet title="Through your belfry" hideTitle onClose={onClose}>
       <div className="outside-sheet">
         <div className="outside-sheet-icon"><BelfryLock size={28} /></div>
         <h2>Through your belfry</h2>
-        <p className="sub">Conversation with {name}</p>
-        <p>Messages with {first} travel in the standard Nostr format. Your belfry receives them, encrypts them for your devices at once and keeps no readable copy.</p>
-        <p>{first}’s own app and relays are outside your belfry.</p>
-        <p>Read receipts and typing are not sent outside.</p>
+        <p className="sub">{kind === 'mail' ? `E-mail with ${name}${address && name !== address ? ` (${address})` : ''}` : `Conversation with ${name}`}</p>
+        {kind === 'mail' ? <>
+          <p>Like any e-mail, it is encrypted on the way, and your belfry’s server can read it as it passes.</p>
+          <p>Their mail server is outside your belfry.</p>
+          {team && <p>Comments for the team never leave the belfry.</p>}
+        </> : <>
+          <p>These messages travel in the standard Nostr format. Your belfry receives them, encrypts them for your devices at once and keeps no readable copy.</p>
+          <p>Their app and relays are outside your belfry.</p>
+          <p>Read receipts and typing are not sent outside.</p>
+        </>}
         <button className="btn" onClick={onClose}>OK</button>
       </div>
     </Sheet>
