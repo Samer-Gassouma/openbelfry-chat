@@ -15,6 +15,7 @@ import { belfryFetch } from './net'
 import { finalizeEvent, generateSecretKey } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils'
+import { signedFetch } from './signedfetch'
 import { BELFRY, getBackend, PRIMARY } from '../config'
 import { demoSession } from './auth'
 import { signedInFrom, type SignedIn } from './guestjoin'
@@ -315,7 +316,6 @@ export async function checkUsername(body: { username?: string; name?: string }, 
   try {
     if (via === 'applicant') d = (await post('/username/check', body)).d
     else {
-      const { signedFetch } = await import('./sync')
       const r = await signedFetch(`${BELFRY.api}/username/check`, 'POST', body)
       if (r.status === 429) return null
       if (!r.ok) throw new DirectFailed('failed')
@@ -341,7 +341,6 @@ export async function welcomeName(name: string, username: string): Promise<{ nam
     if (demoTaken.has(username)) throw new DirectFailed('username_taken', undefined, demoSuggest(name).filter((x) => x !== username))
     return { name, username, nip05: `${username}@${PRIMARY}` }
   }
-  const { signedFetch } = await import('./sync')
   let r: Response
   try { r = await signedFetch(`${BELFRY.api}/welcome`, 'POST', { name: name.trim().replace(/\s+/g, ' ').slice(0, 100), username }) } catch { throw new DirectFailed('offline') }
   return welcomed(r.status, (await r.json().catch(() => ({}))) as Record<string, unknown>, name, username)

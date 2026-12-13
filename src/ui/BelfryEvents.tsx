@@ -103,10 +103,8 @@ export function PullHint({ pull }: { pull: number }) {
 }
 
 /** The Messages tab's marks: grey = waiting to go (told apart from unread), red ! = refused. */
-export function belfryTab(): { waiting: number; failed: boolean } {
-  const s = belfrySummary()
-  return { waiting: s.waiting.length, failed: s.failed.length > 0 }
-}
+import { belfryTab } from '../core/belfryevents'
+export { belfryTab }
 
 // ---- the list ------------------------------------------------------------------------------------
 

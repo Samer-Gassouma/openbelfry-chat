@@ -7,10 +7,8 @@ import { jitsiLink } from '../core/actions'
 import { calendar, displayName } from '../core/model'
 import { useVersion } from '../core/store'
 import { createMeeting, findPeople, lastPlace, LENGTHS, type MeetingForm, type Named } from '../core/meetings'
-import { Avatar, Form, Sheet, useFormDraft } from './common'
+import { Avatar, Form, localInput, Sheet, useFormDraft } from './common'
 
-const pad = (n: number) => String(n).padStart(2, '0')
-const localInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 export const lengthLabel = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) : ''}`)
 
 const EMAIL = /^\S+@\S+\.\S+$/

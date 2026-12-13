@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { NOT_CHANNELS } from '../core/places'
 import { nip19 } from 'nostr-tools'
 import { displayName, group, plainRefs } from '../core/model'
-import { all, useVersion, type Ev } from '../core/store'
+import { all, tag, useVersion, type Ev } from '../core/store'
 import { me } from '../core/sync'
 import { markRead, readUpTo } from '../core/readstate'
 import { Avatar, fmtDay, fmtTime, go, up } from './common'
@@ -10,20 +10,24 @@ import { closeDrawer } from './drawer'
 
 // #/mentions (Xavier, 2026-11-11): the latest messages that name you, from every channel; a tap
 // opens the message where it is (the channel at that message, or its thread).
-const tag = (e: Ev, k: string) => e.tags.find((t) => t[0] === k)?.[1]
+let mentionsCache: { list: Ev[] | null; mine: string; out: Ev[] } = { list: null, mine: '', out: [] }
 
 /** Messages and thread replies that tag me (p) or name my npub, newest first. */
 export function mentions(limit = 100): Ev[] {
   const mine = me()
   if (!mine) return []
-  let npub = ''
-  try { npub = 'nostr:' + nip19.npubEncode(mine) } catch { /* not a key yet */ }
-  const seen = new Set<string>()
-  return all(mine)
-    .filter((e) => (e.kind === 9 || e.kind === 1111) && e.pubkey !== mine && !!tag(e, 'h') && !NOT_CHANNELS.has(tag(e, 'h')!) && !seen.has(e.id) && seen.add(e.id) &&
-      (e.tags.some((t) => t[0] === 'p' && t[1] === mine) || (!!npub && (e.content || '').includes(npub))))
-    .sort((a, b) => b.created_at - a.created_at)
-    .slice(0, limit)
+  const list = all(mine)
+  if (mentionsCache.list !== list || mentionsCache.mine !== mine) {
+    let npub = ''
+    try { npub = 'nostr:' + nip19.npubEncode(mine) } catch { /* not a key yet */ }
+    const seen = new Set<string>()
+    const out = list
+      .filter((e) => (e.kind === 9 || e.kind === 1111) && e.pubkey !== mine && !!tag(e, 'h') && !NOT_CHANNELS.has(tag(e, 'h')!) && !seen.has(e.id) && seen.add(e.id) &&
+        (e.tags.some((t) => t[0] === 'p' && t[1] === mine) || (!!npub && (e.content || '').includes(npub))))
+      .sort((a, b) => b.created_at - a.created_at)
+    mentionsCache = { list, mine, out }
+  }
+  return mentionsCache.out.slice(0, limit)
 }
 
 /** A mention is new until I saw the list after it, or read its channel (a message) or its thread

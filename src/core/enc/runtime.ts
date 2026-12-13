@@ -147,7 +147,7 @@ export function listedHere(): 'yes' | 'not_yet' | 'held' | 'full' {
 function filters(): Filter[] {
   if (!device || !belfry()) return []
   const m = me()
-  const since = Math.max(0, latestCreatedAt((e) => e.kind >= E.KEY && e.kind <= E.PACK) - 3600) // §17.11: ordinary catch-up
+  const since = Math.max(0, latestCreatedAt((e) => e.kind >= E.KEY && e.kind <= E.PACK && !e.tags.some((t) => t[0] === 'h') && e.tags.some((t) => t[0] === 'p' && t[1] === m)) - 3600) // §17.11: ordinary catch-up (people only, excludes private-group #h)
   return [
     { kinds: [E.LIST], authors: [belfry()], '#p': [...new Set([m, ...partners, ...wanted])] },
     { kinds: [E.KEY, E.MSG, E.PACK], '#p': [m], since },
@@ -212,8 +212,9 @@ async function startEncNow(clientSecret: string) {
   // read whole after each EOSE: the lists, and keys, messages and packs for me (the review's P2.6)
   setPagedMainFilters(() => {
     if (!device || !belfry()) return []
-    const since = Math.max(0, latestCreatedAt((e) => e.kind >= E.KEY && e.kind <= E.PACK) - 3600)
-    return [{ kinds: [E.LIST], authors: [belfry()], '#p': [...new Set([me(), ...partners])] }, { kinds: [E.KEY, E.MSG, E.PACK], '#p': [me()], since }]
+    const m = me()
+    const since = Math.max(0, latestCreatedAt((e) => e.kind >= E.KEY && e.kind <= E.PACK && !e.tags.some((t) => t[0] === 'h') && e.tags.some((t) => t[0] === 'p' && t[1] === m)) - 3600)
+    return [{ kinds: [E.LIST], authors: [belfry()], '#p': [...new Set([m, ...partners])] }, { kinds: [E.KEY, E.MSG, E.PACK], '#p': [m], since }]
   }, 'enc')
   // my new key's envelopes: confirmed once the outbox says they are out (P2.1)
   onOutbox((_item, ev) => {
@@ -331,6 +332,9 @@ export async function openEnc(e: NostrEvent): Promise<Opened> {
 /** Is this people conversation encrypted (§18.6), by its accounts; its first key's date. */
 export const isEncConv = (accounts: string[]) => encConvs.has(E.peopleId(accounts))
 export const encFirstAt = (accounts: string[]) => encConvs.get(E.peopleId(accounts))
+/** Typing (docs/typing.md §7): true when a people conversation is encrypted OR on a format-3
+ *  belfry (no guest): never fall through to clear 21059 before the first key exists. */
+export const encPeopleTyping = (accounts: string[]) => isEncConv(accounts) || (writesFormat3() && !guestIn(accounts))
 
 // ---- sending ---------------------------------------------------------------------------------
 

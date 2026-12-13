@@ -2,12 +2,12 @@
 // for the rest), the event's chat under it, RSVP or apply in one tap, the guest list for hosts.
 // And the screen someone with no account sees when they open an event's URL in the chat.
 import { belfryFetch, isUnreachable, plainError } from '../core/net'
-import { LinkPair, copyText } from './LinkPair'
+import { copyText } from './LinkPair'
 import { isPictureMedia } from '../core/pictures'
 import { replaceHash } from '../core/nav'
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import qrcode from 'qrcode-generator'
 import { BELFRY, NAME, type Backend, PRIMARY } from '../config'
+import { QrImg } from './QrCode'
 import { calendar, displayName, eventByCoord, eventUrl, group, messages, profiles, type CalEvent, type Media, type Rsvp } from '../core/model'
 import { useVersion } from '../core/store'
 import { isLocalOnly, me } from '../core/sync'
@@ -23,20 +23,18 @@ import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils'
 import { type Session } from '../core/auth'
 import { kvDel } from '../core/db'
-import { Avatar, back, fmtDay, go, Lightbox, Sheet, Btn, Form, useMediaUrl, useNow } from './common'
+import { Avatar, back, fmtDay, go, Lightbox, openProfile, Sheet, Btn, Form, useMediaUrl, useNow } from './common'
 import { Conversation, useCommunityName } from './Chat'
 import { FollowButton } from './Follow'
 import { Markdown } from './markdown'
-import { openProfile } from './Profile'
-import { CalendarIcon, CheckCircleIcon, ExternalIcon, CloseIcon, CopyIcon, QrIcon, DocIcon, GlobeIcon, LinkIcon, MoreIcon, PencilIcon, PeopleIcon, TrashIcon, ChevronDownIcon, ChevronUpIcon, ChevronRightIcon, ImageIcon, MessageIcon, PersonPlusIcon, PinIcon, ScanIcon, ShareIcon, TicketIcon } from './icons'
+import { CalendarIcon, CheckCircleIcon, ExternalIcon, CloseIcon, CopyIcon, QrIcon, DocIcon, GlobeIcon, LinkIcon, MoreIcon, PencilIcon, PeopleIcon, TrashIcon, ChevronDownIcon, ChevronUpIcon, ChevronRightIcon, ImageIcon, MessageIcon, PersonPlusIcon, PinIcon, ScanIcon, TicketIcon } from './icons'
 import { EventFormSheet, DateChip, when, LABEL } from './Calendar'
 import { addByName, attendance, checkIn, handOver, mayRemove, removeFromMeeting, removedFromMeeting } from '../core/meetings'
-import { isAdmin } from '../core/access'
 import { guestJoins } from '../core/model'
 import { Logo } from './Login'
 import { CodeBoxes } from './GuestJoin'
 
-const day = (d: Date) => (d.toDateString() === new Date().toDateString() ? 'Today' : fmtDay(d))
+const day = fmtDay
 const at = (e: CalEvent) => (e.allDay ? '' : ' ' + when(e).split(' – ')[0])
 const ended = (e: CalEvent) => isPastEvent(e)
 /** The button that takes a ticket: "Ask for a ticket · €15", "Apply" or "RSVP". */
@@ -603,16 +601,15 @@ function CopyButton({ text, label }: { text: string; label: string }) {
 }
 
 /** A QR code is a button: it opens full width on white with the URL under it. */
-export function QrSheet({ url, title, onClose }: { url: string; title: string; onClose: () => void }) {
+function QrSheet({ url, title, onClose }: { url: string; title: string; onClose: () => void }) {
   const [copied, setCopied] = useState(false)
-  const svg = useMemo(() => { const q = qrcode(0, 'M'); q.addData(url); q.make(); return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(q.createSvgTag({ cellSize: 8, margin: 2, scalable: true })) }, [url])
   return (
     <Sheet title={title} onClose={onClose}>
-      <div className="qr-full"><img src={svg} alt={`QR code for ${url}`} /></div>
+      <div className="qr-full"><QrImg value={url} cellSize={8} alt={`QR code for ${url}`} /></div>
       {/* Xavier (25 Nov): the address on one line, scrolling sideways, a small copy icon beside it */}
       <div className="qr-url">
         <code tabIndex={0} aria-label={url}>{url.replace(/^https:\/\//, '')}</code>
-        <button className="icon-btn qr-copy" aria-label={copied ? 'Copied' : 'Copy the link'} onClick={() => { void navigator.clipboard?.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1500) }}>{copied ? <span className="evr-copied">Copied</span> : <CopyIcon />}</button>
+        <button className="icon-btn qr-copy" aria-label={copied ? 'Copied' : 'Copy the link'} onClick={() => { void copyText(url); setCopied(true); setTimeout(() => setCopied(false), 1500) }}>{copied ? <span className="evr-copied">Copied</span> : <CopyIcon />}</button>
       </div>
       <p className="hint">Show it to someone: their camera opens the page.</p>
     </Sheet>
@@ -778,11 +775,6 @@ function GuestList({ e, onClose }: { e: CalEvent; onClose: () => void }) {
 }
 
 /** In the drawer: the events I host or have a place at, upcoming and up to 30 days after. */
-export function yourEvents(): CalEvent[] {
-  const since = Date.now() - 30 * 86400e3
-  return calendar().filter((e) => e.isNew && +(e.end ?? e.start) >= since && (() => { const s = myState(e); return s === 'host' || s === 'ticket' || s === 'maybe' || s === 'applied' || s === 'waitlist' || e.hosts.has(me()) || (e.meeting && e.invited.includes(me())) })())
-}
-
 // ---- someone with no account opens an event's URL in the chat -----------------------------
 
 const VISIT_KEY = 'belfry-event-key'

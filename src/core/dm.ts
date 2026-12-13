@@ -90,6 +90,9 @@ const markSeen = (e: { id: string; kind: number; tags: string[][] }) => (isSeale
 // rumor id; taking one back is a kind 5 rumor naming it). By reaction rumor id.
 export interface DmReaction { rid: string; target: string; from: string; emoji: string; at: number; pending?: boolean; /** came the old way (NIP-17 by the signer): a clear take-back removes only these (P1-4) */ clear?: boolean }
 const dmReacts = new Map<string, DmReaction>()
+// kind 5 tombstones (reaction rid → author, or 'p:' + author for a clear kind 5): newest-first
+// paging and NIP-17 wrap jitter regularly deliver kind 5 before its kind 7
+const dmReactsGone = new Map<string, string>()
 const reports = new Map<string, Report>() // by email-id
 let myAddress = ''
 let bridgeKey: string | undefined
@@ -182,6 +185,7 @@ async function load() {
   for (const id of (await kvGet<string[]>('dm-seen')) ?? []) seen.add(id)
   for (const id of (await kvGet<string[]>('dm-seen-sealed')) ?? []) seenSealed.add(id)
   for (const r of (await kvGet<DmReaction[]>('dm-reactions')) ?? []) dmReacts.set(r.rid, r)
+  for (const [k, v] of Object.entries((await kvGet<Record<string, string>>('dm-reactions-gone')) ?? {})) dmReactsGone.set(k, v)
   for (const [k, v] of Object.entries((await kvGet<Record<string, Report>>('dm-reports')) ?? {})) reports.set(k, v)
   for (const h of await kvPrefix<Held>(KV_HELD).catch(() => [] as Held[])) held.set(h.rumor.id, h)
   for (const r of await kvPrefix<Rumor>(KV_OUT).catch(() => [] as Rumor[])) outRumors.set(r.id, r)
@@ -203,8 +207,10 @@ async function load() {
     if (ownMark('d', d.conv)) markReadState('d', conv, ownMark('d', d.conv))
     d.conv = conv
   }
+  dmVer++
 }
 
+let dmVer = 0
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 function persistDmState() {
   void kvSet('dm-items', [...items.values()]) // unsent ones too: their wraps wait in the outbox
@@ -212,8 +218,10 @@ function persistDmState() {
   void kvSet('dm-seen-sealed', [...seenSealed])
   void kvSet('dm-reports', Object.fromEntries(reports))
   void kvSet('dm-reactions', [...dmReacts.values()])
+  void kvSet('dm-reactions-gone', Object.fromEntries(dmReactsGone))
 }
 function save() {
+  dmVer++
   touch()
   saveTimer ??= setTimeout(() => {
     saveTimer = null
@@ -352,9 +360,10 @@ async function process() {
     const todo = all(self).filter((e) => !e.pending && !wasSeen(e) && (
       ((e.kind === 1059 || e.kind === ENC_MSG) && e.tags.some((t) => t[0] === 'p' && t[1] === self)) || e.kind === 4))
       .sort((a, b) => b.created_at - a.created_at)
+    let processed = 0
     for (const e of todo) {
+      let d: Dm | null = null
       try {
-        let d: Dm | null = null
         if (e.kind === ENC_MSG) {
           // format 3 (docs/encrypted.md): opened with the conversation key; its key or the author's
           // lists not here yet: kept and tried again (never marked seen on that, §6)
@@ -416,8 +425,10 @@ async function process() {
         if (String(x).includes('timeout')) break // the signer is away: next time
         markSeen(e) // not for me, or broken
       }
-      save()
+      if (d || seen.has(e.id) || seenSealed.has(e.id)) processed++
+      if (processed >= 25) { processed = 0; save() }
     }
+    if (processed > 0) save()
     recheckWaiting(knownConv) // receipts that came before their conversation's messages
   } finally {
     busy = false
@@ -461,7 +472,7 @@ export function startDms() {
   onKeysArrived((lbs) => {
     const set = new Set(lbs)
     let n = 0
-    for (const e of all()) if (isSealedWrap(e) && seenSealed.has(e.id) && e.tags.some((t) => t[0] === 'lb' && set.has(t[1]))) { seenSealed.delete(e.id); n++ }
+    for (const e of all(me())) if (isSealedWrap(e) && seenSealed.has(e.id) && e.tags.some((t) => t[0] === 'lb' && set.has(t[1]))) { seenSealed.delete(e.id); n++ }
     if (n) { save(); void process() }
   })
   // a complete answer arrived: held messages are decided (§6)
@@ -506,22 +517,62 @@ function notePartners(list: Thread[]) {
 export const notesConv = (): Conv => 'n:' + me()
 export const isNotes = (conv: Conv) => conv === notesConv()
 
+let dmCache: { v: number; byConv: Map<Conv, Dm[]>; mailNames: Map<string, string>; reactsByTarget: Map<string, DmReaction[]> } = { v: -1, byConv: new Map(), mailNames: new Map(), reactsByTarget: new Map() }
+function dmIndex() {
+  if (dmCache.v === dmVer) return dmCache
+  const byConv = new Map<Conv, Dm[]>()
+  const mailNames = new Map<string, string>()
+  for (const d of items.values()) {
+    let arr = byConv.get(d.conv)
+    if (!arr) byConv.set(d.conv, (arr = []))
+    arr.push(d)
+    if (!d.mine && d.fromName && d.conv.startsWith('m:')) {
+      const a = mailAddress(d.conv)
+      if (!mailNames.has(a)) mailNames.set(a, d.fromName)
+    }
+  }
+  for (const arr of byConv.values()) arr.sort((a, b) => a.at - b.at)
+  const reactsByTarget = new Map<string, DmReaction[]>()
+  for (const r of dmReacts.values()) {
+    let arr = reactsByTarget.get(r.target)
+    if (!arr) reactsByTarget.set(r.target, (arr = []))
+    arr.push(r)
+  }
+  for (const arr of reactsByTarget.values()) arr.sort((a, b) => a.at - b.at)
+  dmCache = { v: dmVer, byConv, mailNames, reactsByTarget }
+  return dmCache
+}
+
 export function threads(): Thread[] {
-  const by = new Map<Conv, Dm[]>()
-  for (const d of items.values()) (by.get(d.conv) ?? by.set(d.conv, []).get(d.conv)!).push(d)
-  const out = [...by.entries()].map(([conv, list]) => {
-    list.sort((a, b) => a.at - b.at)
+  const { byConv } = dmIndex()
+  const out: Thread[] = []
+  for (const [conv, list] of byConv) {
     const last = list[list.length - 1]
-    return { conv, last, count: list.length, unread: isNotes(conv) ? 0 : list.filter((d) => !d.mine && d.at > readUpTo('d', conv)).length }
-  }).sort((a, b) => b.last.at - a.last.at)
+    const cut = isNotes(conv) ? Infinity : readUpTo('d', conv)
+    let unread = 0
+    if (cut !== Infinity) for (const d of list) if (!d.mine && d.at > cut) unread++
+    out.push({ conv, last, count: list.length, unread })
+  }
+  out.sort((a, b) => b.last.at - a.last.at)
   notePartners(out)
   return out
 }
 
-export const unreadTotal = () => threads().reduce((n, t) => n + (t.unread ? 1 : 0), 0)
+export function unreadTotal(): number {
+  let n = 0
+  for (const [conv, list] of dmIndex().byConv) {
+    if (isNotes(conv)) continue
+    const cut = readUpTo('d', conv)
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i].at <= cut) break
+      if (!list[i].mine) { n++; break }
+    }
+  }
+  return n
+}
 /** The direct message RID (its row, for the belfry's events). */
 export const dmByRid = (rid: string) => items.get(rid)
-export const thread = (conv: Conv) => [...items.values()].filter((d) => d.conv === conv).sort((a, b) => a.at - b.at)
+export const thread = (conv: Conv): Dm[] => dmIndex().byConv.get(conv) ?? []
 export const report = (emailId?: string) => (emailId ? reports.get(emailId) : undefined)
 /** A channel's sent e-mail card of mine (its email-id) with no report here yet: ask for its 7679 too
  *  (439d45b; the card may have been sent from another device). Once per id per page. */
@@ -539,8 +590,7 @@ export const peers = (conv: Conv) => (conv.startsWith('n:') ? conv.slice(2).spli
 export function convName(conv: Conv): string {
   if (isMail(conv)) {
     const a = mailAddress(conv)
-    const named = [...items.values()].find((d) => !d.mine && d.fromName && d.conv.startsWith('m:') && mailAddress(d.conv) === a)?.fromName
-    return named ? `${named}` : a
+    return dmIndex().mailNames.get(a) ?? a
   }
   return peers(conv).map((p) => displayName(p)).join(', ')
 }
@@ -1041,22 +1091,37 @@ function watchOutbox() {
 function reactionRumor(r: NostrEvent, clear = false) {
   const id = r.id || getEventHash(r)
   if (r.kind === 7) {
+    const g = dmReactsGone.get(id)
+    if (g === r.pubkey || (clear && g === 'p:' + r.pubkey)) return
     const target = r.tags.filter((t) => t[0] === 'e').at(-1)?.[1]
     const emoji = (r.content || '+').trim() === '+' ? '👍' : r.content.trim()
     if (target && emoji && emoji.length <= 16) dmReacts.set(id, { rid: id, target, from: r.pubkey, emoji, at: r.created_at, ...(clear ? { clear: true } : {}) })
   } else {
     // kind 5: only its author takes a reaction back; one that came the old way only an old-way reaction
-    for (const t of r.tags) if (t[0] === 'e' && dmReacts.get(t[1])?.from === r.pubkey && (!clear || dmReacts.get(t[1])?.clear)) dmReacts.delete(t[1])
+    for (const t of r.tags) {
+      if (t[0] !== 'e' || !t[1]) continue
+      const had = dmReacts.get(t[1])
+      const mark = clear ? 'p:' + r.pubkey : r.pubkey
+      if (!had) {
+        if (dmReactsGone.get(t[1]) !== r.pubkey) dmReactsGone.set(t[1], mark)
+      } else if (had.from === r.pubkey && (!clear || had.clear)) {
+        dmReacts.delete(t[1])
+        dmReactsGone.set(t[1], mark)
+      }
+    }
   }
 }
 
 /** The reactions to direct message RID, most given first (who → when). */
 export function dmReactions(rid: string): { emoji: string; who: Map<string, number>; mine?: DmReaction }[] {
+  const list = dmIndex().reactsByTarget.get(rid)
+  if (!list?.length) return []
   const by = new Map<string, { emoji: string; who: Map<string, number>; mine?: DmReaction }>()
-  for (const r of [...dmReacts.values()].filter((x) => x.target === rid).sort((a, b) => a.at - b.at)) {
+  const self = me()
+  for (const r of list) {
     const c = by.get(r.emoji) ?? { emoji: r.emoji, who: new Map<string, number>() }
     c.who.set(r.from, r.at)
-    if (r.from === me()) c.mine = r
+    if (r.from === self) c.mine = r
     by.set(r.emoji, c)
   }
   return [...by.values()].sort((a, b) => b.who.size - a.who.size)
@@ -1067,9 +1132,10 @@ export async function reactDm(d: Dm, emoji: string, mine?: DmReaction) {
   await load()
   const to = peers(d.conv)
   if (mine) {
-    const rumor = rumorOf(5, [['e', mine.rid], ['k', '7'], ...to.filter((p) => p !== me()).map((p) => ['p', p])], '')
-    dmReacts.delete(mine.rid); save()
-    try { await deliver(rumor, to, true, d.conv) } catch (e) { dmReacts.set(mine.rid, mine); save(); throw e }
+    const tagged = isNotes(d.conv) ? [me()] : to.filter((p) => p !== me())
+    const rumor = rumorOf(5, [['e', mine.rid], ['k', '7'], ...tagged.map((p) => ['p', p])], '')
+    dmReacts.delete(mine.rid); dmReactsGone.set(mine.rid, me()); save()
+    try { await deliver(rumor, to, true, d.conv) } catch (e) { dmReacts.set(mine.rid, mine); dmReactsGone.delete(mine.rid); save(); throw e }
     return
   }
   const rumor = rumorOf(7, [['e', d.rid, '', d.from], ['p', d.from], ['k', String(d.kind)], ...to.filter((p) => p !== me() && p !== d.from).map((p) => ['p', p])], emoji)
@@ -1105,7 +1171,7 @@ export async function sendDmFiles(conv: Conv, files: { file: File; duration?: nu
   const max = isGuest(me()) ? MAX_FILE_GUEST : MAX_FILE
   if (files.some((f) => f.file.size > max)) throw new Error(tooLarge(max))
   const to = peers(conv)
-  const others = to.filter((p) => p !== me())
+  const others = isNotes(conv) ? [me()] : to.filter((p) => p !== me())
   const group = files.length > 1 || caption.trim() ? bytesToHex(crypto.getRandomValues(new Uint8Array(8))) : undefined
   for (const { file, duration } of files) {
     const plain = new Uint8Array(await file.arrayBuffer())
@@ -1178,7 +1244,8 @@ export async function sendDm(conv: Conv, text: string, subject?: string, extra: 
   await load()
   if (!isMail(conv)) {
     const to = peers(conv)
-    const rumor = rumorOf(14, [...to.filter((p) => p !== me()).map((p) => ['p', p]), ...extra], text) // (extra: ["preview","none"])
+    const tagged = isNotes(conv) ? [me()] : to.filter((p) => p !== me())
+    const rumor = rumorOf(14, [...tagged.map((p) => ['p', p]), ...extra], text) // (extra: ["preview","none"])
     items.set(rumor.id, { rid: rumor.id, conv, from: me(), mine: true, at: rumor.created_at, kind: 14, text, tags: rumor.tags, pending: true })
     save()
     try {

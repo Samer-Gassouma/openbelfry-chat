@@ -37,7 +37,6 @@ const fail = (e: unknown) => (e instanceof DeleteFailed ? e.message : 'That didn
 const when = (at: number) => { const d = new Date(at * 1000); return d.toDateString() === new Date().toDateString() ? fmtTime(at) : fmtDay(d) }
 const where = (groupId: string) => { const g = group(groupId); return g ? (g.isPod || g.isEvent || g.isProposal ? g.name : '#' + g.name) : 'the channel' }
 
-const Envelope = () => <svg className="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3.5 7l8.5 6 8.5-6" /></svg>
 const Shield = () => <svg className="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l7.5 2.8v5.7c0 4.6-3 7.8-7.5 9.5-4.5-1.7-7.5-4.9-7.5-9.5V5.8z" /><path d="M12 8v4.5M12 16h.01" /></svg>
 
 /** c/<id>/unverified: the list (boards email/unverified-list, -swipe-right, -swipe-left). */

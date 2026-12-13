@@ -1,17 +1,17 @@
-import { BELFRY, PRIMARY } from '../config'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { PRIMARY } from '../config'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createProposal, markSeen, reviseProposal, setProposalStatus, vote, type NewProposal } from '../core/actions'
 import { canDecide, displayName, group, messages, proposalFor, STATUS_LABEL, STATUSES, VOTE_OPTIONS, type Proposal, type ProposalStatus, nameOf } from '../core/model'
 import { all, useVersion } from '../core/store'
 import { me } from '../core/sync'
-import { Avatar, Btn, fmtDay, go, Sheet, Form, useFormDraft } from './common'
+import { Avatar, Btn, fmtDay, go, openProfile, Sheet, Form, useFormDraft } from './common'
 import { Markdown } from './markdown'
 import { parsePaths, rootFolder, scopeWords, siteFiles, websiteTitle } from '../core/website'
 import { Conversation } from './Chat'
-import { ChannelMenu } from './ChannelMenu'
 import { SaveFailedIcon } from './ChannelHeader'
-import { openProfile } from './Profile'
 import { ChevronDownIcon, ChevronUpIcon, GlobeIcon, MoreIcon, SearchIcon } from './icons'
+
+const ChannelMenu = lazy(() => import('./ChannelMenu').then((m) => ({ default: m.ChannelMenu })))
 
 // A proposal is a channel template: its chat is where feedback goes; above it, the text (with its
 // version), its status and, while open for votes, the vote.
@@ -37,59 +37,6 @@ export function ProposalCard({ id, fallback }: { id: string; fallback: string })
         {p.summary && <small>{p.summary}</small>}
         <small><StatusBadge s={p.status} /> v{p.version}{p.poll && p.status === 'voting' ? ` · ${t.yes ?? 0} yes · ${t.no ?? 0} no` : ''}</small>
       </span>
-    </div>
-  )
-}
-
-/** Above a proposal's chat: the text, version, status, vote. Folds to one line. */
-export function ProposalHeader({ groupId }: { groupId: string }) {
-  useVersion()
-  const p = proposalFor(groupId)
-  const [open, setOpen] = useState(true)
-  const [revising, setRevising] = useState(false)
-  const [status, setStatus] = useState(false)
-  if (!p) return <div className="prop-head"><span className="hint">The proposal's text is on its way (syncing).</span></div>
-  const t = tally(p)
-  const mine = p.poll?.votes.get(me())
-  const voting = p.status === 'voting' && p.poll && p.poll.version === p.version
-  return (
-    <div className="prop-head">
-      <button className="prop-line" onClick={() => setOpen(!open)}>
-        <StatusBadge s={p.status} />
-        <span className="hint">Version {p.version} · by {displayName(p.author)}</span>
-        <span className="hint" aria-hidden="true">{open ? '▴' : '▾'}</span>
-      </button>
-      {open && (
-        <>
-          {p.text ? <Markdown className="prop-text" text={p.text} /> : <p className="hint">No text yet.</p>}
-          {voting && (
-            <div className="rsvp" style={{ marginTop: 10 }}>
-              {VOTE_OPTIONS.map(([id, label]) => (
-                <button key={id} className={mine === id ? 'on' : ''} disabled={!!p.poll?.ev.pending} onClick={() => void vote(p, id)}>
-                  {label} <small>{t[id] ?? 0}</small>
-                </button>
-              ))}
-            </div>
-          )}
-          {!voting && p.poll && (p.status === 'passed' || p.status === 'rejected' || p.status === 'closed') && (
-            <p className="hint" style={{ marginTop: 8 }}>Vote on version {p.poll.version}: {t.yes ?? 0} yes · {t.no ?? 0} no · {t.abstain ?? 0} abstain</p>
-          )}
-          <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-            {p.author === me() && <button className="btn small ghost" onClick={() => setRevising(true)}>New version</button>}
-            {canDecide(p) && <button className="btn small ghost" onClick={() => setStatus(true)}>Change status</button>}
-          </div>
-        </>
-      )}
-      {revising && <ReviseSheet p={p} onClose={() => setRevising(false)} />}
-      {status && (
-        <Sheet title="Status" onClose={() => setStatus(false)}>
-          {STATUSES.map((s) => (
-            <button key={s} className={'btn ' + (s === p.status ? '' : 'ghost')} style={{ marginBottom: 8 }}
-              onClick={() => { setStatus(false); if (s !== p.status) void setProposalStatus(p, s) }}>{STATUS_LABEL[s]}</button>
-          ))}
-          <p className="hint">Opening the votes starts a vote on version {p.version}.</p>
-        </Sheet>
-      )}
     </div>
   )
 }
@@ -313,7 +260,7 @@ export function ProposalView({ id, left, topic, onTopic, focus, activeThread }: 
       <div className="topbar">{left}<h1>{g?.name ?? 'Proposal'}<small>Proposal{where ? ' in ' + where : ''}</small></h1>{right}</div>
       <div className="prop-wait hint">The proposal’s text is on its way (syncing).</div>
       <Conversation id={id} events topic={topic} onTopic={onTopic} focus={focus} activeThread={activeThread} />
-      {menu && <Sheet title={g?.name ?? 'Proposal'} onClose={() => setMenu(false)}><ChannelMenu id={id} onPick={() => setMenu(false)} /></Sheet>}
+      {menu && <Sheet title={g?.name ?? 'Proposal'} onClose={() => setMenu(false)}><Suspense fallback={null}><ChannelMenu id={id} onPick={() => setMenu(false)} /></Suspense></Sheet>}
     </div>
   )
 
@@ -398,7 +345,7 @@ export function ProposalView({ id, left, topic, onTopic, focus, activeThread }: 
           {shownTab === 'votes' && <Votes p={p} opts={opts} />}
         </div>
       </>}
-      {menu && <Sheet title={p.title} onClose={() => setMenu(false)}><ChannelMenu id={id} onPick={() => setMenu(false)} /></Sheet>}
+      {menu && <Sheet title={p.title} onClose={() => setMenu(false)}><Suspense fallback={null}><ChannelMenu id={id} onPick={() => setMenu(false)} /></Suspense></Sheet>}
       {revising && <ReviseSheet p={p} onClose={() => setRevising(false)} />}
       {status && (
         <Sheet title="Status" onClose={() => setStatus(false)}>

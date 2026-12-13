@@ -275,21 +275,6 @@ export const DECIDE_ERRORS: Record<DecideError, string> = {
   failed: 'That did not work. Try again.',
 }
 
-/** Accept (APPROVE) or decline PK's request to join GROUPID; 'already' when they were let in since. */
-export async function decideRequest(groupId: string, pk: string, approve: boolean): Promise<'done' | 'already'> {
-  if (isLocalOnly()) { // demo: what the belfry would publish
-    await enqueue('groups', approve ? { kind: 9000, tags: [['h', groupId], ['p', pk, 'member']] } : { kind: 9001, tags: [['h', groupId], ['p', pk]] })
-    return 'done'
-  }
-  let r: Response
-  try { r = await signedFetch(`${BELFRY.api}/group-requests/decide`, 'POST', { channel: groupId, pubkey: pk, action: approve ? 'approve' : 'decline' }) } catch { throw new DecideFailed('offline') }
-  const d = (await r.json().catch(() => ({}))) as Record<string, unknown>
-  if (!r.ok) throw new DecideFailed((String(d.error) in DECIDE_ERRORS ? d.error : 'failed') as DecideError)
-  if (d.already === true) return 'already'
-  if (d.approved === true || d.declined === true) return 'done'
-  throw new DecideFailed('failed')
-}
-
 /** Take PK out of a group (an event: their ticket too): through the belfry, else a direct 9001. */
 export async function removeFromGroup(groupId: string, pk: string): Promise<void> {
   const direct = () => enqueue('groups', { kind: 9001, tags: [['h', groupId], ['p', pk]] })

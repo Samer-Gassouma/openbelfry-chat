@@ -5,7 +5,8 @@ import { nip19 } from 'nostr-tools'
 import { BELFRY, NAME } from '../config'
 import type { Session } from '../core/auth'
 import { me, signedFetch } from '../core/sync'
-import { back } from './common'
+import { back, Topbar } from './common'
+import { copyText } from './LinkPair'
 
 // Your key and every session open on it (Belfry: GET /api/me/sessions, NIP-98), each one
 // an app or device that can sign as you. End any of them here.
@@ -23,13 +24,7 @@ export const shortNpub = (npub: string) => (npub.length > 20 ? `${npub.slice(0, 
 
 export function CopyKey({ value, label }: { value: string; label?: string }) {
   const [done, setDone] = useState(false)
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(value) } catch {
-      const t = document.createElement('textarea'); t.value = value; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove()
-    }
-    setDone(true)
-    setTimeout(() => setDone(false), 1500)
-  }
+  const copy = async () => { await copyText(value); setDone(true); setTimeout(() => setDone(false), 1500) }
   return (
     <button className="key-copy" onClick={copy} aria-label={`Copy ${label ?? 'key'}`}>
       <code>{shortNpub(value)}</code>

@@ -1,3 +1,4 @@
+import { registerSignedFetch } from './signedfetch'
 import { encryptFile } from './dmfiles'
 import type { Relay, Subscription } from 'nostr-tools/relay'
 import { addTrace, backoffMs, onWake, sock, watchConnections, within, type Sock } from './conn'
@@ -619,7 +620,7 @@ async function resize(file: File, max: number): Promise<Blob> {
 }
 
 import { belfryFetch } from './net'
-export { BELFRY_MS, BelfryUnreachable, NO_ANSWER, NO_CONNECTION, belfryFetch, isUnreachable } from './net'
+export { belfryFetch } from './net'
 
 /** fetch() with a NIP-98 Authorization signed by the member's key (through the session). */
 export async function signedFetch(url: string, method = 'GET', body?: unknown): Promise<Response> {
@@ -636,6 +637,7 @@ export async function signedFetch(url: string, method = 'GET', body?: unknown): 
     body: text || undefined,
   })
 }
+registerSignedFetch(signedFetch)
 
 /** Someone signed in uses a guest link: their account gets the channel (no second account). */
 export async function joinWithAccount(token: string): Promise<{ channel: string; already: boolean }> {

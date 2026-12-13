@@ -4,9 +4,9 @@
 // guest link: its invite takes the usual way in (App.tsx). Dead ends say why, with the way to the
 // belfry's page. Nothing from the address is shown.
 import { keptNow, keptThenFresh } from '../core/keep'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import qrcode from 'qrcode-generator'
-import { BELFRY, NAME, PRIMARY } from '../config'
+import { useEffect, useRef, useState } from 'react'
+import { NAME, PRIMARY } from '../config'
+import { QrImg } from './QrCode'
 import { loadSession, setPendingInvite } from '../core/auth'
 import {
   CardFailed, cardErrorText, cardInfo, claimConfirm, claimPoll, claimSignedIn, claimStart, claimVerify, takeConfirm, dropForm, hashtagSlug, hashtagState, typingSlug,
@@ -275,11 +275,6 @@ export function CardSettings({ group: gid, word }: { group: string; word: string
   const [error, setError] = useState('')
   const [retired, setRetired] = useState(false)
   useEffect(() => keptThenFresh('card:' + gid, () => groupCard(gid, signedFetch), setCard), [gid])
-  const img = useMemo(() => {
-    if (!card) return ''
-    const q = qrcode(0, 'M'); q.addData(cardUrl(card.id)); q.make()
-    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }))
-  }, [card])
   if (!card) return null
   if (retired) return <div className="card-settings"><span className="sec-title">The card</span><p className="hint">Card {card.id} is retired: its QR says the {word} is closed to new people. The belfry’s admins can reset it.</p></div>
   return (
@@ -287,7 +282,7 @@ export function CardSettings({ group: gid, word }: { group: string; word: string
       <span className="sec-title">The card</span>
       <p><b>Card {card.id}</b><br /><small className="hint">{card.startedBy ? `Started by ${card.startedBy} · ` : ''}{card.joinedByScan === 1 ? '1 person' : `${card.joinedByScan} people`} joined by scanning it</small></p>
       <button type="button" className="link" onClick={() => setQr((x) => !x)}>{qr ? 'Hide the card’s QR' : 'Show the card’s QR'}</button>
-      {qr && <div className="card-qr"><img src={img} alt={`The QR of card ${card.id}`} width={220} height={220} /><button type="button" className="btn ghost" onClick={() => print()}>Print</button></div>}
+      {qr && <div className="card-qr"><QrImg value={cardUrl(card.id)} alt={`The QR of card ${card.id}`} /><button type="button" className="btn ghost" onClick={() => print()}>Print</button></div>}
       {asking ? (
         <div className="confirm-box" role="alertdialog" aria-label="Retire this card">
           <b>Retire this card?</b>

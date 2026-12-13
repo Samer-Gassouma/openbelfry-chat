@@ -31,12 +31,9 @@ import { NotifyOptions, NotifySheet, useNotifyRow } from './Follow'
 import { InviteSheet } from './Invite'
 import { Markdown } from './markdown'
 import { RichText, TopicsBar } from './Topics'
-import { ArchiveIcon, PersonMinusIcon, TrashIcon, BellIcon, CalendarIcon, ChevronRightIcon, DocIcon, GearIcon, GlobeIcon, ImageIcon, LinkIcon, PeopleIcon, PersonPlusIcon, PlusIcon, PodShape, PushPinIcon, TodoIcon, ClockIcon, MailIcon } from './icons'
+import { ArchiveIcon, PersonMinusIcon, TrashIcon, BellIcon, CalendarIcon, ChevronRightIcon, DocIcon, GearIcon, HashIcon, ImageIcon, LinkIcon, PeopleIcon, PersonPlusIcon, PlusIcon, PodShape, PushPinIcon, TodoIcon, ClockIcon, MailIcon } from './icons'
 import { stateLabel } from './Calendar'
 import { seesUnverified, UnverifiedList, unverifiedThreads } from './Unverified'
-
-const LockIcon = () => <svg className="ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
-const HashIcon = () => <svg className="ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true"><path d="M5 9h15M4 15h15M10 3 8 21M16 3l-2 18" /></svg>
 
 /** May edit the channel: its admins, admins by role, the belfry's admins. */
 export const mayEdit = (g?: Group) => !!g && (runsGroup(g) || (!(g.closed && !g.isEvent) && groupRole(g.id, me()) === 'admin'))
@@ -53,29 +50,6 @@ export function menuCounts(id: string) {
   const tops = topics(id).filter((t) => t !== ANNOUNCE).length + (messages(id).some((m) => isAnnouncement(m, g)) ? 1 : 0)
   const visual = media.filter(isVisual).length
   return { f, files, topics: tops, photos: visual, active: recentlyActive(id).length }
-}
-
-/** Under the channel's name: 🔒/🌐 · N active · photos · groups. */
-export function ChannelSubtitle({ g }: { g: Group }) {
-  useVersion()
-  const c = menuCounts(g.id)
-  const pub = isPublicChannel(g)
-  const vis = g.isPod || g.isProposal ? null : pub ? <span className="sub-vis" aria-label="Public"><GlobeIcon /></span> : <span className="sub-vis" aria-label="Members only"><LockIcon /></span>
-  // public (Xavier, 2026-12-08): first after the globe, where it is public, short and tappable
-  const page = pub ? `${PRIMARY}/${webPage(g)!.slug}` : ''
-  // messages/writing-channel: who is writing, in place of "12 active" (and the counts)
-  const place = useMemo(() => ({ h: g.id }), [g.id])
-  const writers = useTyping(place)
-  return (
-    <small className="chan-sub">
-      {vis}
-      {page && <a className="sub-url" href={`https://${page}`} target="_blank" rel="noopener" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>{page}</a>}
-      {writers.length > 0 ? <span className="sub-writing writing-text">{writingWords(writers)}</span> : <>
-      <span className="sub-active">{c.active} active</span>
-      {c.photos > 0 && <span className="sub-count" aria-label={`${c.photos} photos`}><ImageIcon />{c.photos}</span>}
-      {c.f.pods.length > 0 && <span className="sub-count" aria-label={`${c.f.pods.length} groups`}><PodShape members={6} size={13} />{c.f.pods.length}</span>}</>}
-    </small>
-  )
 }
 
 type Row = { page: string; icon: ReactNode; title: string; n?: number | string; hint?: string; to?: string }

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { NostrEvent } from 'nostr-tools'
-import { BELFRY, PRIMARY } from '../config'
+import { PRIMARY } from '../config'
 import { ANSWER_TIMEOUT, FIXED, buttonsOf, isBelfryAction, knownAction, messageButtons, press, type Button } from '../core/buttons'
 import { askToJoin, reading } from '../core/guestmode'
-import { useVersion } from '../core/store'
+import { nowS, useVersion } from '../core/store'
 import { Btn, Sheet } from './common'
 
 // Buttons under a message (docs/actions.md): the person's own key signs the press, the handler
@@ -25,16 +25,20 @@ function confirmText(action: string, id = ''): { text: string; yes: string } | u
 /** The pressed button's words while the belfry answers (canvas v101: "Closing"). */
 const BUSY: Record<string, string> = { 'belfry:request-close': 'Closing' }
 
-const nowSec = () => Math.floor(Date.now() / 1000)
-
 export function MessageButtons({ ev, groupId, disabled = false }: { ev: NostrEvent; groupId: string; disabled?: boolean }) {
+  // Fast guard: 99%+ of messages have no action buttons — don't subscribe them to useVersion().
+  if (!ev.tags.some((t) => t[0] === 'button')) return null
+  return <MessageButtonsInner ev={ev} groupId={groupId} disabled={disabled} />
+}
+
+function MessageButtonsInner({ ev, groupId, disabled = false }: { ev: NostrEvent; groupId: string; disabled?: boolean }) {
   useVersion()
   const buttons = buttonsOf(ev)
   const [asking, setAsking] = useState<Button | null>(null)
   const [sendError, setSendError] = useState('')
   const [, tick] = useState(0)
   const st = buttons.length ? messageButtons(ev, buttons) : null
-  const waitingFor = st?.press && !st.mine ? nowSec() - st.press.created_at : -1
+  const waitingFor = st?.press && !st.mine ? nowS() - st.press.created_at : -1
   const waiting = waitingFor >= 0 && waitingFor < ANSWER_TIMEOUT
   // wake up when the 20 s are over (the line changes to "No answer yet.")
   useEffect(() => {

@@ -5,6 +5,7 @@ import { parseBunkerInput } from 'nostr-tools/nip46'
 import { remoteSigner } from './nip46'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils'
+import { signedFetch } from './signedfetch'
 import { BELFRY, SIGNIN, type Backend } from '../config'
 import { kvDel, kvGet, kvSet } from './db'
 
@@ -219,7 +220,6 @@ export async function endSession(s: Session) {
   const bunker = /^bunker:\/\/([0-9a-f]{64})/i.exec(s.bunkerUrl ?? '')?.[1]?.toLowerCase()
   if (!bunker) return
   try {
-    const { signedFetch } = await import('./sync')
     await Promise.race([
       signedFetch(`${BELFRY.api}/me/sessions/revoke`, 'POST', { bunker_pubkey: bunker }),
       new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 5000)),

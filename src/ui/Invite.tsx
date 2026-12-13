@@ -11,7 +11,7 @@
 import { plainError } from '../core/net'
 import { LinkPair } from './LinkPair'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import qrcode from 'qrcode-generator'
+import { QrImg } from './QrCode'
 import { channelIcon, displayName, followsIt, group, profiles, nameOf } from '../core/model'
 import { inChannel, inviteMember, isAgent, isGuest, LinkFailed, makeInviteLink, myAgents, type GuestDays, type JoinsAs, type LinkOpts, type Membership, type MyAgents } from '../core/invite'
 import { agentOwner } from '../core/access'
@@ -100,12 +100,6 @@ export function InviteSheet({ id, onClose, preset }: { id: string; onClose: () =
   useEffect(() => { if (outside) void fetchLink() }, [key, outside]) // eslint-disable-line react-hooks/exhaustive-deps
   const pending = !url
   const agentLine = who.as === 'agent' && agentUrl ? `Join ${community} as my agent: read ${agentUrl} and follow it.` : ''
-  const qr = useMemo(() => {
-    const q = qrcode(0, 'M')
-    q.addData(url || `https://chat.example.org/join/${'0'.repeat(32)}`) // the last shape stays, faded, while it loads
-    q.make()
-    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }))
-  }, [url])
   const text = who.as === 'agent' ? agentLine : url
   const roleLabel = (r: string) => (r === 'agent' ? 'Agent' : roleById(r)?.label ?? 'Member')
   const roleLine = (r: string) => (r === 'agent' ? 'Your agent, a member while you are one.' : ROLE_LINE[r] ?? roleById(r)?.description ?? '')
@@ -147,7 +141,7 @@ export function InviteSheet({ id, onClose, preset }: { id: string; onClose: () =
         ? <div className="agent-prompt invite-agent" aria-label="What to paste to your agent" aria-busy={pending}>{agentLine || (busy ? 'Making the link…' : error || '—')}</div>
         : <>
           <div className={'qr-box' + (pending ? ' waiting' : '')}>
-            <img className="drop-qr" src={qr} alt={pending ? '' : 'QR code of the invite link'} />
+            <QrImg className="drop-qr" value={url || `https://chat.example.org/join/${'0'.repeat(32)}`} alt={pending ? '' : 'QR code of the invite link'} />
             {pending && busy && <span className="qr-over" role="status" aria-label="Making the link"><span className="spinner" /></span>}
             {pending && !busy && error && (
               <span className="qr-over error" role="alert">

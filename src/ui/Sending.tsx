@@ -3,6 +3,7 @@ import { readReceiptsOff } from '../core/settings'
 import { markFor, type Receipt } from '../core/receiptscore'
 import type { SendFacts } from '../core/sendfacts'
 import { TRY_MS } from '../core/sync'
+import { copyText } from './LinkPair'
 import { Avatar, SheetOrPopover, type Anchor } from './common'
 
 // A send never stays waiting without end (UI-66): each try has 30 seconds (TRY_MS); then, or on a
@@ -19,7 +20,7 @@ export function peopleStep(step?: string): string | undefined {
   return 'waiting for the server' // signing, publishing, calling the belfry, waiting to try again
 }
 
-export { factsOf, type SendFacts } from '../core/sendfacts'
+export { factsOf } from '../core/sendfacts'
 
 type Phase = 'sending' | 'waiting' | 'failed'
 export function phaseOf(f: SendFacts, now = Date.now()): Phase {
@@ -172,25 +173,29 @@ export function sendPart(f: SendFacts, now = Date.now()): { mark: 'clock' | 'fai
 export const dayOf = (ms: number) => dayWord(ms)
 export const timeOf = (ms: number) => hm(ms)
 
+export type MarkQuick = { mark: Mark; label?: string; facts?: SendFacts }
+
 /** The mark as a button (after the time); a click opens the details beside it. Re-renders while a
- *  clock can still turn into a ! (30 seconds a try). */
-export function MarkButton({ info: make }: { /** a function: worked out again when a clock's 30 seconds run out */ info: MarkInfo | (() => MarkInfo) }) {
+ *  clock can still turn into a ! (30 seconds a try). When QUICK is given, the full details sheet is
+ *  computed lazily only when clicked — skipping per-member receipt sorting during list renders. */
+export function MarkButton({ info: make, quick }: { /** a function: worked out again when a clock's 30 seconds run out */ info: MarkInfo | (() => MarkInfo); quick?: () => MarkQuick }) {
   const [anchor, setAnchor] = useState<Anchor | null | undefined>(undefined)
   const [, tick] = useState(0)
-  const info = typeof make === 'function' ? make() : make
+  const full = anchor !== undefined || !quick ? (typeof make === 'function' ? make() : make) : undefined
+  const q = full ? { mark: full.mark, label: full.mark === 'half' || full.mark === 'blue' ? full.title : MARK_WORDS[full.mark], facts: full.facts } : quick!()
   useEffect(() => {
-    if (info.mark !== 'clock' || !info.facts) return
-    const left = TRY_MS - (Date.now() - info.facts.since)
+    if (q.mark !== 'clock' || !q.facts) return
+    const left = TRY_MS - (Date.now() - q.facts.since)
     if (left < 0) return
     const t = setTimeout(() => tick((n) => n + 1), left + 100)
     return () => clearTimeout(t)
-  }, [info.mark, info.facts?.since])
-  const label = info.mark === 'half' || info.mark === 'blue' ? info.title : MARK_WORDS[info.mark]
+  }, [q.mark, q.facts?.since])
+  const label = q.label ?? MARK_WORDS[q.mark]
   return <>
-    <button type="button" className={'mk ' + info.mark} aria-label={`${label}. Show details`} title={label}
-      onClick={(e) => { e.stopPropagation(); const el = e.currentTarget; setAnchor({ rect: () => el.getBoundingClientRect(), el }) }}><MarkIcon mark={info.mark} /></button>
-    {anchor !== undefined && <SheetOrPopover title={info.title} hideTitle anchor={anchor} onClose={() => setAnchor(undefined)}>
-      <SendDetails info={info} onClose={() => setAnchor(undefined)} />
+    <button type="button" className={'mk ' + q.mark} aria-label={`${label}. Show details`} title={label}
+      onClick={(e) => { e.stopPropagation(); const el = e.currentTarget; setAnchor({ rect: () => el.getBoundingClientRect(), el }) }}><MarkIcon mark={q.mark} /></button>
+    {anchor !== undefined && full && <SheetOrPopover title={full.title} hideTitle anchor={anchor} onClose={() => setAnchor(undefined)}>
+      <SendDetails info={full} onClose={() => setAnchor(undefined)} />
     </SheetOrPopover>}
   </>
 }
@@ -248,5 +253,5 @@ function StepIcon({ i, mark, last }: { i: number; mark: Mark; last: boolean }) {
 
 function CopyLink({ text }: { text: string }) {
   const [done, setDone] = useState(false)
-  return <button type="button" className="cp" onClick={async () => { try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1500) } catch { /* no clipboard */ } }}>{done ? 'Copied' : 'Copy details'}</button>
+  return <button type="button" className="cp" onClick={async () => { await copyText(text); setDone(true); setTimeout(() => setDone(false), 1500) }}>{done ? 'Copied' : 'Copy details'}</button>
 }

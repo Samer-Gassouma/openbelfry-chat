@@ -260,73 +260,8 @@ export const assignTask = (groupId: string, taskId: string, pubkey: string, on: 
 export const commentTask = (groupId: string, taskId: string, text: string) =>
   enqueue('groups', { kind: 2103, content: text.slice(0, 2000), tags: [['e', taskId], ...taskTags(groupId)] })
 
-export interface NewEvent {
-  title: string
-  description: string
-  location: string
-  allDay: boolean
-  start: string // datetime-local or date value
-  end: string
-  /** An online meeting (Google Meet, Zoom, Jitsi…): a NIP-52 `r` link. */
-  online?: string
-}
-
 /** A video call link anyone can open straight away, no account to create it: Jitsi Meet. */
 export const jitsiLink = (title: string) => `https://meet.jit.si/${slug(title).replace(/^channel-.*/, 'meeting')}-${newId(5)}`
-
-export function meetingLabel(url: string) {
-  const h = (() => { try { return new URL(url).hostname } catch { return '' } })()
-  if (/meet\.google\.com$/.test(h)) return 'Google Meet'
-  if (/(^|\.)zoom\.us$/.test(h)) return 'Zoom'
-  if (/jit\.si$|jitsi/.test(h)) return 'Jitsi'
-  if (/teams\.(microsoft|live)\.com$/.test(h)) return 'Teams'
-  return h || 'Online'
-}
-
-// An event is a sub-channel of the channel it is posted in: a NIP-52 event on the community
-// relay, linked both ways to its own NIP-29 group (session-<x> ↔ ws-<x>), and a post in the
-// parent channel that links to it (`a` tag), shown there as the event's card.
-export async function createEvent(n: NewEvent, channel = 'general') {
-  if (noExtrasHere(channel)) throw new Error(NO_EXTRAS)
-  const x = newId(4)
-  const d = 'session-' + x
-  const groupId = 'ws-' + x
-  const ts = (v: string) => String(Math.floor(new Date(v).getTime() / 1000))
-  const tags: string[][] = [['d', d], ['title', n.title], ['h', groupId, BELFRY.groupsRelay]]
-  if (n.allDay) {
-    tags.push(['start', n.start.slice(0, 10)])
-    if (n.end) tags.push(['end', n.end.slice(0, 10)])
-  } else {
-    tags.push(['start', ts(n.start)], ['start_tzid', TZ])
-    if (n.end) tags.push(['end', ts(n.end)], ['end_tzid', TZ])
-  }
-  if (n.location) tags.push(['location', n.location])
-  if (n.online && /^https:\/\//.test(n.online.trim())) tags.push(['r', n.online.trim()])
-  const kind = n.allDay ? 31922 : 31923
-  await createChannel(n.title, n.description.split('\n')[0] || 'Chat for this event', groupId)
-  await enqueue('main', { kind, content: n.description, tags })
-  const when = n.allDay ? n.start.slice(0, 10) : new Date(n.start).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
-  await enqueue('groups', {
-    kind: 9,
-    content: `📅 ${n.title} · ${when}${n.location ? ' · ' + n.location : ''}`,
-    tags: [['h', channel], ['a', `${kind}:${me()}:${d}`, BELFRY.mainRelay]],
-  })
-  return `${kind}:${me()}:${d}`
-}
-
-/** A chat for an event that has none (e.g. the village programme): same ws- convention. */
-export const openEventChat = (e: CalEvent) => createChannel(e.title, 'Chat about this session', e.groupId)
-
-export const rsvp = (e: CalEvent, status: Rsvp) => {
-  const [, author, d] = e.coord.split(':')
-  return enqueue('main', {
-    kind: 31925,
-    tags: [
-      ['d', bytesToHex(sha256(`${me()}:${author}:${d}`)).slice(0, 30)],
-      ['a', e.coord], ...(e.ev.pending ? [] : [['e', e.ev.id]]), ['status', status], ['p', author],
-    ],
-  })
-}
 
 export const deleteEvent = (e: CalEvent) =>
   enqueue('main', { kind: 5, tags: [['a', e.coord], ['e', e.ev.id]] })

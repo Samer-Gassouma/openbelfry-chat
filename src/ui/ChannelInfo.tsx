@@ -9,26 +9,25 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { FORWARD_ERRORS, ForwardFailed, loadForward, onDemoForward, resendForward, setForward, type Forward } from '../core/mailforward'
 import { extras, placeLabel } from '../core/people'
 import { Linkify, Markdown } from './markdown'
-import { openProfile } from './Profile'
 
 const MembersMap = lazy(() => import('./MembersMap'))
 import { setArchived, mayPickAddress, setInbox, setVisibility, setWebPage } from '../core/actions'
 import { inboxKnown, isInbox, isPublicChannel, mailLocal, publicPeriods, slugify, webPage, WEB_RESERVED, type ChannelVisibility, type Group, type WebPage, nameOf } from '../core/model'
-import { BELFRY, NAME, PRIMARY } from '../config'
+import { NAME, PRIMARY } from '../config'
 import { addTask, admit, assignTask, commentTask, decline, DEFAULT_PROMPT, editChannel, editPod, joinGroup, leaveGroup, setMemberLabels, taskAction } from '../core/actions'
-import { ACTIVE_DAYS, allGroups, archivable, authorOf, followsIt, channelIcon, displayName, group, groups, guestJoins, memberLabels, messages, recentlyActive, tasklist, isWorking, workingSince, type Task } from '../core/model'
+import { allGroups, archivable, authorOf, followsIt, channelIcon, displayName, group, groups, guestJoins, memberLabels, messages, onIt, recentlyActive, tasklist, isWorking, workingSince, type Task } from '../core/model'
 import { isGuest } from '../core/invite'
 import { useVersion } from '../core/store'
 import { DropBox } from './Drop'
 import { InviteSheet } from './Invite'
 import { canAdmin, runsGroup } from '../core/access'
 import { me } from '../core/sync'
-import { Avatar, back, devMode, fmtDay, fmtTime, go, Guard, MediaGrid, Sheet, SheetOrPopover, Btn, Form, useNow, WorkRing, type Anchor } from './common'
+import { Avatar, back, devMode, fmtDay, fmtTime, go, Guard, MediaGrid, openProfile, Sheet, SheetOrPopover, Btn, Form, Tabs, useNow, WorkRing, type Anchor } from './common'
 import { all, type Ev } from '../core/store'
 import { isAdmin } from '../core/access'
 import { GroupRequest } from './Requests'
 import { groupRequestsFor, openApplications } from '../core/requests'
-import { ArchiveIcon, ChevronRightIcon, GearIcon, MoreIcon, PeopleIcon, ThreadIcon, TrashIcon } from './icons'
+import { ArchiveIcon, ChevronRightIcon, GearIcon, GlobeIcon, LockIcon, MoreIcon, PeopleIcon, ThreadIcon, TrashIcon } from './icons'
 import { ArchivedBar } from './GroupPage'
 import { CardSettings } from './Card'
 
@@ -70,16 +69,7 @@ export function ChannelInfoBody({ id, tab, setTab, tabs }: { id: string; tab: Ta
     </>
   )
 }
-export type InfoTab = Tab
-
-export function Tabs<T extends string>({ tab, setTab, tabs }: { tab: T; setTab: (t: T) => void; tabs?: [T, string][] }) {
-  const list = tabs ?? ([['about', 'About'], ['members', 'Members'], ['tasks', 'To-dos'], ['files', 'Files'], ['log', 'Activity log']] as [T, string][])
-  return (
-    <div className="seg">
-      {list.map(([k, label]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>)}
-    </div>
-  )
-}
+export { Tabs }
 
 /** About a channel (Xavier, 2026-11-12: no boxes): its description, "2/12 active members" with
  *  an invite link, the e-mail line, its web page. Settings: the gear in the header
@@ -306,20 +296,18 @@ export function ChannelSettingsForm({ id, onDone }: { id: string; onDone: () => 
 type Vis = 'members' | 'public' | 'closed' | 'private'
 const visOf = (g: Group): Vis => (g.isPod ? (g.closed ? (g.inviteOnly ? 'private' : 'closed') : 'members') : isPublicChannel(g) ? 'public' : g.closed ? 'closed' : 'members')
 const chanLabel = (g: Group) => (g.isPod || g.isEvent || g.isProposal ? g.name : '#' + g.name)
-const VisLock = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
-const VisGlobe = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" /></svg>
 const VisAsk = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4" /><path d="M2 21v-1a6 6 0 0 1 9.5-4.9M15 18l2 2 4-4" /></svg>
 const CheckIcon = () => <svg className="vis-check" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label="Selected"><path d="M5 12l5 5 9-10" /></svg>
 const VIS: [Vis, () => JSX.Element, string, string][] = [
-  ['members', VisLock, 'Members only', 'Everyone with a pass in this belfry'],
-  ['public', VisGlobe, 'Public', 'Anyone on the web can read it. Only members write.'],
+  ['members', LockIcon, 'Members only', 'Everyone with a pass in this belfry'],
+  ['public', GlobeIcon, 'Public', 'Anyone on the web can read it. Only members write.'],
   ['closed', VisAsk, 'Closed', 'People ask to follow. A steward of this channel approves.'],
 ]
 /** A group's Settings: the New group form's three choices (the lead, 2026-11-22, note n-groups-new) */
 const POD_VIS: [Vis, () => JSX.Element, string, string][] = [
-  ['members', VisGlobe, 'Open', 'Any member can join'],
+  ['members', GlobeIcon, 'Open', 'Any member can join'],
   ['closed', VisAsk, 'Closed', 'Members apply to join'],
-  ['private', VisLock, 'Private', 'Only invited people'],
+  ['private', LockIcon, 'Private', 'Only invited people'],
 ]
 
 /** A closed group's question and how requests are accepted (by its stewards, or by vouches). */
@@ -435,9 +423,6 @@ export function Tasks({ groupId }: { groupId: string }) {
     </div>
   )
 }
-
-/** "Chloé Martin is on it" / "You are working on it now" / "Nobody on it yet". */
-export const onIt = (t: Task, busy: boolean) => t.assignee ? `${displayName(t.assignee)} ${t.assignee === me() ? 'are' : 'is'} ${busy ? 'working on it now' : 'on it'}` : 'Nobody on it yet'
 
 /** The ring: a tap ticks it off (or back); it turns while someone is working on it now. */
 function TaskRing({ t, groupId, now }: { t: Task; groupId: string; now: number }) {
@@ -819,29 +804,6 @@ export function Files({ groupId, only }: { groupId: string; /** the Files screen
     <div className="pad">
       {!group(groupId)?.archived && <DropBox groupId={groupId} />}
       {media.length ? <MediaGrid media={media} gallery /> : <div className="empty">{only ? 'Files posted in this channel show up here.' : 'Photos and files posted in this channel show up here.'}</div>}
-    </div>
-  )
-}
-
-/** Who opened or wrote in this channel in the last 30 days: how many people a message reaches. */
-function ActiveCard({ id }: { id: string }) {
-  const active = recentlyActive(id)
-  const ago = (at: number) => {
-    const d = Math.floor((Date.now() / 1000 - at) / 86400)
-    return d < 1 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`
-  }
-  return (
-    <div className="card">
-      <div className="hint" style={{ marginBottom: 6 }}>Active in the last {ACTIVE_DAYS} days · {active.length}</div>
-      {active.length === 0 && <div className="hint">Nobody opened this channel yet.</div>}
-      {active.map((a) => (
-        <div key={a.pubkey} className="row" style={{ gap: 10, padding: '6px 0' }}>
-          <Avatar pubkey={a.pubkey} size={28} />
-          <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{displayName(a.pubkey)}</span>
-          <span className="hint" style={{ fontSize: 13 }}>{ago(a.at)}</span>
-        </div>
-      ))}
-      <div className="hint" style={{ fontSize: 13, marginTop: 6 }}>Opening a channel tells its members you saw it (at most every few hours).</div>
     </div>
   )
 }

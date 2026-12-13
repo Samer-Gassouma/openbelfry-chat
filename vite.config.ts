@@ -57,4 +57,19 @@ const version = (() => {
   return `${sha} · ${new Date().toISOString().slice(0, 10)}`
 })()
 
-export default defineConfig({ base: process.env.VITE_THEME === 'belfry' ? '/' : './', plugins: [react(), belfryNames()], define: { __CHAT_VERSION__: JSON.stringify(version) } })
+export default defineConfig({
+  base: process.env.VITE_THEME === 'belfry' ? '/' : './',
+  plugins: [react(), belfryNames()],
+  define: { __CHAT_VERSION__: JSON.stringify(version) },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return
+          if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/scheduler/')) return 'vendor-react'
+          if (id.includes('/nostr-tools/') || id.includes('/@noble/') || id.includes('/idb/')) return 'vendor-nostr'
+        },
+      },
+    },
+  },
+})

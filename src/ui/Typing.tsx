@@ -41,24 +41,6 @@ export function TypingDots() {
   return <span className="typing-dots" aria-hidden="true"><i /><i /><i /></span>
 }
 
-/** "Lina Moreau is typing…" and so on (messages/typing-texts), names semibold. */
-export function TypingText({ who }: { who: string[] }) {
-  const n = who.map((pk) => displayName(pk))
-  if (n.length === 1) return <span><b>{n[0]}</b> is typing…</span>
-  if (n.length === 2) return <span><b>{n[0]}</b> and <b>{n[1]}</b> are typing…</span>
-  return <span>Several people are typing…</span>
-}
-
-/** The line above a composer. */
-export function TypingLine({ place }: { place: Place | null }) {
-  const who = useTyping(place)
-  return (
-    <div className="typing-line" role="status" aria-live="polite">
-      {who.length > 0 && <><TypingDots /><TypingText who={who} /></>}
-    </div>
-  )
-}
-
 // ---- "Writing, like WhatsApp" (Messages canvas v55 messages/writing-dm, -channel, -channel-several,
 // -list; note n-msgf-1, READY 8 Dec, DMs, private groups and agents too): replaces the grey line.
 

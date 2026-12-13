@@ -3,7 +3,7 @@
 import { queueSlug } from '../core/localcalls'
 import { plainError } from '../core/net'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { BELFRY, NAME, THEME, PRIMARY } from '../config'
+import { NAME, THEME, PRIMARY } from '../config'
 import { postMessage } from '../core/actions'
 import { typingSlug } from '../core/cards'
 import { displayName } from '../core/model'
@@ -14,8 +14,7 @@ import { useVersion } from '../core/store'
 import { me } from '../core/sync'
 import PlaceInput from './PlaceInput'
 import { allDayWord, isPastEvent, createEvent, editEvent, eventByLink, formOf, goingList, localTz, myState, people, rsvp, slugFree, slugOf, slugProblem, tickets, uploadCover, askVersions, fetchEventDetails, utcToZoned, type EventForm } from '../core/events'
-import { back, fmtDay, go, Sheet, Btn, Form, up, useFormDraft } from './common'
-import { Tabs } from './ChannelInfo'
+import { back, fmtDay, go, localInput, Sheet, Btn, Form, Tabs, up, useFormDraft } from './common'
 import { CalendarIcon, ImageIcon } from './icons'
 
 /** Where an event opens in the chat: #/events/<link>; an older session by its coordinate. */
@@ -157,19 +156,9 @@ export function EventCard({ coord, link, fallback }: { coord?: string; link?: st
   )
 }
 
-const pad = (n: number) => String(n).padStart(2, '0')
-function localInput(d: Date) {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
 const ZONES = (() => {
   try { return (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.('timeZone') ?? [] } catch { return [] }
 })()
-
-const VIS: [Visibility, string, string][] = [
-  ['members', 'Members', 'Only members see it'],
-  ['link', 'Hidden', 'Not listed: anyone with the link'],
-  ['public', 'Public', 'Listed on the website'],
-]
 
 /** "Brussels time (CET)": a time zone as people say it. */
 function tzLabel(tz: string, at = new Date()): string {

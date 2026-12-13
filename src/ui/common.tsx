@@ -1,11 +1,13 @@
+import { nip19 } from 'nostr-tools'
 import { encryptedMedia, openFile } from '../core/dmfiles'
 import { nameLoading } from '../core/names'
 import { isPicture, pictureBadge } from '../core/pictures'
 import { sizeLabel } from '../core/dmfiles'
 import { replaceHash } from '../core/nav'
-import { Drawer } from 'vaul'
-import { Component, useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type FormEvent, type FormHTMLAttributes, type MouseEvent, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type FormEvent, type FormHTMLAttributes, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+
+const MobileDrawer = lazy(() => import('./MobileDrawer'))
 
 /** Busy on it now: a ring that fills clockwise over the hour (one minute = 6°), "1h", "2h"… in it
  *  once past an hour. SINCE and NOW in unix seconds. */
@@ -49,6 +51,17 @@ export function useRoute(): string[] {
 }
 
 export const go = (path: string) => { location.hash = '#/' + path }
+export const profileHref = (pubkey: string) => 'u/' + nip19.npubEncode(pubkey)
+export const openProfile = (pubkey: string, inGroup?: string) => go(profileHref(pubkey) + (inGroup ? '/in/' + encodeURIComponent(inGroup) : ''))
+
+export function Tabs<T extends string>({ tab, setTab, tabs }: { tab: T; setTab: (t: T) => void; tabs?: [T, string][] }) {
+  const list = tabs ?? ([['about', 'About'], ['members', 'Members'], ['tasks', 'To-dos'], ['files', 'Files'], ['log', 'Activity log']] as [T, string][])
+  return (
+    <div className="seg">
+      {list.map(([k, label]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>)}
+    </div>
+  )
+}
 
 // Where we are in this tab's history, and which screen each entry of our own holds. "Back"
 // buttons use it: a screen's ‹ goes one step back when that step is the screen it came from,
@@ -352,21 +365,7 @@ export function useFormDraft<T extends object>(key: string | null, initial: () =
 export function Sheet({ title, onClose, children, hideTitle = false }: { title: string; onClose: () => void; children: ReactNode; hideTitle?: boolean }) {
   const wide = useWide()
   if (wide) return <Modal title={title} hideTitle={hideTitle} onClose={onClose}>{children}</Modal>
-  return (
-    <Drawer.Root open onOpenChange={(open) => { if (!open) onClose() }}>
-      <Drawer.Portal>
-        <Drawer.Overlay className="sheet-bg" />
-        <Drawer.Content className="sheet" aria-describedby={undefined}>
-          <Drawer.Handle className="grab" />
-          {/* the drawer itself takes drags (to close it): a long form scrolls in its own box */}
-          <div className="sheet-scroll">
-            <Drawer.Title asChild><h3 className={hideTitle ? 'sr-only' : undefined}>{title}</h3></Drawer.Title>
-            {children}
-          </div>
-        </Drawer.Content>
-      </Drawer.Portal>
-    </Drawer.Root>
-  )
+  return <Suspense fallback={null}><MobileDrawer title={title} hideTitle={hideTitle} onClose={onClose}>{children}</MobileDrawer></Suspense>
 }
 
 // ---- a popover next to the button that opened it (laptops; to-do 2fd1780f, Xavier: "travel
@@ -440,23 +439,29 @@ export function BackHead({ title, onBack }: { title: string; onBack: () => void 
   return <div className="sheet-back-head"><button type="button" className="icon-btn" aria-label="Back" onClick={onBack}>‹</button><h3 aria-hidden="true">{title}</h3></div>
 }
 
+const FIRST_INPUT = '[autofocus], input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=submit]):not([type=button]):not([disabled]):not([readonly]), textarea:not([disabled]):not([readonly]), select:not([disabled]), [contenteditable="true"]'
+
 /** On a laptop the same content opens as a dialog in the middle (native <dialog>: focus kept
  *  inside, Escape closes, the page behind is inert); a click on the backdrop closes it too. */
 function Modal({ title, onClose, children, hideTitle = false }: { title: string; onClose: () => void; children: ReactNode; hideTitle?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
   const closeRef = useRef(onClose)
   closeRef.current = onClose
-  useEffect(() => {
+  useLayoutEffect(() => {
     const d = ref.current
     if (!d) return
     if (!d.open) d.showModal()
+    // Focus the first editable input instead of native <dialog>'s default (the X close button).
+    const target = d.querySelector<HTMLElement>(FIRST_INPUT)
+    if (target) target.focus({ preventScroll: true })
+    else d.focus({ preventScroll: true })
     const onCancel = (e: Event) => { e.preventDefault(); closeRef.current() }
     d.addEventListener('cancel', onCancel)
     return () => { d.removeEventListener('cancel', onCancel); if (d.open) d.close() }
   }, [])
   const titleId = useId()
   return createPortal(
-    <dialog ref={ref} className="modal" aria-labelledby={titleId}
+    <dialog ref={ref} tabIndex={-1} className="modal" aria-labelledby={titleId}
       onMouseDown={(e) => { if (e.target === ref.current) closeRef.current() }}>
       <div className="modal-head">
         <h3 id={titleId} className={hideTitle ? 'sr-only' : undefined}>{title}</h3>
@@ -475,10 +480,11 @@ export function useWide(q = '(min-width: 900px)') {
   const [wide, setWide] = useState(() => typeof matchMedia === 'function' && matchMedia(q).matches)
   useEffect(() => {
     const m = matchMedia(q)
+    setWide(m.matches)
     const on = () => setWide(m.matches)
     m.addEventListener('change', on)
     return () => m.removeEventListener('change', on)
-  }, [])
+  }, [q])
   return wide
 }
 
@@ -502,6 +508,50 @@ export function SyncDot() {
 
 export function fmtTime(ts: number) {
   return new Date(ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0')
+/** Format a Date for `<input type="datetime-local">`. */
+export const localInput = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+
+/** Shared screen header: optional ‹ back button, title, and trailing actions. */
+export function Topbar({ title, onBack, right, left }: { title: ReactNode; onBack?: () => void; right?: ReactNode; left?: ReactNode }) {
+  return (
+    <div className="topbar">
+      {left}
+      {onBack && <button className="icon-btn" aria-label="Back" onClick={onBack}>‹</button>}
+      <h1>{title}</h1>
+      {right}
+    </div>
+  )
+}
+
+/** Shared toggle switch row. */
+export function SwitchRow({ title, sub, checked, onChange, disabled, className = 'card switch-row', style }: {
+  title: ReactNode; sub?: ReactNode; checked: boolean; onChange: (on: boolean) => void; disabled?: boolean; className?: string; style?: React.CSSProperties
+}) {
+  return (
+    <label className={className} style={style}>
+      <span><b>{title}</b>{sub ? <small>{sub}</small> : null}</span>
+      <input type="checkbox" role="switch" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+    </label>
+  )
+}
+
+/** Shared confirmation modal/sheet with cancel + confirm actions and inline error display. */
+export function ConfirmSheet({ title, onClose, children, confirmLabel, cancelLabel = 'Cancel', danger = false, error, onConfirm }: {
+  title: string; onClose: () => void; children?: ReactNode; confirmLabel: string; cancelLabel?: string; danger?: boolean; error?: string; onConfirm: () => unknown
+}) {
+  return (
+    <Sheet title={title} onClose={onClose}>
+      {children}
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="row" style={{ marginTop: 12 }}>
+        <button type="button" className="btn ghost" onClick={onClose}>{cancelLabel}</button>
+        <Btn className={'btn' + (danger ? ' danger' : '')} onClick={onConfirm}>{confirmLabel}</Btn>
+      </div>
+    </Sheet>
+  )
 }
 
 export function fmtDay(d: Date) {

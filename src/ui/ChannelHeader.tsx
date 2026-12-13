@@ -6,10 +6,11 @@
 // count says how many people a message will actually reach.
 import { runsGroup } from '../core/access'
 import { GroupName } from './GroupName'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { markSeen } from '../core/actions'
-import { channelIcon, displayName, group, isInbox, isPublicChannel, mailLocal, publicPeriods, webPage, type Group, nameOf } from '../core/model'
-import { BELFRY, PRIMARY } from '../config'
+import { channelIcon, displayName, group, isInbox, isPublicChannel, mailLocal, messages, publicPeriods, recentlyActive, webPage, type Group, nameOf } from '../core/model'
+import { isVisual } from '../core/pictures'
+import { PRIMARY } from '../config'
 import { dropOutbox, outboxItems, useVersion } from '../core/store'
 import { me, retry, signedFetch } from '../core/sync'
 import { groupCard } from '../core/cards'
@@ -17,11 +18,35 @@ import { Btn, go, Sheet, SheetOrPopover, type Anchor } from './common'
 import { NotifyOptions, useNotifyRow } from './Follow'
 import { guestInfo } from '../core/auth'
 import { reading } from '../core/guestmode'
-import { SummaryLine } from './ChannelLine'
-import { ChannelMenu, ChannelSubtitle } from './ChannelMenu'
+import { channelFacts, SummaryLine } from './ChannelLine'
 import { Markdown } from './markdown'
-import { BellIcon, ChevronDownIcon, ChevronUpIcon, LockIcon, PodShape } from './icons'
+import { useTyping, writingWords } from './Typing'
+import { BellIcon, ChevronDownIcon, ChevronUpIcon, GlobeIcon, ImageIcon, LockIcon, PodShape } from './icons'
 import { encOn, isPrivateGroup } from '../core/enc/runtime'
+
+const ChannelMenu = lazy(() => import('./ChannelMenu').then((m) => ({ default: m.ChannelMenu })))
+
+function ChannelSubtitle({ g }: { g: Group }) {
+  useVersion()
+  const f = channelFacts(g.id)
+  const photos = new Set(messages(g.id).flatMap((m) => m.media).filter(isVisual).map((x) => x.url)).size
+  const active = recentlyActive(g.id).length
+  const pub = isPublicChannel(g)
+  const vis = g.isPod || g.isProposal ? null : pub ? <span className="sub-vis" aria-label="Public"><GlobeIcon /></span> : <span className="sub-vis" aria-label="Members only"><LockIcon /></span>
+  const page = pub ? `${PRIMARY}/${webPage(g)!.slug}` : ''
+  const place = useMemo(() => ({ h: g.id }), [g.id])
+  const writers = useTyping(place)
+  return (
+    <small className="chan-sub">
+      {vis}
+      {page && <a className="sub-url" href={`https://${page}`} target="_blank" rel="noopener" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>{page}</a>}
+      {writers.length > 0 ? <span className="sub-writing writing-text">{writingWords(writers)}</span> : <>
+      <span className="sub-active">{active} active</span>
+      {photos > 0 && <span className="sub-count" aria-label={`${photos} photos`}><ImageIcon />{photos}</span>}
+      {f.pods.length > 0 && <span className="sub-count" aria-label={`${f.pods.length} groups`}><PodShape members={6} size={13} />{f.pods.length}</span>}</>}
+    </small>
+  )
+}
 
 export function ChannelHeader({ id, left, right, topic, onTopic, initialOpen = false, initialMid = false, welcome }: {
   id: string; left: ReactNode; right: ReactNode; topic?: string; onTopic: (t?: string) => void
@@ -64,7 +89,8 @@ export function ChannelHeader({ id, left, right, topic, onTopic, initialOpen = f
     addEventListener('keydown', k)
     return () => removeEventListener('keydown', k)
   }, [open])
-  // measure: the menu's own height, and the room under the top bar
+  // measure: the menu's own height (only when mounted) and the room under the top bar
+  const showMenu = open || drag !== null
   useLayoutEffect(() => {
     const m = () => {
       if (menuRef.current) setMenuH(menuRef.current.scrollHeight)
@@ -73,10 +99,12 @@ export function ChannelHeader({ id, left, right, topic, onTopic, initialOpen = f
     }
     m()
     addEventListener('resize', m)
-    return () => removeEventListener('resize', m)
-  })
+    const ro = showMenu && menuRef.current && typeof ResizeObserver === 'function' ? new ResizeObserver(m) : null
+    if (ro && menuRef.current) ro.observe(menuRef.current)
+    return () => { removeEventListener('resize', m); ro?.disconnect() }
+  }, [id, showMenu])
 
-  const full = Math.min(menuH, roomH)
+  const full = menuH > 0 ? Math.min(menuH, roomH) : roomH
   const base = open ? full : 0
   const height = drag === null ? base : Math.max(0, Math.min(full, base + drag))
 
@@ -129,7 +157,7 @@ export function ChannelHeader({ id, left, right, topic, onTopic, initialOpen = f
       <SummaryLine id={id} open={open} onToggle={toggle} topic={topic} onTopic={onTopic} pull={pull} />
       <div className="chead-panel" style={{ height }} aria-hidden={height === 0}>
         <div className="chead-more-wrap" style={{ maxHeight: roomH }}>
-          <div ref={menuRef} className="chead-peek"><ChannelMenu id={id} onPick={() => setOpen(false)} /></div>
+          <div ref={menuRef} className="chead-peek">{showMenu && <Suspense fallback={null}><ChannelMenu id={id} onPick={() => setOpen(false)} /></Suspense>}</div>
         </div>
       </div>
       {!(mid && !open) && <button className="chead-handle" {...pull} onClick={toggle} style={{ top: height ? `calc(100% + ${height - 22}px)` : 'calc(100% - 4px)' }}
@@ -187,19 +215,6 @@ function GroupMid({ g, welcome, onFold, onMore }: { g: Group; welcome?: 'started
       </div>
     </div>
   )
-}
-
-const parentOf = (g: Group) => { const p = g.parent ? group(g.parent) : undefined; return p ? (p.isPod ? p.name : '# ' + p.name) : 'the community' }
-
-/** Under a channel's name, always (#issues 2026-11-13, 2026-11-15): who reads it, and where people
- *  reach it from outside when that is on. Public: just the addresses (the globe is in the name
- *  already, and an address says what it is). */
-export function visibilityLine(g: Group): string {
-  const w = webPage(g)
-  const mail = isInbox(g) ? `${mailLocal(g)}@${PRIMARY}` : ''
-  const page = w?.on ? `${PRIMARY}/${w.slug}` : ''
-  if (isPublicChannel(g)) return [page, mail].filter(Boolean).join(' · ')
-  return 'Members only' + ([page, mail].some(Boolean) ? ' · ' + [page, mail].filter(Boolean).join(' · ') : '')
 }
 
 /** The pull-down's words on who reads what and who can write (#issues 2026-11-15): whether every

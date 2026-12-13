@@ -6,11 +6,7 @@
 // seen only; the red trash on every device but this one; no detail screen behind a click.
 import { deviceName, whenOf, type SessionRow } from '../core/sealedcore'
 export { deviceName }
-import { BotIcon, TrashIcon } from './icons'
-
-const Ico = ({ children }: { children: React.ReactNode }) => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
-const PhoneIco = () => <Ico><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18.5h2" /></Ico>
-const LaptopIco = () => <Ico><rect x="4" y="5" width="16" height="11" rx="1.5" /><path d="M2 19h20" /></Ico>
+import { BotIcon, LaptopIcon, PhoneIcon, TrashIcon } from './icons'
 
 const phoneLike = (name: string) => /iphone|android|pixel|galaxy|phone|mobile|ipad|tablet/i.test(name)
 
@@ -43,7 +39,7 @@ export function DeviceRow({ row, here, onRemove, extra, loading }: { row: Sessio
   const name = loading ? '…' : deviceName(row), seen = loading ? { text: '' } : seenLine(row, here)
   return (
     <div className="home-row seal-dev dev-row">
-      <span className="row-ico" aria-hidden="true">{phoneLike(name) ? <PhoneIco /> : <LaptopIco />}</span>
+      <span className="row-ico" aria-hidden="true">{phoneLike(name) ? <PhoneIcon /> : <LaptopIcon />}</span>
       <span className="t"><b>{name}{here && <> <span className="seal-here">This device</span></>}</b><small title={seen.title}>{extra ?? seen.text}</small></span>
       {!here && !loading && onRemove && <button type="button" className="icon-btn danger who-trash" aria-label={`Remove ${name}`} onClick={() => onRemove(name)}><TrashIcon /></button>}
     </div>

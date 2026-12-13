@@ -5,17 +5,16 @@
 //                  and the list (tap → check in; a checked one asks before undoing).
 //   TicketCard     a ticket's QR opened by someone who checks in: the result, on the event.
 import { keptNow, keptThenFresh } from '../core/keep'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import qrcode from 'qrcode-generator'
+import { useEffect, useRef, useState } from 'react'
 import { displayName, profiles, type CalEvent } from '../core/model'
 import { attendees, checkedLive, checkIn, CheckFailed, CHECK_ERRORS, codeFromScan, type Attendee, type CheckError } from '../core/checkin'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
-import { Avatar, Btn } from './common'
+import { Avatar, Btn, fmtTime } from './common'
 import { CloseIcon } from './icons'
 import { when } from './Calendar'
+import { QrImg } from './QrCode'
 
-const hhmm = (ts: number) => new Date(ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 const errorOf = (x: unknown): CheckError => (x instanceof CheckFailed ? x.code : 'failed')
 
 /** Keep the screen on while a ticket or the scanner shows (where the browser allows it). */
@@ -35,17 +34,16 @@ export function TicketScreen({ e, url, ticketTitle, checkedIn, onClose }: { e: C
     addEventListener('keydown', k)
     return () => removeEventListener('keydown', k)
   }, [onClose])
-  const svg = useMemo(() => { const q = qrcode(0, 'M'); q.addData(url); q.make(); return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(q.createSvgTag({ cellSize: 8, margin: 2, scalable: true })) }, [url])
   const name = profiles().get(me())?.name || '' // never "You" on a ticket: the door needs the name
   return (
     <div className="ticket-screen" role="dialog" aria-modal="true" aria-label="My ticket">
       <button className="icon-btn ticket-close" aria-label="Close" onClick={onClose}><CloseIcon /></button>
       <div className="ticket-card">
-        <img className="ticket-qr" src={svg} alt="The ticket's QR code" />
+        <QrImg className="ticket-qr" value={url} cellSize={8} alt="The ticket's QR code" />
         {name && <div className="ticket-name">{name}</div>}
         {ticketTitle && <div className="ticket-type">{ticketTitle}</div>}
         <div className="ticket-event"><b>{e.title}</b><span>{when(e)}</span></div>
-        {checkedIn ? <div className="ticket-in">✓ Checked in at {hhmm(checkedIn)}</div> : <p className="ticket-hint">Show this at the door.</p>}
+        {checkedIn ? <div className="ticket-in">✓ Checked in at {fmtTime(checkedIn)}</div> : <p className="ticket-hint">Show this at the door.</p>}
       </div>
     </div>
   )
@@ -54,7 +52,7 @@ export function TicketScreen({ e, url, ticketTitle, checkedIn, onClose }: { e: C
 type Result = { kind: 'ok' | 'already' | 'bad'; text: string; at: number }
 function resultOf(r: { person: Attendee; already: boolean }): Result {
   const name = r.person.name || displayName(r.person.pubkey)
-  if (r.already) return { kind: 'already', text: r.person.checked_in ? `${name}: already checked in at ${hhmm(r.person.checked_in)}` : `${name}: already checked in`, at: Date.now() }
+  if (r.already) return { kind: 'already', text: r.person.checked_in ? `${name}: already checked in at ${fmtTime(r.person.checked_in)}` : `${name}: already checked in`, at: Date.now() }
   return { kind: 'ok', text: [name, r.person.ticket_title, 'checked in'].filter(Boolean).join(' · '), at: Date.now() }
 }
 const badResult = (code: CheckError): Result => ({ kind: 'bad', text: code === 'no_ticket' ? CHECK_ERRORS.no_ticket : CHECK_ERRORS[code], at: Date.now() })
@@ -82,7 +80,7 @@ export function TicketCard({ e, code, holders, titles, onDone }: { e: CalEvent; 
   const kind = state === 'just' ? 'ok' : state === 'in' ? 'already' : state === 'bad' ? 'bad' : ''
   const line = state === 'looking' ? 'Checking the ticket…'
     : state === 'bad' ? (error === 'no_ticket' ? CHECK_ERRORS.no_ticket : CHECK_ERRORS[error || 'failed'])
-    : [name, ticket, state === 'just' ? 'checked in' : state === 'in' ? (person?.checked_in ? `already checked in at ${hhmm(person.checked_in)}` : 'already checked in') : 'not checked in yet'].filter(Boolean).join(' · ')
+    : [name, ticket, state === 'just' ? 'checked in' : state === 'in' ? (person?.checked_in ? `already checked in at ${fmtTime(person.checked_in)}` : 'already checked in') : 'not checked in yet'].filter(Boolean).join(' · ')
   return (
     <div className={'ticket-check card ' + kind} role="status">
       {person && <Avatar pubkey={person.pubkey} size={32} />}
@@ -215,7 +213,7 @@ export function CheckInScreen({ e, holders, titles, onClose }: { e: CalEvent; ho
                 try { const x = await checkIn(e, { pubkey: p.pubkey }, false, holders); took(x); setResult(resultOf(x)) } catch (y) { setResult(badResult(errorOf(y))) }
               }}>
               <Avatar pubkey={p.pubkey} size={36} />
-              <span className="t"><b>{name}</b><small>{[p.ticket_title, p.rsvp === 'tentative' ? 'Maybe' : p.rsvp === 'declined' ? 'Can’t go' : '', at ? `in at ${hhmm(at)}` : ''].filter(Boolean).join(' · ')}</small></span>
+              <span className="t"><b>{name}</b><small>{[p.ticket_title, p.rsvp === 'tentative' ? 'Maybe' : p.rsvp === 'declined' ? 'Can’t go' : '', at ? `in at ${fmtTime(at)}` : ''].filter(Boolean).join(' · ')}</small></span>
               <span className={'check-mark' + (at ? ' on' : '')} aria-hidden="true">{at ? '✓' : ''}</span>
             </Btn>
           )

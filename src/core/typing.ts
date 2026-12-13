@@ -1,7 +1,7 @@
 // Typing indicators on the relays (docs/typing.md; the rules are in typingcore.ts). Best effort
 // throughout: never through the outbox, never retried, nothing sent when the socket is down or
 // the signer doesn't answer within 3 s, so a typing event never delays a message.
-import { isEncConv, privateHere, readTyping, typingForGroup, typingForPeople } from './enc/runtime'
+import { encPeopleTyping, privateHere, readTyping, typingForGroup, typingForPeople } from './enc/runtime'
 import { TYPING as ENC_TYPING, type TypingSeen } from './enc/core'
 import type { NostrEvent } from 'nostr-tools'
 import type { Subscription } from 'nostr-tools/relay'
@@ -33,8 +33,8 @@ const pausedUntil: Partial<Record<Target, number>> = {}
 const targetOf = (p: Place): Target => ('h' in p ? 'groups' : 'main')
 /** A private group (or one ever encrypted): typing goes as a 28572 there, never a 20100 in the clear (§7). */
 const inPrivate = (p: Place) => 'h' in p && privateHere(p.h)
-/** An encrypted people conversation: a 28572 per other person, never a 21059 (§7). */
-const encPeople = (p: Place) => 'peers' in p && isEncConv([...p.peers, me()])
+/** An encrypted people conversation (or brand-new format-3 DM): 28572 only, never clear 21059 (§7). */
+const encPeople = (p: Place) => 'peers' in p && encPeopleTyping([...p.peers, me()])
 /** what went out, for the tests and Diagnostics: no content (there is none), no keys */
 export const typingStats = { sent: 0, skipped: 0, refused: 0, signerCalls: 0, noKey: 0, offline: 0 }
 

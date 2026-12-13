@@ -118,3 +118,7 @@ export const GateIcon = () => <Svg><path d="M4 21V9a8 8 0 0 1 16 0v12M8 21v-9M12
 export const LockIcon = () => <Svg><rect x="5" y="10.5" width="14" height="10" rx="2" /><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" /></Svg>
 /** Opens outside the app (a page in the browser). */
 export const ExternalIcon = () => <Svg><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></Svg>
+export const ShieldIcon = ({ className = 'ico shield' }: { className?: string }) => <svg className={className} viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.4 8.2 8 9 4.6-.8 8-4 8-9V6l-8-3z" /></svg>
+export const HashIcon = () => <Svg><path d="M5 9h15M4 15h15M10 3 8 21M16 3l-2 18" /></Svg>
+export const PhoneIcon = ({ size = 22 }: { size?: number }) => <svg className="ico" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18.5h2" /></svg>
+export const LaptopIcon = ({ size = 22 }: { size?: number }) => <svg className="ico" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="11.5" rx="2" /><path d="M2 19h20" /></svg>

@@ -29,14 +29,10 @@ import { isAgent, isGuest, LINK_ERRORS, LinkFailed, makeInviteLink, myAgents, na
 import { guestTags, loadGuestTags } from '../core/requests'
 import { useVersion } from '../core/store'
 import { isLocalOnly, me, setAvatar } from '../core/sync'
-import { Avatar, back, fmtDay, go, Sheet, Form, Btn } from './common'
+import { Avatar, back, fmtDay, go, openProfile, profileHref, Sheet, Form, Btn } from './common'
+export { openProfile, profileHref }
 import { Markdown } from './markdown'
 import { CheckIcon, ChevronRightIcon, CopyIcon, MailIcon, MessageIcon, PencilIcon, PinIcon, ShareIcon, TrashIcon } from './icons'
-
-export const profileHref = (pubkey: string) => 'u/' + nip19.npubEncode(pubkey)
-/** IN: the group it is opened from (a channel's or an event's people): the profile then shows the
- *  person's role there (docs/checkin.md §5). */
-export const openProfile = (pubkey: string, inGroup?: string) => go(profileHref(pubkey) + (inGroup ? '/in/' + encodeURIComponent(inGroup) : ''))
 
 export function decodeProfileId(id?: string): string | undefined {
   if (!id) return undefined

@@ -471,7 +471,15 @@ export function dmMarkInfo(d: Dm, r?: ReturnType<typeof report>, group?: Dm[]): 
 const mailDetails = (state: string, words?: string) => [`Belfry chat · ${location.host}`, `an e-mail: ${state}`, ...(words ? [`Its words: ${words}`] : []), `Copied ${new Date().toISOString()}`].join('\n')
 
 /** An e-mail of mine waits for the belfry's answer for 2 minutes (UI-69): the mark turns into a ! then. */
-function useMailClock(d: Dm, r?: ReturnType<typeof report>) { useNow(d.kind === 1301 && r?.status === 'queued' ? 15_000 : 3_600_000) }
+function useMailClock(d: Dm, r?: ReturnType<typeof report>) {
+  const active = d.kind === 1301 && r?.status === 'queued'
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (!active) return
+    const i = setInterval(() => tick((n) => n + 1), 15_000)
+    return () => clearInterval(i)
+  }, [active])
+}
 
 /** An e-mail's files (canvas v179 messages/email-pictures): its pictures in the message, after the
  *  text and in the e-mail's order (pictures put inline in an HTML mail too), read from the MIME on

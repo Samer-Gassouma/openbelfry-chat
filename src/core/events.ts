@@ -190,12 +190,16 @@ export const apiTicket = (t: ApiTicket): Ticket & { left: number | null } => ({
   prices: (t.prices ?? []).map((r) => ({ amount: r.amount, currency: r.currency, from: r.from ?? undefined, until: r.until ?? undefined })),
   priced: !!t.price || (t.prices?.length ?? 0) > 0, onSale: t.on_sale ?? true,
 })
+let ticketCache: { list: Ev[] | null; map: Map<string, Ticket[]> } = { list: null, map: new Map() }
 export function tickets(e: CalEvent, api?: ApiEvent): Ticket[] {
   if (api || e.remote) {
     const a = api ?? remoteEvent(e.d)
     if (a) return a.tickets.map(apiTicket)
   }
   const list = all(me())
+  if (ticketCache.list !== list) ticketCache = { list, map: new Map() }
+  const cached = ticketCache.map.get(e.coord)
+  if (cached) return cached
   const latest = new Map<string, Ev>()
   for (const x of list) {
     if (x.kind !== 30402 || tag(x, 'a') !== e.coord || !e.hosts.has(x.pubkey)) continue
@@ -215,7 +219,9 @@ export function tickets(e: CalEvent, api?: ApiEvent): Ticket[] {
       prompt: tag(x, 'prompt') ?? '', members: x.tags.some((t) => t[0] === 'members'), position: Number(tag(x, 'position')) || 0, implicit: false, ev: x, ...pricesOf(x.tags),
     })
   }
-  return out.length ? out.sort((a, b) => a.position - b.position || a.title.localeCompare(b.title)) : [freeTicket(e)]
+  const res = out.length ? out.sort((a, b) => a.position - b.position || a.title.localeCompare(b.title)) : [freeTicket(e)]
+  ticketCache.map.set(e.coord, res)
+  return res
 }
 
 export interface Application { pubkey: string; answer: string; ticket?: string; waitlist: boolean; at: number; ev: Ev }
@@ -225,9 +231,14 @@ export interface People {
   declined: Set<string>
 }
 
+let peopleCache: { list: Ev[] | null; map: Map<string, People> } = { list: null, map: new Map() }
 /** Who holds a ticket (latest 9000 with `ticket`, not taken back), who applied, who was declined. */
 export function people(e: CalEvent): People {
-  const list = all(me()).filter((x) => tag(x, 'h') === e.groupId && (x.kind === 9000 || x.kind === 9001 || x.kind === 9021 || x.kind === 9022)).sort((a, b) => a.created_at - b.created_at)
+  const allEvs = all(me())
+  if (peopleCache.list !== allEvs) peopleCache = { list: allEvs, map: new Map() }
+  const cached = peopleCache.map.get(e.groupId)
+  if (cached) return cached
+  const list = allEvs.filter((x) => tag(x, 'h') === e.groupId && (x.kind === 9000 || x.kind === 9001 || x.kind === 9021 || x.kind === 9022)).sort((a, b) => a.created_at - b.created_at)
   const put = new Map<string, Ev>()
   const out = new Map<string, number>()
   const decided = new Map<string, number>()
@@ -248,7 +259,15 @@ export function people(e: CalEvent): People {
     applications.push({ pubkey: p, answer: x.content, ticket: tag(x, 'ticket'), waitlist: x.tags.some((t) => t[0] === 'waitlist'), at: x.created_at, ev: x })
   }
   const declined = new Set([...out].filter(([p, at]) => !holders.has(p) && at >= (decided.get(p) ?? 0)).map(([p]) => p))
-  return { holders, applications: applications.sort((a, b) => a.at - b.at), declined }
+  const res = { holders, applications: applications.sort((a, b) => a.at - b.at), declined }
+  peopleCache.map.set(e.groupId, res)
+  return res
+}
+
+/** Events I host, attend, applied to, or am invited to (past 30 days onward). */
+export function yourEvents(): CalEvent[] {
+  const since = Date.now() - 30 * 86400e3
+  return calendar().filter((e) => e.isNew && +(e.end ?? e.start) >= since && (() => { const s = myState(e); return s === 'host' || s === 'ticket' || s === 'maybe' || s === 'applied' || s === 'waitlist' || e.hosts.has(me()) || (e.meeting && e.invited.includes(me())) })())
 }
 
 export const taken = (p: People, ticketD: string) => [...p.holders.values()].filter((t) => t === ticketD).length
@@ -702,9 +721,6 @@ export function ticketLinkFromUrl(): string {
   const m = /^#\/events\/([a-z0-9][a-z0-9-]{1,38}[a-z0-9])\/t\/[a-z2-7]{16}\/?$/.exec(location.hash)
   return m ? m[1] : ''
 }
-/** Forget the cached answer for an event (after a check-in or a role change). */
-export const forgetRemote = (link: string) => { remote.delete(link); touch() }
-
 // ---- demo mode: what the belfry would publish ---------------------------------------------
 
 function hex(n: number) { return [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('') }

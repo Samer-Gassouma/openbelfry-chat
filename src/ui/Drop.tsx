@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react'
-import qrcode from 'qrcode-generator'
+import { useState } from 'react'
 import { createDropLink, dropUrl, endDropLink } from '../core/actions'
-import { dropLinks, group, type DropLink, nameOf } from '../core/model'
+import { dropLinks, type DropLink, nameOf } from '../core/model'
 import { me } from '../core/sync'
 import { useVersion } from '../core/store'
+import { copyText } from './LinkPair'
+import { QrImg } from './QrCode'
 import { Sheet, Btn } from './common'
 
 // Drop box links (Files tab): anyone with the link or its QR code uploads photos and files to
@@ -52,7 +53,6 @@ function NewDropSheet({ groupId, onClose, onMade }: { groupId: string; onClose: 
   const [days, setDays] = useState(7)
   const [login, setLogin] = useState(false)
   const [busy, setBusy] = useState(false)
-  const g = group(groupId)
   return (
     <Sheet title="New drop link" onClose={onClose}>
       <p style={{ margin: '0 0 12px' }}>People with the link upload photos and files to <b>{nameOf(groupId)}</b>. They can add their name afterwards, or sign in to post as themselves.</p>
@@ -73,21 +73,10 @@ function ShareSheet({ groupId, token, onClose }: { groupId: string; token: strin
   const url = dropUrl(token)
   const l = dropLinks(groupId).find((x) => x.token === token)
   const [copied, setCopied] = useState(false)
-  const qr = useMemo(() => {
-    const q = qrcode(0, 'M')
-    q.addData(url)
-    q.make()
-    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }))
-  }, [url])
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(url) } catch {
-      const t = document.createElement('textarea'); t.value = url; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove()
-    }
-    setCopied(true); setTimeout(() => setCopied(false), 1500)
-  }
+  const copy = async () => { await copyText(url); setCopied(true); setTimeout(() => setCopied(false), 1500) }
   return (
     <Sheet title="Drop link" onClose={onClose}>
-      <img className="drop-qr" src={qr} alt="QR code of the drop link" />
+      <QrImg className="drop-qr" value={url} alt="QR code of the drop link" />
       <div className="drop-url"><code>{url}</code></div>
       <div className="row" style={{ gap: 8, marginTop: 10 }}>
         <Btn className="btn" style={{ flex: 1 }} onClick={() => copy()}>{copied ? 'Copied' : 'Copy link'}</Btn>

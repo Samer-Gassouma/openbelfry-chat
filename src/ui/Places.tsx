@@ -10,7 +10,7 @@
 //   Town     = the town's channels, with the ☰ drawer
 //   Messages = direct messages and e-mail (the bar's middle since 2026-11-22: no Create sheet; each
 //              thing is made where it lives: the composer's +, Calendar's +, Groups' +)
-import { belfryTab } from './BelfryEvents'
+import { belfryTab } from '../core/belfryevents'
 import { askVersions } from '../core/events'
 import { myRole } from '../core/myrole'
 import { GroupName } from './GroupName'

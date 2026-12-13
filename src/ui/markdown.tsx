@@ -29,16 +29,15 @@ export function Linkify({ text }: { text: string }) {
   return <>{out}</>
 }
 
+const INLINE_RE = /(\*\*([^*]+)\*\*|(?<![\p{L}\p{N}_])__([^_]+)__(?![\p{L}\p{N}_])|`([^`]+)`|~~([^~]+)~~|\[([^\]]+)\]\(([^)\s]+)\)|\*([^*\s][^*]*)\*|(?<![\p{L}\p{N}_/])_([^_\s][^_]*)_(?![\p{L}\p{N}_])|(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"]))/gu
+
 function inline(text: string, key: string, plain: Plain = asIs): ReactNode[] {
   const out: ReactNode[] = []
-  // _italic_ and __bold__ only at word edges, so a "_" inside a word or a link (my_file,
-  // https://x.org/a_b_c) never starts one
-  const re = /(\*\*([^*]+)\*\*|(?<![\p{L}\p{N}_])__([^_]+)__(?![\p{L}\p{N}_])|`([^`]+)`|~~([^~]+)~~|\[([^\]]+)\]\(([^)\s]+)\)|\*([^*\s][^*]*)\*|(?<![\p{L}\p{N}_/])_([^_\s][^_]*)_(?![\p{L}\p{N}_])|(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"]))/gu
   let last = 0
-  let m: RegExpExecArray | null
   let i = 0
-  while ((m = re.exec(text))) {
-    if (m.index > last) out.push(...plain(text.slice(last, m.index), `${key}-t${i}`))
+  for (const m of text.matchAll(INLINE_RE)) {
+    const idx = m.index!
+    if (idx > last) out.push(...plain(text.slice(last, idx), `${key}-t${i}`))
     const k = `${key}-${i++}`
     if (m[2] ?? m[3]) out.push(<strong key={k}>{inline(m[2] ?? m[3], k, plain)}</strong>)
     else if (m[4]) out.push(<code key={k}>{m[4]}</code>)
@@ -50,7 +49,7 @@ function inline(text: string, key: string, plain: Plain = asIs): ReactNode[] {
     } else if (m[8] ?? m[9]) out.push(<em key={k}>{inline(m[8] ?? m[9], k, plain)}</em>)
     else if (m[10] && plain.link?.(m[10], k)) out.push(plain.link(m[10], k))
     else if (m[10]) out.push(<a key={k} href={m[10]} target="_blank" rel="noreferrer noopener" onClick={(e) => e.stopPropagation()}>{m[10]}</a>)
-    last = m.index + m[0].length
+    last = idx + m[0].length
   }
   if (last < text.length) out.push(...plain(text.slice(last), `${key}-tz`))
   return out

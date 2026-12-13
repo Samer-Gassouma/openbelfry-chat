@@ -6,40 +6,18 @@ import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
 import { nip19 } from 'nostr-tools'
 import { BELFRY, LABEL_NS, getBackend, OWN, PRIMARY } from '../config'
-import { addEvents, all, type Ev } from './store'
+import { addEvents, all, heldEvent, tag, type Ev } from './store'
 import { isLocalOnly, me, queryComplete, setWriteGuard, groupWrapReady, setPrivateVerdict } from './sync'
 import { plainName, plainOf } from './refs'
 import { agentOwner, belfryAdminKeys, belfryGroupsKey, isAdmin as isAdminNow, encryptedFormat, encSeen, agentGivenName } from './access'
 import { NOT_CHANNELS, placeName } from './places'
 
-// Derived views over the event log. Pure functions of all(); cheap enough to
-// recompute per render for a village-sized dataset.
+// Derived views over the event log, backed by a single-pass per-log index so every view lookup is O(1) amortized.
 
-const tag = (e: Ev, k: string) => e.tags.find((t) => t[0] === k)?.[1]
 const byTime = (a: Ev, b: Ev) => a.created_at - b.created_at || (a.id < b.id ? -1 : 1)
 
-export function deleted(list: Ev[]) {
-  const out = new Set<string>()
-  const authors = new Map(list.map((e) => [e.id, e.pubkey]))
-  for (const e of list) {
-    // kind 9005: a moderator removed it (the relay only takes those from moderators)
-    if (e.kind === 9005) for (const t of e.tags) if (t[0] === 'e' && t[1]) out.add(t[1])
-    if (e.kind !== 5) continue
-    for (const t of e.tags) {
-      if (t[0] === 'e' && authors.get(t[1]) === e.pubkey) out.add(t[1])
-      if (t[0] === 'a' && t[1]?.split(':')[1] === e.pubkey) out.add(t[1])
-    }
-  }
-  return out
-}
-
-// ---- profiles ---------------------------------------------------------------
-
-export interface Profile { name?: string; picture?: string; nip05?: string }
-
-/** One result per state of the event log. Views ask for profiles() and groups() many times per
- *  render (every avatar, every name): computed once, until the log changes (all() then returns
- *  a new list). Callers only read the result. */
+/** One result per state of the event log. Views ask for profiles(), groups(), etc. many times per
+ *  render: computed once, until the log changes (all() then returns a new list). */
 function perLog<T>(compute: (list: Ev[]) => T): () => T {
   let key: Ev[] | undefined
   let val: T
@@ -49,6 +27,133 @@ function perLog<T>(compute: (list: Ev[]) => T): () => T {
     return val
   }
 }
+
+function perLogMap<K, V>(compute: (key: K, list: Ev[]) => V): (key: K) => V {
+  let listKey: Ev[] | undefined
+  const map = new Map<K, V>()
+  return (key: K) => {
+    const list = all(me())
+    if (list !== listKey) { map.clear(); listKey = list }
+    if (map.has(key)) return map.get(key)!
+    const val = compute(key, list)
+    map.set(key, val)
+    return val
+  }
+}
+
+function pushMap<K, V>(m: Map<K, V[]>, k: K, v: V) {
+  let a = m.get(k)
+  if (!a) m.set(k, (a = []))
+  a.push(v)
+}
+
+function computeDeleted(list: Ev[], authors?: Map<string, string>) {
+  const out = new Set<string>()
+  const auth = authors ?? new Map(list.map((e) => [e.id, e.pubkey]))
+  for (const e of list) {
+    // kind 9005: a moderator removed it (the relay only takes those from moderators)
+    if (e.kind === 9005) for (const t of e.tags) if (t[0] === 'e' && t[1]) out.add(t[1])
+    if (e.kind !== 5) continue
+    for (const t of e.tags) {
+      if (t[0] === 'e' && auth.get(t[1]) === e.pubkey) out.add(t[1])
+      if (t[0] === 'a' && t[1]?.split(':')[1] === e.pubkey) out.add(t[1])
+    }
+  }
+  return out
+}
+
+const logIndex = perLog((list) => {
+  const byId = new Map<string, Ev>()
+  const authors = new Map<string, string>()
+  const byGroup = new Map<string, Ev[]>()
+  const tasksByList = new Map<string, Ev[]>()
+  const editsList: Ev[] = []
+  const webByGroup = new Map<string, Ev[]>()
+  const inboxByGroup = new Map<string, Ev[]>()
+  const inboxLegacy: Ev[] = []
+  const dropsByGroup = new Map<string, Ev[]>()
+  const pinsByGroup = new Map<string, Ev[]>()
+  const topicsByGroup = new Map<string, Ev[]>()
+  const labelsByGroup = new Map<string, Ev[]>()
+  const meta39000 = new Map<string, string>()
+  const proposals30023: Ev[] = []
+  const propStatusByGroup = new Map<string, Ev[]>()
+  const pollsByGroup = new Map<string, Ev[]>()
+  const votesByPoll = new Map<string, Ev[]>()
+  const guestInvitesByGroup = new Map<string, Ev[]>()
+  const guestGroupsByPubkey = new Map<string, Set<string>>()
+
+  for (const e of list) {
+    byId.set(e.id, e)
+    authors.set(e.id, e.pubkey)
+    const k = e.kind
+    const h = tag(e, 'h')
+    if (h) pushMap(byGroup, h, e)
+    if (k === EDIT_KIND) editsList.push(e)
+    else if (k >= 2100 && k <= 2103) {
+      const t = tag(e, 't')
+      if (t) pushMap(tasksByList, t, e)
+    } else if (k === 39000) {
+      const d = tag(e, 'd')
+      if (d) meta39000.set(d, e.pubkey)
+    } else if (k === 30078) {
+      const d = tag(e, 'd') ?? ''
+      if (d.startsWith(WEB_D) && h && d === WEB_D + h) pushMap(webByGroup, h, e)
+      else if (d.startsWith(INBOX_D + ':')) pushMap(inboxByGroup, d.slice(INBOX_D.length + 1), e)
+      else if (d === INBOX_D) inboxLegacy.push(e)
+      else if (d.startsWith('drop:') && h) pushMap(dropsByGroup, h, e)
+    } else if (k === 1985 && h) {
+      const ns = tag(e, 'L')
+      if (ns === PIN_NS) pushMap(pinsByGroup, h, e)
+      else if (ns === TOPIC_NS) pushMap(topicsByGroup, h, e)
+      else if (ns === LABEL_NS) pushMap(labelsByGroup, h, e)
+      else if (ns === PROPOSAL_NS) pushMap(propStatusByGroup, h, e)
+    } else if (k === 30023 && e.tags.some((t) => t[0] === 't' && t[1] === 'proposal')) {
+      proposals30023.push(e)
+    } else if (k === 1068 && h) {
+      pushMap(pollsByGroup, h, e)
+    } else if (k === 1018) {
+      const pe = tag(e, 'e')
+      if (pe) pushMap(votesByPoll, pe, e)
+    }
+    if (k === 9000 && h && tag(e, 'invited-by') && tag(e, 'reading') !== '1') {
+      pushMap(guestInvitesByGroup, h, e)
+      const p = tag(e, 'p')
+      if (p) {
+        let s = guestGroupsByPubkey.get(p)
+        if (!s) guestGroupsByPubkey.set(p, (s = new Set()))
+        s.add(h)
+      }
+    }
+  }
+  const del = computeDeleted(list, authors)
+  const editsMap = new Map<string, Ev>()
+  for (const e of editsList) {
+    if (del.has(e.id)) continue
+    const id = tag(e, 'e')
+    if (!id || authors.get(id) !== e.pubkey) continue
+    const had = editsMap.get(id)
+    if (!had || had.created_at < e.created_at || (had.created_at === e.created_at && had.id < e.id)) editsMap.set(id, e)
+  }
+  return {
+    list, byId, deleted: del, edits: editsMap, editsList, byGroup, tasksByList,
+    webByGroup, inboxByGroup, inboxLegacy, dropsByGroup, pinsByGroup, topicsByGroup,
+    labelsByGroup, meta39000, proposals30023, propStatusByGroup, pollsByGroup, votesByPoll,
+    guestInvitesByGroup, guestGroupsByPubkey,
+  }
+})
+
+export function deleted(list: Ev[]) {
+  const idx = logIndex()
+  return list === idx.list ? idx.deleted : computeDeleted(list)
+}
+
+/** O(1) groups that have a guest-invite 9000 for PUBKEY (for fast isGuest/isAgent checks). */
+export const guestGroupsOf = (pubkey: string): Set<string> | undefined => logIndex().guestGroupsByPubkey.get(pubkey)
+
+// ---- profiles ---------------------------------------------------------------
+
+export interface Profile { name?: string; picture?: string; nip05?: string }
 
 export const profiles: () => Map<string, Profile> = perLog((list) => {
   const out = new Map<string, Profile & { at: number; id?: string }>()
@@ -176,14 +281,9 @@ export const channelIcon = (g?: Group) => (g?.isEvent ? '📅' : g?.isPod ? (POD
 // nostr:naddr1… (NIP-19/27: kind 39000, the group's metadata, by the relay's key, d = group id),
 // shown as a "#name" chip that opens the channel. A "#word" typed by hand stays a topic.
 export const NADDR = /nostr:(naddr1[02-9ac-hj-np-z]{20,400})/g
-const metaAuthors: () => Map<string, string> = perLog((list) => {
-  const out = new Map<string, string>()
-  for (const e of list) if (e.kind === 39000) { const d = e.tags.find((t) => t[0] === 'd')?.[1]; if (d) out.set(d, e.pubkey) }
-  return out
-})
 /** "nostr:naddr1…" for a channel, or undefined when its metadata hasn't been seen. */
 export function channelRef(id: string): string | undefined {
-  const pubkey = metaAuthors().get(id)
+  const pubkey = logIndex().meta39000.get(id)
   if (!pubkey) return undefined
   return 'nostr:' + nip19.naddrEncode({ kind: 39000, pubkey, identifier: id, relays: [BELFRY.groupsRelay] })
 }
@@ -263,10 +363,11 @@ const groupSets: () => GroupSets = perLog((list) => {
   // An event's hosts (docs/checkin.md §1, EV-14, 26 Nov): exactly its creator (the first 9007's author, or its
   // `by` when the groups key made it) and its co-hosts by role (the latest 9000/9001 per key is a 9000 with
   // ["p", key, "admin"]). The relay's 39001 (its owner, the community's admins) counts for nothing in an event.
+  const sorted = [...list].sort(byTime)
   const evHosts = new Map<string, Set<string>>()
   {
     const creator = new Map<string, string>(), role = new Map<string, boolean>()
-    for (const e of [...list].sort(byTime)) {
+    for (const e of sorted) {
       const h = tag(e, 'h')
       if (!h || !isEventGroupId(h)) continue
       if (e.kind === 9007 && !creator.has(h)) creator.set(h, authorOf(e))
@@ -281,7 +382,7 @@ const groupSets: () => GroupSets = perLog((list) => {
   // an event's name, access and settings change only by its hosts (the belfry's /group-meta: the groups key)
   const metaOf = (e: { kind: number; pubkey: string; tags: string[][] }, id: string) => e.kind === 9007 || e.kind === 39000 ||
     (e.kind === 9002 && (!isEventGroupId(id) || !evHosts.has(id) || (!!gk && e.pubkey === gk) || evHosts.get(id)!.has(authorOf(e))))
-  for (const e of [...list].sort(byTime)) {
+  for (const e of sorted) {
     if (relayKey && e.kind >= 39000 && e.kind <= 39003 && e.pubkey !== relayKey) continue
     const id = e.kind >= 39000 && e.kind <= 39003 ? tag(e, 'd') : tag(e, 'h')
     if (!id) continue
@@ -350,7 +451,7 @@ const groupSets: () => GroupSets = perLog((list) => {
     if (e.kind === 9022) g.members.delete(e.pubkey)
   }
   // a pod lives where it was announced: the first post carrying its `pod` tag
-  for (const e of [...list].sort(byTime)) {
+  for (const e of sorted) {
     const pod = e.kind === 9 ? podOf(e) ?? proposalOf(e) : undefined
     const h = tag(e, 'h')
     const g = pod ? map.get(pod) : undefined
@@ -455,13 +556,14 @@ export const isAnnouncement = (m: Message, g?: Group) => m.topics.includes(ANNOU
  *  NIP-40 `expiration`, `login` when uploaders must be signed in). Belfry serves the page. */
 export interface DropLink { token: string; groupId: string; expires: number; login: boolean; author: string; ev: Ev }
 export function dropLinks(groupId: string): DropLink[] {
-  const list = all(me())
-  const del = deleted(list)
+  const idx = logIndex()
+  const list = idx.dropsByGroup.get(groupId)
+  if (!list?.length) return []
+  const del = idx.deleted
   const now = Date.now() / 1000
   const out: DropLink[] = []
   for (const e of list) {
     const d = tag(e, 'd') ?? ''
-    if (e.kind !== 30078 || !d.startsWith('drop:') || tag(e, 'h') !== groupId) continue
     if (del.has(e.id) || del.has(`30078:${e.pubkey}:${d}`)) continue
     const expires = Number(tag(e, 'expiration') ?? 0)
     if (!(expires > now)) continue
@@ -510,7 +612,6 @@ setWriteGuard((t) => {
   const h = of('h')
   // a private group on format 3 (docs/encrypted.md): nothing goes there unencrypted. A guest's
   // session can't take part yet (the lead, 2026-11-23); a session where encryption doesn't run can't post
-  const g0 = h ? group(h) : undefined
   if (h && privateNow(h) && ![9021, 9022].includes(t.kind) && !(t.kind === 30078 && (of('d') ?? '').startsWith('seen:'))) {
     if (allGroups().some((x) => guestJoins(x.id).some((j) => j.pubkey === me() && !j.member))) return 'Guests can’t take part in private groups yet.'
     if (!groupWrapReady()) return 'This device can’t post in private groups yet.'
@@ -536,14 +637,13 @@ export const TOPIC_NS = '#t'
 
 /** A channel's pinned topics: the latest NIP-32 label event in the group with namespace `#t`
  *  (its `l` tags are the topics, in order). Any member may pin or unpin. */
-export function topics(groupId: string): string[] {
+export const topics: (groupId: string) => string[] = perLogMap((groupId) => {
   let latest: Ev | undefined
-  for (const e of all(me())) {
-    if (e.kind !== 1985 || tag(e, 'h') !== groupId || tag(e, 'L') !== TOPIC_NS) continue
+  for (const e of logIndex().topicsByGroup.get(groupId) ?? []) {
     if (!latest || byTime(latest, e) < 0) latest = e
   }
   return latest ? latest.tags.filter((t) => t[0] === 'l' && t[2] === TOPIC_NS).map((t) => normTopic(t[1])) : []
-}
+})
 
 export function parseMedia(e: Ev): Message {
   const media: Media[] = []
@@ -567,31 +667,17 @@ export function parseMedia(e: Ev): Message {
 
 export const EDIT_KIND = 1010
 
-function edits(list: Ev[], del: Set<string>): Map<string, Ev> {
-  const out = new Map<string, Ev>()
-  const authors = new Map(list.map((e) => [e.id, e.pubkey]))
-  for (const e of list) {
-    if (e.kind !== EDIT_KIND || del.has(e.id)) continue
-    const id = tag(e, 'e')
-    if (!id || authors.get(id) !== e.pubkey) continue // only its author edits a message
-    const had = out.get(id)
-    if (!had || had.created_at < e.created_at || (had.created_at === e.created_at && had.id < e.id)) out.set(id, e)
-  }
-  return out
-}
-
-function parsed(list: Ev[], keep: (e: Ev) => boolean): Message[] {
-  const del = deleted(list)
-  const ed = edits(list, del)
-  return list.filter((e) => keep(e) && !del.has(e.id)).sort(byTime).map((e) => {
+function parsedEvents(evs: Ev[], keep: (e: Ev) => boolean): Message[] {
+  const { deleted: del, edits: ed } = logIndex()
+  return evs.filter((e) => keep(e) && !del.has(e.id)).sort(byTime).map((e) => {
     const x = ed.get(e.id)
     return x && x.pubkey === e.pubkey ? { ...parseMedia(x), ev: e, edited: x.created_at } : parseMedia(e)
   })
 }
 
-export function messages(groupId: string): Message[] {
-  return parsed(all(me()), (e) => e.kind === 9 && tag(e, 'h') === groupId)
-}
+export const messages: (groupId: string) => Message[] = perLogMap((groupId) =>
+  parsedEvents(logIndex().byGroup.get(groupId) ?? [], (e) => e.kind === 9),
+)
 
 // ---- threads (NIP-22: kind 1111 in the group, `E` = the message it hangs off) -----------
 // A thread is a side conversation about one message, like Discord's. It exists once someone
@@ -599,19 +685,22 @@ export function messages(groupId: string): Message[] {
 
 export const rootOf = (e: Ev) => e.tags.find((t) => t[0] === 'E')?.[1]
 
-export function threadReplies(groupId: string, rootId: string): Message[] {
-  return parsed(all(me()), (e) => e.kind === 1111 && tag(e, 'h') === groupId && rootOf(e) === rootId)
-}
+const repliesByKey: (k: string) => Message[] = perLogMap((k) => {
+  const i = k.indexOf('\0')
+  const groupId = k.slice(0, i), rootId = k.slice(i + 1)
+  return parsedEvents(logIndex().byGroup.get(groupId) ?? [], (e) => e.kind === 1111 && rootOf(e) === rootId)
+})
+export const threadReplies = (groupId: string, rootId: string): Message[] => repliesByKey(groupId + '\0' + rootId)
 
 export interface ThreadInfo { count: number; last: number; who: string[] }
 
 /** Per message id in GROUP: how many replies its thread has, the latest time, who wrote. */
-export function threadsOf(groupId: string): Map<string, ThreadInfo> {
-  const list = all(me())
-  const del = deleted(list)
+export const threadsOf: (groupId: string) => Map<string, ThreadInfo> = perLogMap((groupId) => {
+  const idx = logIndex()
+  const del = idx.deleted
   const out = new Map<string, ThreadInfo>()
-  for (const e of list) {
-    if (e.kind !== 1111 || tag(e, 'h') !== groupId || del.has(e.id)) continue
+  for (const e of idx.byGroup.get(groupId) ?? []) {
+    if (e.kind !== 1111 || del.has(e.id)) continue
     const root = rootOf(e)
     if (!root) continue
     const t = out.get(root) ?? { count: 0, last: 0, who: [] }
@@ -621,7 +710,7 @@ export function threadsOf(groupId: string): Map<string, ThreadInfo> {
     out.set(root, t)
   }
   return out
-}
+})
 
 // ---- shared inboxes: mail from anyone to <channel>@<domain> lands as e-mail cards ---------
 // The setting is the group admins' latest NIP-78 event, d = belfry:inbox:<channel> and h = the
@@ -639,26 +728,21 @@ export const INBOX_NS = 'belfry/inbox'
 export const inboxKnown = (g: Group | undefined) => !!g?.adminList
 
 export function isInbox(g: Group | undefined): boolean {
-  if (!g) return false
-  // A 30078 is replaced by the author's newer one with the same d: the store keeps every event it
-  // ever saw, so take the newest per author + d first, as the relay does. Otherwise an old
-  // belfry:inbox for this channel, cached before a newer one for another channel replaced it on
-  // the relay, still counted (OSV's #hello showed on, 2026-11-22). Then: the new d counts; the old
-  // d only when one of its h tags is this channel; admins only; the latest wins.
-  // admins = the server's set (mail.group_admins): the channel's latest 39001 and admins by role,
-  // not the 9007 creator. The groups key is in every 39001: its per-channel copies (the lead's
-  // migration, OSV and belfry.sh 2026-11-22) count like any admin's. No 39001 yet: not known
-  // (inboxKnown), read as off.
-  if (!g.adminList) return false
+  if (!g?.adminList) return false
+  const idx = logIndex()
+  const perG = idx.inboxByGroup.get(g.id)
+  if (!perG?.length && !idx.inboxLegacy.length) return false
   const admins = new Set([...g.adminList, ...g.roleAdmins])
   const latest = new Map<string, Ev>()
-  for (const e of all(me())) {
-    if (e.kind !== 30078 || !admins.has(e.pubkey)) continue
-    const d = tag(e, 'd')
-    if (d !== inboxD(g.id) && d !== INBOX_D) continue
-    const k = e.pubkey + ' ' + d
-    const was = latest.get(k)
-    if (!was || byTime(was, e) < 0) latest.set(k, e)
+  for (const src of [perG, idx.inboxLegacy]) {
+    if (!src) continue
+    for (const e of src) {
+      if (!admins.has(e.pubkey)) continue
+      const d = tag(e, 'd')
+      const k = e.pubkey + ' ' + d
+      const was = latest.get(k)
+      if (!was || byTime(was, e) < 0) latest.set(k, e)
+    }
   }
   const own = [...latest.values()].filter((e) => tag(e, 'd') === inboxD(g.id) || e.tags.some((t) => t[0] === 'h' && t[1] === g.id)).sort(byTime)
   try { return !!own.length && !!JSON.parse(own.at(-1)!.content || '{}').on } catch { return false }
@@ -689,8 +773,6 @@ export function publicPeriods(g: Group | undefined): Period[] {
   if (w.periods) return w.periods
   return w.on && w.visibility === 'public' ? [[0, null]] : []
 }
-/** Was a message of G posted at AT (seconds) public on the web? */
-export const publicAt = (g: Group | undefined, at: number) => publicPeriods(g).some(([a, b]) => at >= a && (b === null || at < b))
 // paths of the belfry's own: a channel can't take them (webthreads.RESERVED)
 export const WEB_RESERVED = new Set(('api admin apply apps bridge calendar chat check claim console connect door drop events feedback follow git groups hooks internal ' +
   'market me mentions people photos programme shop signin skills static steward theme tokens vote wallet welcome invite brand ' +
@@ -710,27 +792,24 @@ export function mailLocal(g: Group): string {
 
 /** Did a belfry admin (or the belfry's own key) make G? Not known (no 9007 here): yes, as before. */
 function madeByAdmin(g: Group): boolean {
-  const evs = all(me())
-  const make = evs.filter((e) => e.kind === 9007 && tag(e, 'h') === g.id).sort(byTime)[0]
+  const idx = logIndex()
+  const make = (idx.byGroup.get(g.id) ?? []).filter((e) => e.kind === 9007).sort(byTime)[0]
   if (!make) return true
-  const relayKey = evs.find((e) => e.kind === 39000 && tag(e, 'd') === g.id)?.pubkey
+  const relayKey = idx.meta39000.get(g.id)
   return make.pubkey === relayKey || belfryAdminKeys().includes(make.pubkey) || (make.pubkey === me() && isAdminNow())
-}
-
-/** The groups key (belfry.json groups_key); before belfry.json answered (or in the demo), the
- *  key that signed the channel's 39000, which is the groups key. */
-function groupsKeyOf(groupId: string, evs: Ev[]): string | undefined {
-  return belfryGroupsKey() || evs.find((e) => e.kind === 39000 && tag(e, 'd') === groupId)?.pubkey
 }
 
 export function webPage(g: Group | undefined): WebPage | undefined {
   if (!g) return undefined
-  const evs = all(me())
+  const idx = logIndex()
+  const cand = idx.webByGroup.get(g.id)
+  if (!cand?.length) return undefined
   // who counts, as Belfry's webthreads.py: the channel's latest 39001, the belfry's admins
   // (belfry.json admins) and the groups key (it set up the default channels: #proposals, #events)
-  const gk = groupsKeyOf(g.id, evs)
-  const ok = (pk: string) => !!g.adminList?.includes(pk) || belfryAdminKeys().includes(pk) || pk === gk
-  const own = evs.filter((e) => e.kind === 30078 && tag(e, 'd') === WEB_D + g.id && tag(e, 'h') === g.id && ok(e.pubkey)).sort(byTime)
+  const gk = belfryGroupsKey() || idx.meta39000.get(g.id)
+  const admins = belfryAdminKeys()
+  const ok = (pk: string) => !!g.adminList?.includes(pk) || admins.includes(pk) || pk === gk
+  const own = cand.filter((e) => ok(e.pubkey)).sort(byTime)
   try {
     const c = own.length ? JSON.parse(own.at(-1)!.content || '{}') : null
     return c ? { on: !!c.on, slug: String(c.slug || ''), visibility: c.visibility === 'members' || (!c.visibility && c.list === 'own') ? 'members' : 'public', ...((POST_TYPES as readonly string[]).includes(c.posts) ? { posts: c.posts as PostType } : {}), ...(Array.isArray(c.periods) ? { periods: cleanPeriods(c.periods) } : {}) } : undefined
@@ -745,39 +824,17 @@ function cleanPeriods(raw: unknown[]): Period[] {
 export type CardStatus = 'open' | 'waiting' | 'closed'
 export interface CardState { status: CardStatus; assignee?: string; answered: number; /** CH-92: since when they have it (s), and who gave it to them */ since?: number; by?: string }
 
-/** Per e-mail card in GROUP: open / waiting (answered) / closed, and who has it. SENDER = the key
- *  that posts cards and answers (only its "sent" events count as answers). */
-export function inboxStates(groupId: string, sender?: string): Map<string, CardState> {
-  const list = all(me())
-  const del = deleted(list)
-  const out = new Map<string, CardState>()
-  const get = (id: string) => out.get(id) ?? out.set(id, { status: 'open', answered: 0 }).get(id)!
-  for (const e of list.filter((x) => tag(x, 'h') === groupId && !del.has(x.id)).sort(byTime)) {
-    const card = e.tags.find((t) => t[0] === 'e')?.[1]
-    if (!card) continue
-    if (e.kind === 1985 && e.tags.some((t) => t[0] === 'L' && t[1] === INBOX_NS)) {
-      const l = e.tags.find((t) => t[0] === 'l' && t[2] === INBOX_NS)?.[1]
-      if (l === 'open' || l === 'closed') get(card).status = l
-      if (l === 'assigned') get(card).assignee = e.tags.find((t) => t[0] === 'p')?.[1] || undefined
-    } else if (e.kind === 9 && sender && e.pubkey === sender && e.tags.some((t) => t[0] === 'client' && t[1] === 'belfry-mail-out')) {
-      const c = get(card)
-      c.answered++
-      if (c.status === 'open') c.status = 'waiting'
-    }
-  }
-  return out
-}
-
 // ---- reactions (NIP-25, kind 7 in the group: e = the message, content = the emoji) -----
 
 export interface Reaction { emoji: string; who: Set<string>; mine?: Ev; /** pubkey → when (seconds) */ at: Map<string, number> }
 
 /** Per message id: its reactions, most given first; `mine` is your reaction event (to undo it). */
-export function reactions(groupId: string): Map<string, Reaction[]> {
-  const list = all(me())
-  const del = deleted(list)
+export const reactions: (groupId: string) => Map<string, Reaction[]> = perLogMap((groupId) => {
+  const idx = logIndex()
+  const del = idx.deleted
+  const self = me()
   const byMsg = new Map<string, Map<string, Reaction>>()
-  for (const e of list.filter((x) => x.kind === 7 && tag(x, 'h') === groupId && !del.has(x.id)).sort(byTime)) {
+  for (const e of (idx.byGroup.get(groupId) ?? []).filter((x) => x.kind === 7 && !del.has(x.id)).sort(byTime)) {
     const target = e.tags.filter((t) => t[0] === 'e').at(-1)?.[1]
     const emoji = (e.content || '+').trim() === '+' ? '👍' : e.content.trim()
     if (!target || !emoji || emoji.length > 16) continue
@@ -785,19 +842,18 @@ export function reactions(groupId: string): Map<string, Reaction[]> {
     const r = m.get(emoji) ?? { emoji, who: new Set<string>(), at: new Map<string, number>() }
     r.who.add(e.pubkey)
     r.at.set(e.pubkey, e.created_at)
-    if (e.pubkey === me()) r.mine = e
+    if (e.pubkey === self) r.mine = e
     m.set(emoji, r)
     byMsg.set(target, m)
   }
   return new Map([...byMsg].map(([id, m]) => [id, [...m.values()].sort((a, b) => b.who.size - a.who.size)]))
-}
+})
 
 // ---- member labels (NIP-32, one kind 1985 per member, latest wins) ------------
 
-export function memberLabels(groupId: string): Map<string, string[]> {
+export const memberLabels: (groupId: string) => Map<string, string[]> = perLogMap((groupId) => {
   const latest = new Map<string, Ev>()
-  for (const e of all(me())) {
-    if (e.kind !== 1985 || tag(e, 'h') !== groupId || tag(e, 'L') !== LABEL_NS) continue
+  for (const e of logIndex().labelsByGroup.get(groupId) ?? []) {
     const p = tag(e, 'p')
     if (!p) continue
     const prev = latest.get(p)
@@ -806,11 +862,16 @@ export function memberLabels(groupId: string): Map<string, string[]> {
   const out = new Map<string, string[]>()
   for (const [p, e] of latest) out.set(p, e.tags.filter((t) => t[0] === 'l' && t[2] === LABEL_NS).map((t) => t[1]))
   return out
-}
+})
 
 // ---- tasklist (tasklist.sh protocol, kinds 2100-2103) --------------------------
 
-export const listIdFor = (groupId: string) => bytesToHex(sha256('osv-village:' + groupId)).slice(0, 16)
+const listIdCache = new Map<string, string>()
+export function listIdFor(groupId: string) {
+  let id = listIdCache.get(groupId)
+  if (!id) listIdCache.set(groupId, (id = bytesToHex(sha256('osv-village:' + groupId)).slice(0, 16)))
+  return id
+}
 
 export interface Task {
   id: string
@@ -842,9 +903,11 @@ export const isWorking = (t: Task, now = Date.now() / 1000) => !t.done && !!t.be
 /** When the current working stretch began (its first heartbeat), for the ring that fills with the minutes. */
 export const workingSince = (t: Task) => [...t.history].reverse().find((h) => h.what === 'working' && h.who === t.assignee)?.at ?? t.beat
 
-export function tasklist(groupId: string): { name?: string; tasks: Task[] } {
-  const listId = listIdFor(groupId)
-  const evs = all(me()).filter((e) => e.kind >= 2100 && e.kind <= 2103 && tag(e, 't') === listId).sort(byTime)
+export const tasklist: (groupId: string) => { name?: string; tasks: Task[] } = perLogMap((groupId) => {
+  const idx = logIndex()
+  const raw = idx.tasksByList.get(listIdFor(groupId))
+  if (!raw?.length) return { name: undefined, tasks: [] }
+  const evs = raw.slice().sort(byTime)
   const tasks = new Map<string, Task>()
   let name: string | undefined
   const beats = new Map<string, { task: string; at: number }>() // per person: their latest heartbeat
@@ -884,9 +947,9 @@ export function tasklist(groupId: string): { name?: string; tasks: Task[] } {
   }
   for (const [p, b] of beats) { const t = tasks.get(b.task); if (t && t.assignee === p) t.beat = b.at }
   // its author's edits (kind 1010, e = the to-do; the latest wins, as for messages): the title and the timeline (CH-87)
-  if (tasks.size) {
-    const del = deleted(all(me()))
-    for (const e of all(me()).filter((x) => x.kind === EDIT_KIND && !del.has(x.id)).sort(byTime)) {
+  if (tasks.size && idx.editsList.length) {
+    const del = idx.deleted
+    for (const e of idx.editsList.filter((x) => !del.has(x.id) && tasks.has(tag(x, 'e') ?? '')).sort(byTime)) {
       const t = tasks.get(tag(e, 'e') ?? '')
       const title = e.content.trim().slice(0, 300)
       if (!t || e.pubkey !== t.author || !title) continue
@@ -897,7 +960,7 @@ export function tasklist(groupId: string): { name?: string; tasks: Task[] } {
   }
   for (const t of tasks.values()) delete (t as Task & { _beat?: number })._beat
   return { name, tasks: [...tasks.values()] }
-}
+})
 
 /** The badge: done / total among the latest 20 to-dos (by when they were made). */
 export function taskTally(tasks: Task[]): { done: number; total: number } {
@@ -912,9 +975,11 @@ export function taskTally(tasks: Task[]): { done: number; total: number } {
 export const PIN_NS = 'belfry/pin'
 
 export function pinned(groupId: string, may: (pubkey: string) => boolean): Message[] {
+  const pins = logIndex().pinsByGroup.get(groupId)
+  if (!pins?.length) return []
   const state = new Map<string, { on: boolean; at: number }>()
-  for (const e of all(me())) {
-    if (e.kind !== 1985 || tag(e, 'h') !== groupId || tag(e, 'L') !== PIN_NS || !may(e.pubkey)) continue
+  for (const e of pins) {
+    if (!may(e.pubkey)) continue
     const id = tag(e, 'e')
     const l = e.tags.find((t) => t[0] === 'l')?.[1]
     if (!id || (l !== 'pinned' && l !== 'unpinned')) continue
@@ -989,10 +1054,15 @@ export const EVENT_STATUS_NS = 'belfry/event-status'
 export const eventLink = (e: Pick<CalEvent, 'd' | 'slug'>) => e.slug || e.d
 export const eventUrl = (e: Pick<CalEvent, 'd' | 'slug'>) => `https://${PRIMARY}/events/${eventLink(e)}`
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+let evLinksCache: { key: string; re: RegExp } = { key: '', re: /(?!) / }
 /** https://<own domain>/events/<link> in a text: the links, at most three, in order. */
 export function eventLinksIn(text: string): string[] {
-  const re = new RegExp(`https://${OWN.length === 1 ? escapeRe(OWN[0]) : `(?:${OWN.map(escapeRe).join('|')})`}/events/([a-z0-9][a-z0-9-]{1,38}[a-z0-9])(?![a-z0-9-])`, 'g')
-  return [...new Set([...(text || '').matchAll(re)].map((m) => m[1]))].slice(0, 3)
+  if (!text || !text.includes('/events/')) return []
+  const key = OWN.join('|')
+  if (evLinksCache.key !== key) {
+    evLinksCache = { key, re: new RegExp(`https://${OWN.length === 1 ? escapeRe(OWN[0]) : `(?:${OWN.map(escapeRe).join('|')})`}/events/([a-z0-9][a-z0-9-]{1,38}[a-z0-9])(?![a-z0-9-])`, 'g') }
+  }
+  return [...new Set([...text.matchAll(evLinksCache.re)].map((m) => m[1]))].slice(0, 3)
 }
 
 /** The event a chat post links to (its `a` tag), if any. */
@@ -1019,33 +1089,36 @@ function wantAdmins(groupId: string) {
   }, 200)
 }
 
-export const calendar: () => CalEvent[] = perLog((list) => {
+interface CalendarIndex { list: CalEvent[]; byCoord: Map<string, CalEvent>; byLink: Map<string, CalEvent>; byGroup: Map<string, CalEvent> }
+const calendarIndex: () => CalendarIndex = perLog((list) => {
   const del = deleted(list)
-  const gs = new Map(allGroups().map((g) => [g.id, g]))
+  const gs = groupSets().byId
   const creators = new Map<string, string>() // group id → its creator (first 9007)
-  for (const e of [...list].sort(byTime)) if (e.kind === 9007) { const h = tag(e, 'h'); if (h && !creators.has(h)) creators.set(h, authorOf(e)) }
+  const ev9007 = list.filter((e) => e.kind === 9007).sort(byTime)
+  for (const e of ev9007) { const h = tag(e, 'h'); if (h && !creators.has(h)) creators.set(h, authorOf(e)) }
   // versions: by d for Belfry events (any host may write one), by coordinate for the older ones
   const byKey = new Map<string, Ev[]>()
-  for (const e of list) {
-    if (e.kind !== 31922 && e.kind !== 31923) continue
-    const d = tag(e, 'd')
-    if (!d) continue
-    const key = EVENT_D.test(d) ? 'd:' + d : `${e.kind}:${e.pubkey}:${d}`
-    byKey.set(key, [...(byKey.get(key) ?? []), e])
-  }
   const rsvps = new Map<string, Map<string, { s: Rsvp; at: number; ev: Ev }>>()
-  for (const e of list) {
-    if (e.kind !== 31925) continue
-    const a = tag(e, 'a')
-    const s = tag(e, 'status') as Rsvp | undefined
-    if (!a || !s) continue
-    const m = rsvps.get(a) ?? new Map()
-    const prev = m.get(e.pubkey)
-    if (!prev || prev.at <= e.created_at) m.set(e.pubkey, { s, at: e.created_at, ev: e })
-    rsvps.set(a, m)
-  }
   const statusLabels = new Map<string, Ev[]>()
-  for (const e of list) if (e.kind === 1985 && tag(e, 'L') === EVENT_STATUS_NS) { const h = tag(e, 'h'); if (h) statusLabels.set(h, [...(statusLabels.get(h) ?? []), e]) }
+  for (const e of list) {
+    if (e.kind === 31922 || e.kind === 31923) {
+      const d = tag(e, 'd')
+      if (!d) continue
+      const key = EVENT_D.test(d) ? 'd:' + d : `${e.kind}:${e.pubkey}:${d}`
+      pushMap(byKey, key, e)
+    } else if (e.kind === 31925) {
+      const a = tag(e, 'a')
+      const s = tag(e, 'status') as Rsvp | undefined
+      if (!a || !s) continue
+      const m = rsvps.get(a) ?? new Map()
+      const prev = m.get(e.pubkey)
+      if (!prev || prev.at <= e.created_at) m.set(e.pubkey, { s, at: e.created_at, ev: e })
+      rsvps.set(a, m)
+    } else if (e.kind === 1985 && tag(e, 'L') === EVENT_STATUS_NS) {
+      const h = tag(e, 'h')
+      if (h) pushMap(statusLabels, h, e)
+    }
+  }
   const out: CalEvent[] = []
   for (const [key, versions] of byKey) {
     const sorted = [...versions].sort(byTime)
@@ -1102,10 +1175,17 @@ export const calendar: () => CalEvent[] = perLog((list) => {
       rsvpEvents: new Map([...m.entries()].map(([p, v]) => [p, v.ev])),
     })
   }
+  out.sort((a, b) => +a.start - +b.start)
   // the channels showing each event's card: messages with its `a` tag or its URL, not deleted
   const byLink = new Map<string, CalEvent>()
-  for (const x of out) { byLink.set(x.d, x); if (x.slug) byLink.set(x.slug, x) }
-  const byCoord = new Map(out.map((x) => [x.coord, x]))
+  const byCoord = new Map<string, CalEvent>()
+  const byGroup = new Map<string, CalEvent>()
+  for (const x of out) {
+    byCoord.set(x.coord, x)
+    if (!byLink.has(x.d)) byLink.set(x.d, x)
+    if (x.slug && !byLink.has(x.slug)) byLink.set(x.slug, x)
+    if (!byGroup.has(x.groupId)) byGroup.set(x.groupId, x)
+  }
   for (const e of list) {
     if (e.kind !== 9 || del.has(e.id)) continue
     const h = tag(e, 'h')
@@ -1115,11 +1195,11 @@ export const calendar: () => CalEvent[] = perLog((list) => {
     for (const l of eventLinksIn(e.content)) { const x = byLink.get(l); if (x) found.add(x) }
     for (const x of found) if (x.groupId !== h && !x.channels.includes(h)) x.channels.push(h)
   }
-  return out.sort((a, b) => +a.start - +b.start)
+  return { list: out, byCoord, byLink, byGroup }
 })
-
-export const eventByCoord = (coord: string) => calendar().find((x) => x.coord === coord)
-export const eventByLinkLocal = (link: string) => calendar().find((x) => x.d === link || x.slug === link)
+export const calendar = (): CalEvent[] => calendarIndex().list
+export const eventByCoord = (coord: string) => calendarIndex().byCoord.get(coord)
+export const eventByLinkLocal = (link: string) => calendarIndex().byLink.get(link)
 /** A group's name to show, never its id (a group not loaded yet: a neutral word). */
 export const nameOf = (id: string): string => group(id)?.name ?? placeName(id, '') // (#general not readable here: still "Townsquare")
   ?? (id.startsWith('ev-') || id.startsWith('ws-') ? 'this event' : isProposalId(id) ? 'this proposal' : isPodId(id) ? 'this group' : 'this channel')
@@ -1132,7 +1212,7 @@ export const refName = (id: string): string => {
   return id.startsWith('ev-') || id.startsWith('ws-') ? 'event' : isProposalId(id) ? 'proposal' : isPodId(id) ? 'group' : 'channel'
 }
 
-export const eventOfGroup = (groupId: string) => calendar().find((x) => x.groupId === groupId)
+export const eventOfGroup = (groupId: string) => calendarIndex().byGroup.get(groupId)
 
 // ---- proposals ----------------------------------------------------------------------------
 // The text: a NIP-23 long-form event (kind 30023, `t` proposal, `h` its chat, `version` N), on
@@ -1167,18 +1247,18 @@ export interface Proposal {
   poll?: { ev: Ev; version: number; votes: Map<string, string> }
 }
 
-export function proposals(): Proposal[] {
-  const list = all(me())
-  const del = deleted(list)
+const proposalIndex = perLog(() => {
+  const idx = logIndex()
+  const del = idx.deleted
   const latest = new Map<string, Ev>()
-  for (const e of list) {
-    if (e.kind !== 30023 || !e.tags.some((t) => t[0] === 't' && t[1] === 'proposal')) continue
+  for (const e of idx.proposals30023) {
     const coord = `30023:${e.pubkey}:${tag(e, 'd')}`
     const prev = latest.get(coord)
     if (!prev || byTime(prev, e) < 0) latest.set(coord, e)
   }
-  const gs = new Map(allGroups().map((g) => [g.id, g]))
+  const gs = groupSets().byId
   const out: Proposal[] = []
+  const byGroup = new Map<string, Proposal>()
   for (const [coord, e] of latest) {
     if (del.has(coord)) continue
     const groupId = tag(e, 'h') ?? ''
@@ -1187,42 +1267,42 @@ export function proposals(): Proposal[] {
     const may = (pk: string) => pk === e.pubkey || !!g?.admins.has(pk) || !!parent?.admins.has(pk)
     let status = (tag(e, 'status') as ProposalStatus) || 'draft'
     let statusAt = 0
+    for (const x of idx.propStatusByGroup.get(groupId) ?? []) {
+      if (!may(x.pubkey) || x.created_at < statusAt) continue
+      const l = x.tags.find((t) => t[0] === 'l' && t[2] === PROPOSAL_NS)?.[1] as ProposalStatus | undefined
+      if (l && l in STATUS_LABEL) { status = l; statusAt = x.created_at }
+    }
     let poll: Proposal['poll']
-    for (const x of list) {
-      if (tag(x, 'h') !== groupId) continue
-      if (x.kind === 1985 && tag(x, 'L') === PROPOSAL_NS && may(x.pubkey) && x.created_at >= statusAt) {
-        const l = x.tags.find((t) => t[0] === 'l' && t[2] === PROPOSAL_NS)?.[1] as ProposalStatus | undefined
-        if (l && l in STATUS_LABEL) { status = l; statusAt = x.created_at }
-      }
-      if (x.kind === 1068 && tag(x, 'a') === coord && (!poll || byTime(poll.ev, x) < 0))
+    for (const x of idx.pollsByGroup.get(groupId) ?? []) {
+      if (tag(x, 'a') === coord && (!poll || byTime(poll.ev, x) < 0))
         poll = { ev: x, version: Number(tag(x, 'version')) || 1, votes: new Map() }
     }
     if (poll) {
       const at = new Map<string, number>()
-      for (const x of list) {
-        if (x.kind !== 1018 || tag(x, 'e') !== poll.ev.id) continue
+      for (const x of idx.votesByPoll.get(poll.ev.id) ?? []) {
         if ((at.get(x.pubkey) ?? -1) > x.created_at) continue
         const r = tag(x, 'response')
         if (r) { poll.votes.set(x.pubkey, r); at.set(x.pubkey, x.created_at) }
       }
     }
-    out.push({
+    const p: Proposal = {
       coord, d: tag(e, 'd')!, ev: e, author: e.pubkey, groupId,
       title: tag(e, 'title') || 'Untitled proposal', summary: tag(e, 'summary') ?? '', text: e.content,
       version: Number(tag(e, 'version')) || 1, status, poll, website: tag(e, 'website') || undefined,
       paths: e.tags.filter((t) => t[0] === 'path' && t[1]).map((t) => t[1]),
-    })
+    }
+    out.push(p)
+    if (!byGroup.has(groupId)) byGroup.set(groupId, p)
   }
-  return out
-}
-
-export const proposalFor = (groupId: string) => proposals().find((p) => p.groupId === groupId)
+  return { list: out, byGroup }
+})
+export const proposals = (): Proposal[] => proposalIndex().list
+export const proposalFor = (groupId: string) => proposalIndex().byGroup.get(groupId)
 
 /** Who may change a proposal's status: its author and the admins of its chat or its parent. */
 export function canDecide(p: Proposal) {
-  const gs = allGroups()
-  const g = gs.find((x) => x.id === p.groupId)
-  const parent = gs.find((x) => x.id === g?.parent)
+  const g = group(p.groupId)
+  const parent = g?.parent ? group(g.parent) : undefined
   const k = me()
   return k === p.author || !!g?.admins.has(k) || !!parent?.admins.has(k)
 }
@@ -1238,9 +1318,10 @@ export function recentlyActive(groupId: string): { pubkey: string; at: number }[
   const since = Date.now() / 1000 - ACTIVE_DAYS * 86400
   const g = group(groupId)
   const last = new Map<string, number>()
-  for (const e of all(me())) {
-    if (e.created_at < since || tag(e, 'h') !== groupId) continue
-    const seen = e.kind === 30078 && tag(e, 'd') === seenD(groupId)
+  const sd = seenD(groupId)
+  for (const e of logIndex().byGroup.get(groupId) ?? []) {
+    if (e.created_at < since) continue
+    const seen = e.kind === 30078 && tag(e, 'd') === sd
     if (!seen && e.kind !== 9 && e.kind !== 1111 && e.kind !== 7) continue
     if ((last.get(e.pubkey) ?? 0) < e.created_at) last.set(e.pubkey, e.created_at)
   }
@@ -1252,40 +1333,43 @@ export function recentlyActive(groupId: string): { pubkey: string; at: number }[
 /** When I last told this channel I opened it (0: never, or more than 30 days ago). */
 export function mySeen(groupId: string): number {
   let at = 0
-  for (const e of all(me())) if (e.kind === 30078 && e.pubkey === me() && tag(e, 'd') === seenD(groupId) && tag(e, 'h') === groupId) at = Math.max(at, e.created_at)
+  const self = me(), sd = seenD(groupId)
+  for (const e of logIndex().byGroup.get(groupId) ?? []) if (e.kind === 30078 && e.pubkey === self && tag(e, 'd') === sd) at = Math.max(at, e.created_at)
   return at
 }
 
 /** Who joined a channel as its guest (kind 9000 from Belfry with `invited-by`, guests.py). */
 export interface GuestJoin { id: string; pubkey: string; by?: string; at: number; agent: boolean; unsaved: boolean; /** a member since (an admin made them one): no guest any more */ member: boolean }
 export function guestJoins(groupId: string): GuestJoin[] {
-  const out: GuestJoin[] = []
-  const list = all(me())
-  // Belfry labels a guest "saved" (kind 1985, belfry/guest) once they proved an e-mail
-  const saved = new Set(list.filter((e) => e.kind === 1985 && tag(e, 'h') === groupId && tag(e, 'L') === 'belfry/guest'
-    && e.tags.some((t) => t[0] === 'l' && t[1] === 'saved')).map((e) => tag(e, 'p')))
-  // … and "member" once an admin made them a member (admins.py): the join line stays, the guest tag goes
-  const member = new Set(list.filter((e) => e.kind === 1985 && tag(e, 'h') === groupId && tag(e, 'L') === 'belfry/guest'
-    && e.tags.some((t) => t[0] === 'l' && t[1] === 'member')).map((e) => tag(e, 'p')))
-  for (const e of list) {
-    if (e.kind !== 9000 || tag(e, 'h') !== groupId || !tag(e, 'invited-by')) continue
-    if (tag(e, 'reading') === '1') continue // guest mode: opened the link, not joined: no line, no guest chip
-    const p = tag(e, 'p')
-    // a guest's join carries ["guest", <last day>] (docs/guests.md); an account that took the channel through a
-    // link or a card has none: a member's join, never "Guest in …" (Xavier on belfry.brussels, 25 Nov)
-    const asGuest = e.tags.some((t) => t[0] === 'guest')
-    if (p) out.push({ id: e.id, pubkey: p, by: tag(e, 'invited-by'), at: e.created_at, agent: tag(e, 'agent') === '1', unsaved: tag(e, 'unsaved') === '1' && !saved.has(p) && !member.has(p), member: tag(e, 'agent') === '1' ? member.has(p) : (() => { const r = roleOf(p); return r ? r !== 'guest' : member.has(p) || !asGuest })() }) // (an agent's join: its own label, whose agent it is)
-  }
-  // someone who was taken out again without ever writing here (a double sign-up that was
-  // cleaned up, an invite never used) leaves no line
+  const idx = logIndex()
+  const invites = idx.guestInvitesByGroup.get(groupId)
+  if (!invites?.length) return []
+  const groupEvs = idx.byGroup.get(groupId) ?? []
+  const saved = new Set<string>()
+  const member = new Set<string>()
   const gone = new Map<string, number>()
   const wrote = new Set<string>()
-  for (const e of list) {
-    if (tag(e, 'h') !== groupId) continue
-    if (e.kind === 9001) { const p = tag(e, 'p'); if (p) gone.set(p, Math.max(gone.get(p) ?? 0, e.created_at)) }
-    else if (e.kind === 9 || e.kind === 1111) wrote.add(e.pubkey)
+  for (const e of groupEvs) {
+    if (e.kind === 1985 && tag(e, 'L') === 'belfry/guest') {
+      const p = tag(e, 'p')
+      if (!p) continue
+      if (e.tags.some((t) => t[0] === 'l' && t[1] === 'saved')) saved.add(p)
+      if (e.tags.some((t) => t[0] === 'l' && t[1] === 'member')) member.add(p)
+    } else if (e.kind === 9001) {
+      const p = tag(e, 'p')
+      if (p) gone.set(p, Math.max(gone.get(p) ?? 0, e.created_at))
+    } else if (e.kind === 9 || e.kind === 1111) wrote.add(e.pubkey)
   }
-  return out.filter((j) => wrote.has(j.pubkey) || (gone.get(j.pubkey) ?? 0) < j.at).sort((a, b) => a.at - b.at)
+  const out: GuestJoin[] = []
+  for (const e of invites) {
+    const p = tag(e, 'p')
+    if (!p) continue
+    if (!wrote.has(p) && (gone.get(p) ?? 0) >= e.created_at) continue
+    const asGuest = e.tags.some((t) => t[0] === 'guest')
+    const agent = tag(e, 'agent') === '1'
+    out.push({ id: e.id, pubkey: p, by: tag(e, 'invited-by'), at: e.created_at, agent, unsaved: tag(e, 'unsaved') === '1' && !saved.has(p) && !member.has(p), member: agent ? member.has(p) : (() => { const r = roleOf(p); return r ? r !== 'guest' : member.has(p) || !asGuest })() })
+  }
+  return out.sort((a, b) => a.at - b.at)
 }
 
 // ---- a channel's to-dos in parts (board channels/header-todos, to-do 8ec8c3b5, 2026-11-19):
@@ -1319,15 +1403,17 @@ export const todoPartsText = (p: TodoParts) => [
   [p.unclaimed, 'unclaimed'], [p.upNext, 'up next'], [p.inProgress, 'in progress'], [p.closedToday, 'closed today'],
 ].filter(([n]) => (n as number) > 0).map(([n, w]) => `${n} ${w}`).join(', ')
 export const todoTotalText = (p: TodoParts) => `${p.total} ${p.total === 1 ? 'to-do' : 'to-dos'}`
+/** "Chloé Martin is on it" / "You are working on it now" / "Nobody on it yet". */
+export const onIt = (t: Task, busy: boolean) => t.assignee ? `${displayName(t.assignee)} ${t.assignee === me() ? 'are' : 'is'} ${busy ? 'working on it now' : 'on it'}` : 'Nobody on it yet'
 
 /** A link to a thread reply (…/#/c/<id>/m/<reply>, board channels/message-link): the thread's root. */
 export function replyRoot(groupId: string, id: string): string | undefined {
-  const e = all(me()).find((x) => x.id === id)
+  const e = logIndex().byId.get(id) ?? heldEvent(id)
   if (!e || e.kind !== 1111 || tag(e, 'h') !== groupId) return undefined
   return e.tags.find((t) => t[0] === 'E')?.[1]
 }
 /** Was message ID of GROUP deleted (by its author, or removed by a moderator)? */
-export const deletedMessage = (_groupId: string, id: string) => deleted(all(me())).has(id)
+export const deletedMessage = (_groupId: string, id: string) => logIndex().deleted.has(id)
 
 /** A private group I'm not in (nor run): not listed to me, no Join or Apply (the lead, 2026-11-22). */
 /** Xavier, 2026-11-23 (the lead): in a channel (a topic) its people are followers, not members;
@@ -1344,13 +1430,11 @@ export const hiddenFromMe = (g: Group | undefined): boolean => !!g && g.isPod &&
 /** A name to show as text: no control or direction characters, trimmed, 100 at most. */
 export const plainLabel = (t: string) => t.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 100)
 export interface BelfryJoin { id: string; pubkey: string; name: string; agent: boolean; at: number }
-export function belfryJoins(groupId: string): BelfryJoin[] {
-  if (groupId !== 'general') return []
+const generalBelfryJoins = perLog(() => {
   const byPk = new Map<string, BelfryJoin>()
   const gone = new Map<string, number>()
   const wrote = new Set<string>()
-  for (const e of all(me())) {
-    if (tag(e, 'h') !== groupId) continue
+  for (const e of logIndex().byGroup.get('general') ?? []) {
     if (e.kind === 9000 && tag(e, 'joined') === 'belfry') {
       const p = tag(e, 'p')
       if (!p || !/^[0-9a-f]{64}$/.test(p)) continue
@@ -1363,4 +1447,5 @@ export function belfryJoins(groupId: string): BelfryJoin[] {
     else if (e.kind === 9 || e.kind === 1111) wrote.add(e.pubkey)
   }
   return [...byPk.values()].filter((j) => wrote.has(j.pubkey) || (gone.get(j.pubkey) ?? 0) < j.at).sort((a, b) => a.at - b.at)
-}
+})
+export const belfryJoins = (groupId: string): BelfryJoin[] => (groupId === 'general' ? generalBelfryJoins() : [])

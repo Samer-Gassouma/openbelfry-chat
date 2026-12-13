@@ -1,22 +1,16 @@
 // What the channel header knows (channelFacts), and the one line under it, which shows only when
 // something must catch the eye (SummaryLine). The pulled-down menu is in ChannelMenu.tsx.
 import { openApplications } from '../core/requests'
-import { TodoField, todoOver } from './TodoField'
 import { isPictureMedia } from '../core/pictures'
-import { useState, type ReactNode } from 'react'
-import { addTask, taskAction } from '../core/actions'
-import { canAdmin, runsGroup, belfryAdminKeys, accessInfo } from '../core/access'
-import { todoParts, todoPartsText, todoTotalText, ANNOUNCE, displayName, plainRefs, group, groups, pinned, proposalFor, tasklist, isWorking, workingSince, taskTally, messages, type Task, type Group, type Media, type Message, type Proposal, type ProposalStatus , hiddenFromMe } from '../core/model'
-import { all, touch, useVersion } from '../core/store'
+import type { ReactNode } from 'react'
+import { runsGroup, belfryAdminKeys, accessInfo } from '../core/access'
+import { todoParts, todoPartsText, todoTotalText, ANNOUNCE, plainRefs, group, groups, pinned, proposalFor, tasklist, taskTally, messages, type Group, type Message, type Proposal, type ProposalStatus, hiddenFromMe } from '../core/model'
+import { touch, useVersion } from '../core/store'
 import { me } from '../core/sync'
-import { Avatar, Btn, Form, fmtDay, go, Lightbox, useMediaUrl, useNow, WorkRing } from './common'
-import { openProfile } from './Profile'
-import { going, openEvent, stateLabel, upcoming, when } from './Calendar'
+import { fmtDay, go } from './common'
+import { openEvent, stateLabel, upcoming } from './Calendar'
 import { TopicsBar } from './Topics'
-import { CalendarIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, DocIcon, ImageIcon, PeopleIcon, PushPinIcon as PinIcon, PodShape, TodoIcon } from './icons'
-import { RichText } from './Topics'
-import { Markdown } from './markdown'
-import { visibilityText } from './ChannelHeader'
+import { CalendarIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, DocIcon, PushPinIcon as PinIcon, PodShape, TodoIcon } from './icons'
 
 const HIDDEN = 'belfry-pins-hidden'
 export const hiddenPins = (): string[] => { try { return JSON.parse(localStorage.getItem(HIDDEN) ?? '[]') } catch { return [] } }
@@ -28,7 +22,6 @@ export const mayPin = (g?: Group) => (pubkey: string) => !!g && (g.admins.has(pu
 const OPEN_STATUS: ProposalStatus[] = ['draft', 'feedback', 'voting']
 const plain = (m: Message) => plainRefs(m.text || (m.media.length ? 'A photo or file' : '')).replace(/[*_`>]/g, '').replace(/(^|\s)#(?=\s|$)/g, '$1').split('\n')[0]
 const at = (e: { allDay: boolean; start: Date }) => (e.allDay ? '' : ' ' + e.start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
-const day = (d: Date) => (d.toDateString() === new Date().toDateString() ? 'Today' : fmtDay(d))
 
 export function channelFacts(id: string) {
   const g = group(id)
@@ -80,7 +73,7 @@ export function SummaryLine({ id, open, onToggle, topic, onTopic, pull }: { id: 
   } else if (toVote) {
     say(<DocIcon />, <b>{toVote.title}</b>, ask('Vote', () => go('c/' + encodeURIComponent(toVote.groupId))))
   } else if (unanswered && +unanswered.start - Date.now() < 7 * 86400e3) {
-    say(<CalendarIcon />, <><b>{day(unanswered.start)}{at(unanswered)}</b> · {unanswered.title}</>, ask('RSVP', () => openEvent(unanswered)))
+    say(<CalendarIcon />, <><b>{fmtDay(unanswered.start)}{at(unanswered)}</b> · {unanswered.title}</>, ask('RSVP', () => openEvent(unanswered)))
   } else if (pin) {
     say(<PinIcon />, plain(pin))
   }
@@ -110,51 +103,3 @@ export function SummaryLine({ id, open, onToggle, topic, onTopic, pull }: { id: 
     </>
   )
 }
-
-/** The latest photos: one row in the small pull-down, a mosaic when it is pulled all the way. */
-function Photos({ photos, full, all }: { photos: Media[]; full: boolean; all: () => void }) {
-  const [open, setOpen] = useState<number | null>(null)
-  const shown = photos.slice(0, full ? 12 : 24) // the row scrolls sideways
-  return (
-    <section className="pull-photos">
-      <h3>Latest photos <span>{photos.length}</span></h3>
-      <div className={full ? 'photo-mosaic' : 'photo-row'}>
-        {shown.map((m, i) => <Thumb key={m.url} m={m} onOpen={() => setOpen(i)} />)}
-      </div>
-      {photos.length > shown.length && <button className="link pull-all" onClick={all}>All {photos.length} photos</button>}
-      {open !== null && <Lightbox images={photos} start={open} onClose={() => setOpen(null)} />}
-    </section>
-  )
-}
-
-function Thumb({ m, onOpen }: { m: Media; onOpen: () => void }) {
-  const src = useMediaUrl(m.url)
-  return <button className="thumb" onClick={onOpen} aria-label={m.name || 'Photo'}>{src ? <img src={src} alt="" loading="lazy" /> : null}</button>
-}
-
-/** The latest 20 to-dos: the open ones first, then the done ones; newest first in each. */
-const latestTasks = (tasks: Task[]) => {
-  const recent = [...tasks].sort((a, b) => b.at - a.at).slice(0, 20)
-  return [...recent.filter((t) => !t.done), ...recent.filter((t) => t.done)]
-}
-
-/** The thread a message belongs to: itself, or the root its reply hangs off. */
-function threadOfMessage(groupId: string, id: string): string | undefined {
-  const m = messages(groupId).find((x) => x.ev.id === id)
-  if (m) return m.ev.kind === 1111 ? (m.ev.tags.find((t) => t[0] === 'E')?.[1] ?? id) : id
-  const r = all(me()).find((e) => e.id === id)
-  return r ? (r.kind === 1111 ? r.tags.find((t) => t[0] === 'E')?.[1] : r.id) : undefined
-}
-
-function NewTodo({ groupId }: { groupId: string }) {
-  const [title, setTitle] = useState('')
-  return (
-    <Form className="row pull-newtodo todo-add" onSubmit={async (e) => { e.preventDefault(); if (title.trim() && !todoOver(title)) { await addTask(groupId, title.trim()); setTitle('') } }}>
-      <TodoField label="Add a to-do" placeholder="Add a to-do…" value={title} onChange={setTitle} />
-      <Btn className="btn small" disabled={!title.trim() || todoOver(title) > 0}>Add</Btn>
-    </Form>
-  )
-}
-
-/** "4 min", "1 h 20" */
-const mins = (secs: number) => { const m = Math.max(1, Math.round(secs / 60)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''}` }

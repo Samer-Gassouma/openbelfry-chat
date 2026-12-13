@@ -15,10 +15,9 @@
 // The last one, when the trimmed text ends with it, comes out of the text as a box; the others
 // are names inside the text. Anything else stays as written.
 import { nip19 } from 'nostr-tools'
-import { BELFRY, PRIMARY, OWN } from '../config'
-import { calendar, deletedGroup, displayName, eventByLinkLocal, eventOfGroup, group, isPodId, isProposalId, proposals, tasklist, type CalEvent, type Group, type Proposal, type Task } from './model'
-import { all, type Ev } from './store'
-const tag = (e: Ev, k: string) => e.tags.find((t) => t[0] === k)?.[1]
+import { PRIMARY, OWN } from '../config'
+import { deleted, deletedGroup, displayName, eventByCoord, eventByLinkLocal, eventOfGroup, group, isPodId, isProposalId, proposals, tasklist, type CalEvent, type Group, type Proposal, type Task } from './model'
+import { all, heldEvent, tag, type Ev } from './store'
 
 export type Ref = { type: 'group'; id: string } | { type: 'event'; link?: string; coord?: string } | { type: 'proposal'; coord: string }
   | { type: 'todo'; group: string; task: string } | { type: 'message'; id: string; group?: string; link?: string }
@@ -158,12 +157,6 @@ export interface Resolved {
   href?: string
 }
 
-let evIndex: { n: number; first?: Ev; map: Map<string, Ev> } = { n: -1, map: new Map() }
-function eventById(id: string): Ev | undefined {
-  const list = all()
-  if (list.length !== evIndex.n || list[0] !== evIndex.first) evIndex = { n: list.length, first: list[0], map: new Map(list.map((e) => [e.id, e])) }
-  return evIndex.map.get(id)
-}
 const shut = (g: Group, me: string) => g.closed && !g.members.has(me) && !g.admins.has(me)
 
 const kindOfId = (id: string): RefKind => (isProposalId(id) ? 'proposal' : isPodId(id) ? 'group' : id.startsWith('ev-') || id.startsWith('ws-') ? 'event' : 'channel')
@@ -173,11 +166,12 @@ const eventRoute = (e: CalEvent) => 'events/' + encodeURIComponent(e.slug || e.d
 export function resolveRef(r: Ref, me: string): Resolved {
   if (r.type === 'person') return { kind: 'person', state: 'ok', pubkey: r.pubkey, route: 'u/' + nip19.npubEncode(r.pubkey) }
   if (r.type === 'drop') {
-    const e = all().find((x) => x.kind === 30078 && tag(x, 'd') === 'drop:' + r.token)
+    const list = all(me)
+    const e = list.find((x) => x.kind === 30078 && tag(x, 'd') === 'drop:' + r.token)
     if (!e) return { kind: 'drop', state: 'loading', href: 'https://' + PRIMARY + '/drop/' + r.token }
     const g = group(tag(e, 'h') ?? '')
     const until = Number(tag(e, 'expiration')) || undefined
-    const ended = (until && until * 1000 < Date.now()) || all().some((x) => x.kind === 5 && x.tags.some((t) => t[0] === 'e' && t[1] === e.id))
+    const ended = (until && until * 1000 < Date.now()) || list.some((x) => x.kind === 5 && x.tags.some((t) => t[0] === 'e' && t[1] === e.id))
     return { kind: 'drop', state: ended ? 'deleted' : 'ok', group: g, until, href: 'https://' + PRIMARY + '/drop/' + r.token }
   }
   if (r.type === 'todo') {
@@ -193,14 +187,14 @@ export function resolveRef(r: Ref, me: string): Resolved {
     const g = gid ? group(gid) : undefined
     if (gid && !g && deletedGroup(gid)) return { kind: 'message', state: 'deleted' }
     if (g && shut(g, me)) return { kind: 'message', state: 'locked', group: g }
-    const m = eventById(r.id)
+    const m = heldEvent(r.id) ?? all(me).find((x) => x.id === r.id)
     if (!m || !g) return { kind: 'message', state: 'loading', group: g }
-    if (all().some((x) => x.kind === 5 && x.pubkey === m.pubkey && x.tags.some((t) => t[0] === 'e' && t[1] === m.id))) return { kind: 'message', state: 'deleted', group: g }
+    if (deleted(all(me)).has(m.id)) return { kind: 'message', state: 'deleted', group: g }
     const e = eventOfGroup(g.id)
     return { kind: 'message', state: 'ok', group: g, msg: m, event: e, route: (e || ev ? eventRoute((e ?? ev)!) : 'c/' + encodeURIComponent(g.id)) + '/m/' + m.id }
   }
   if (r.type === 'event') {
-    const e = (r.coord && calendar().find((x) => x.coord === r.coord)) || (r.link ? calendar().find((x) => x.d === r.link || x.slug === r.link) : undefined)
+    const e = (r.coord && eventByCoord(r.coord)) || (r.link ? eventByLinkLocal(r.link) : undefined)
     return e ? { kind: 'event', state: 'ok', event: e, route: eventRoute(e) } : { kind: 'event', state: 'loading' }
   }
   let id: string

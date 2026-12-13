@@ -1,6 +1,9 @@
 // Stand-ins for the browser modules core/model.ts reads, so it runs in Node against the vectors.
 const g = globalThis as unknown as { __EVENTS: unknown[]; __ME: string }
 export const all = () => g.__EVENTS
+export const heldEvent = (id: string) => (g.__EVENTS as Ev[]).find((e) => e.id === id)
+export const tag = (e: { tags: string[][] }, k: string) => e.tags.find((t) => t[0] === k)?.[1]
+export const nowS = () => Math.floor(Date.now() / 1000)
 export const touch = () => {}
 export const useVersion = () => 0
 export type Ev = { id: string; pubkey: string; kind: number; created_at: number; tags: string[][]; content: string; sig: string; pending?: unknown }

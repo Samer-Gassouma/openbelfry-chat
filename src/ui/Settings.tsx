@@ -20,7 +20,7 @@ import { useBranding } from '../core/branding'
 import { back, go, up, useWide } from './common'
 import { BrandingScreen } from './Branding'
 import { useCommunityName } from './community'
-import { ChevronRightIcon, GlobeIcon, ImageIcon, LinkIcon, MailIcon, PeopleIcon, GearIcon } from './icons'
+import { ChevronRightIcon, GlobeIcon, HashIcon, ImageIcon, InboxIcon, LinkIcon, MailIcon, PeopleIcon, GearIcon, ShieldIcon } from './icons'
 import { PlusIcon, RoleForm } from './RolePicker'
 import { ChannelsPanel } from './Categories'
 
@@ -28,11 +28,8 @@ import { ChannelsPanel } from './Categories'
 const CONSOLE = BELFRY.api.replace(/\/api(\/v1)?$/, '').replace('//pass.', '//belfry.')
 
 type Section = { id: string; label: string; icon: ReactNode; sub?: () => string; href?: string; to?: string }
-const ShieldIcon = () => <svg className="ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.3 8 11 4.6-1.7 8-6 8-11V5z" /></svg>
-const InboxIcon = () => <svg className="ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 13h4l2 3h4l2-3h4M5 5h14l1 8v6H4v-6z" /></svg>
 const KeyIcon = () => <svg className="ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4" /><path d="m11 12 9-9M16 7l3 3M14 9l2 2" /></svg>
 const InfoIcon = () => <svg className="ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8v.01" /></svg>
-const HashIcon = () => <svg className="ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true"><path d="M5 9h15M4 15h15M10 3 8 21M16 3l-2 18" /></svg>
 const AppsIcon = () => <svg className="ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2" /><rect x="13" y="4" width="7" height="7" rx="2" /><rect x="4" y="13" width="7" height="7" rx="2" /><rect x="13" y="13" width="7" height="7" rx="2" /></svg>
 
 const GROUPS: { title: string; items: Section[] }[] = [

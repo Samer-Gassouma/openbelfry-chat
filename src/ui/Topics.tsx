@@ -1,16 +1,14 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { openProfile } from './Profile'
 import { setTopics } from '../core/actions'
 import { nip19 } from 'nostr-tools'
-import { ANNOUNCE, channelIcon, channelOfNaddr, displayName, group, isAnnouncement, messages, normTopic, realName, topics, nameOf, refName } from '../core/model'
-import { go, PersonName } from './common'
+import { ANNOUNCE, group, isAnnouncement, messages, normTopic, realName, topics } from '../core/model'
+import { openProfile, PersonName, Sheet } from './common'
 import { me } from '../core/sync'
 import { Markdown } from './markdown'
 import { RefName } from './Refs'
 import { target } from '../core/refs'
-import { BELFRY, PRIMARY } from '../config'
+import { PRIMARY } from '../config'
 import { useVersion } from '../core/store'
-import { Sheet } from './common'
 
 // Topics: a channel's pinned hashtags. Hold a #hashtag (or right-click it) to pin it; tap a
 // topic to open it: the chat shows its messages and what you send carries it (a `t` tag),
@@ -63,15 +61,16 @@ function Tag({ name, groupId, onOpen }: { name: string; groupId: string; onOpen?
   )
 }
 
+const RICH_RE = /nsite:(npub1[02-9ac-hj-np-z]{58})(?:\/([a-z0-9-]{1,13}))?|nostr:(npub1[02-9ac-hj-np-z]{58})|(^|[^\p{L}\p{N}_&/])#([\p{L}\p{N}_][\p{L}\p{N}_-]{0,48})|nostr:(naddr1[02-9ac-hj-np-z]{20,400})/gu
+
 /** Message text with its #hashtags tappable (open) and holdable (pin). */
 /** A message: basic Markdown (markdown.tsx), #topics that open, @mentions (nostr:npub…) as names. */
 export function RichText({ text, groupId, onOpen }: { text: string; groupId: string; onOpen?: (t: string) => void }) {
   const plain = (t: string, key: string): ReactNode[] => {
     const out: ReactNode[] = []
-    const re = /nsite:(npub1[02-9ac-hj-np-z]{58})(?:\/([a-z0-9-]{1,13}))?|nostr:(npub1[02-9ac-hj-np-z]{58})|(^|[^\p{L}\p{N}_&/])#([\p{L}\p{N}_][\p{L}\p{N}_-]{0,48})|nostr:(naddr1[02-9ac-hj-np-z]{20,400})/gu
     let last = 0
     let n = 0
-    for (const m of t.matchAll(re)) {
+    for (const m of t.matchAll(RICH_RE)) {
       if (m[1]) { // an nsite: a link to its preview on this belfry
         if (m.index! > last) out.push(t.slice(last, m.index))
         const href = `https://preview.${PRIMARY}/p/${m[1]}${m[2] ? '@' + m[2] : ''}`

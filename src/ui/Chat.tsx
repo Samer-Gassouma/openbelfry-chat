@@ -11,7 +11,7 @@ import { nip19 } from 'nostr-tools'
 import { address, report as mailReport, unreadTotal, watchReport } from '../core/dm'
 import { useBranding } from '../core/branding'
 import type React from 'react'
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useGroupState } from '../core/groupstate'
 import { ArchivedBar } from './GroupPage'
 import { addTask, addressFor, admit, mayPickAddress, slug, createChannel, createPod, DEFAULT_PROMPT, deleteMessage, editMessage, joinGroup, pinMessage, taskAction, postGuestMessage, postMessage, postThreadReply, react, topEmojis } from '../core/actions'
@@ -19,7 +19,7 @@ import { ANNOUNCE, NADDR, webPage, isPublicChannel, calendar, eventLink, eventLi
 import { all, outboxItems, status, useVersion, type Ev, dropOutbox } from '../core/store'
 import { isLocalOnly, joinWithAccount, me, retry, sendStep, signedFetch } from '../core/sync'
 import { isBelfryAdmin } from '../core/people'
-import { Avatar, back, fmtDay, fmtTime, go, MediaGrid, Sheet, SyncDot, Btn, Form, up, useFormDraft, useNow, WorkRing, PersonName, SheetOrPopover, takeAnchor } from './common'
+import { Avatar, back, fmtDay, fmtTime, go, MediaGrid, openProfile, Sheet, SyncDot, Btn, Form, up, useFormDraft, useNow, WorkRing, PersonName, SheetOrPopover, takeAnchor } from './common'
 import { EventCard, NewEventSheet } from './Calendar'
 import { RefPreview } from './Refs'
 import { ADD_FILES } from './drop'
@@ -28,8 +28,7 @@ import { endRef, parts, refCoords, type Ref } from '../core/refs'
 import { MeetingSheet } from './Meeting'
 import { RecorderSheet, RecordingBar } from './Recorder'
 import { canRecord } from '../core/recorder'
-import { yourEvents } from './Events'
-import { eventByLink as eventByLinkAny, isPastEvent } from '../core/events'
+import { eventByLink as eventByLinkAny, isPastEvent, yourEvents } from '../core/events'
 import { RichText } from './Topics'
 import { newMentions, preview } from './Mentions'
 import { NewProposalSheet, ProposalCard, ProposalView, SiteBar } from './Proposals'
@@ -57,13 +56,13 @@ import { switchToLogin } from '../core/signedin'
 import { cleared, messageSent, typed, type Place } from '../core/typing'
 import { WritingBubble } from './Typing'
 import { GuestBar, JoinSheet } from './GuestJoin'
-import { InviteSheet } from './Invite'
-import { VisibilitySheet } from './ChannelInfo'
 import { MORE_EMOJIS, ReactionChips } from './Reactions'
 import { inOrder, mayOrder, setChannelOrder, shownCategories, LIFE } from '../core/order'
 import { mayPin } from './ChannelLine'
 import { inChannel, inviteMember, isAgent, isGuest } from '../core/invite'
-import { openProfile } from './Profile'
+
+const InviteSheet = lazy(() => import('./Invite').then((m) => ({ default: m.InviteSheet })))
+const VisibilitySheet = lazy(() => import('./ChannelInfo').then((m) => ({ default: m.VisibilitySheet })))
 import { directory, loadDirectory, requestCount } from '../core/requests'
 import { relayAdmin, setGroupRole } from '../core/checkin'
 import { amGuest, isTownChannel, myGuestChannels, placesOn, TO_NEWEST } from './Places'
@@ -94,7 +93,8 @@ function eventTags(text: string): string[][] {
 /** The community's name from the belfry (/.well-known/belfry.json), else the domain. */
 import { useCommunityName } from './community'
 import { deleteInChannel } from '../core/moderation'
-import { MarkButton, dayOf, factsOf, receiptsPart, sendPart, type MarkInfo, type ReceiptsSource, type StepRow } from './Sending'
+import { readReceiptsOff } from '../core/settings'
+import { MarkButton, dayOf, factsOf, receiptsPart, sendPart, type MarkInfo, type MarkQuick, type ReceiptsSource, type StepRow } from './Sending'
 import { privEverWrote, privReceiptsIn, privWhenReached } from '../core/privreceipts'
 import { manualTries } from '../core/sync'
 import { ActivityLine, ActivityRun, JoinRun } from './Activity'
@@ -128,6 +128,27 @@ export function ChannelList(props: ListProps) {
  *  channels between them. The gear top right opens the belfry's settings. Groups have their own place, so they are not
  *  here; nor are events, mentions and messages (Home holds those). A guest's drawer: Apply, the
  *  channels they were invited to, what is open to everyone. */
+function TownRow({ g, current }: { g: Group; current?: string }) {
+  const n = g.id === current ? 0 : channelUnread(g.id)
+  return (
+    <button className={'chan town-chan' + (g.id === current ? ' on' : '') + (n ? ' unread' : '')} onClick={() => closeDrawer('c/' + encodeURIComponent(g.id))}>
+      <span className="hash">#</span>
+      <span className="t"><b><GroupName g={g} />{isPublicChannel(g) && <span className="pub" aria-label="public"><GlobeIcon /></span>}</b></span>
+      {n > 0 && <span className="badge unread-n" aria-label={`${n} unread`}>{n > 99 ? '99+' : n}</span>}
+    </button>
+  )
+}
+
+function TownPlace({ to, on, icon, title, small, n, cls = '' }: { to: string; on: boolean; icon: ReactNode; title: string; small?: string; n?: number; cls?: string }) {
+  return (
+    <button className={'chan town-chan ' + cls + (on ? ' on' : '')} aria-current={on ? 'page' : undefined} onClick={() => closeDrawer(to)}>
+      <span className="hash">{icon}</span>
+      <span className="t"><b>{title}</b>{small && <small>{small}</small>}</span>
+      {n ? <span className="badge lime">{n}</span> : null}
+    </button>
+  )
+}
+
 function TownList({ current, side = false, section, drawer = false, top }: ListProps) {
   useVersion()
   const community = useCommunityName(NAME)
@@ -146,25 +167,8 @@ function TownList({ current, side = false, section, drawer = false, top }: ListP
   const showCharter = guest ? (remoteAgreements()?.length ?? rules.length) > 0 : charterExists() || steward // the group exists, or a steward (to write the first)
   const fresh = rules.length ? toAgree().length : 0
   const members = group('general')?.members.size ?? 0
-  const Row = ({ g }: { g: Group }) => {
-    const n = g.id === current ? 0 : channelUnread(g.id)
-    return (
-      <button className={'chan town-chan' + (g.id === current ? ' on' : '') + (n ? ' unread' : '')} onClick={() => closeDrawer('c/' + encodeURIComponent(g.id))}>
-        <span className="hash">#</span>
-        <span className="t"><b><GroupName g={g} />{isPublicChannel(g) && <span className="pub" aria-label="public"><GlobeIcon /></span>}</b></span>
-        {n > 0 && <span className="badge unread-n" aria-label={`${n} unread`}>{n > 99 ? '99+' : n}</span>}
-      </button>
-    )
-  }
-  const Place = ({ to, on, icon, title, small, n, cls = '' }: { to: string; on: boolean; icon: ReactNode; title: string; small?: string; n?: number; cls?: string }) => (
-    <button className={'chan town-chan ' + cls + (on ? ' on' : '')} aria-current={on ? 'page' : undefined} onClick={() => closeDrawer(to)}>
-      <span className="hash">{icon}</span>
-      <span className="t"><b>{title}</b>{small && <small>{small}</small>}</span>
-      {n ? <span className="badge lime">{n}</span> : null}
-    </button>
-  )
   // the first row: Today (Home), unless the laptop's places above already hold it
-  const today = !top && <Place to="home" on={section === 'home'} icon={<HomeIcon />} title="Today" cls="today-row" />
+  const today = !top && <TownPlace to="home" on={section === 'home'} icon={<HomeIcon />} title="Today" cls="today-row" />
   if (guest) {
     const mine = myGuestChannels()
     const open = ['issues', 'requests'].map((id) => group(id)).filter((g): g is Group => !!g && !mine.some((m) => m.id === g.id))
@@ -180,10 +184,10 @@ function TownList({ current, side = false, section, drawer = false, top }: ListP
           {today}
           {!(st?.application && st.application.state !== 'declined') && <div style={{ padding: '12px 16px 4px' }}><button className="btn" onClick={() => closeDrawer('apply')}>Apply to become a member</button></div>}
           {mine.length > 0 && <div className="section-title">You were invited to</div>}
-          {mine.map((g) => <Row key={g.id} g={g} />)}
+          {mine.map((g) => <TownRow key={g.id} g={g} current={current} />)}
           {(showCharter || open.length > 0) && <div className="section-title">Open to everyone</div>}
-          {showCharter && <Place to="charter" on={section === 'charter'} icon={<DocIcon />} title="Charter" />}
-          {open.map((g) => <Row key={g.id} g={g} />)}
+          {showCharter && <TownPlace to="charter" on={section === 'charter'} icon={<DocIcon />} title="Charter" />}
+          {open.map((g) => <TownRow key={g.id} g={g} current={current} />)}
           <p className="hint" style={{ padding: '12px 16px' }}>Read-only for guests. Members also have the Townsquare, every channel and Members.</p>
         </div>
         {side && <SideUser />}
@@ -205,14 +209,14 @@ function TownList({ current, side = false, section, drawer = false, top }: ListP
         {brand.cover && <img className="brand-cover" src={brand.cover} alt="" />}
         {today}
         <div className="section-title">{SECTION_TITLE.town}</div>
-        {square && <Row g={square} />}
-        <Place to="members" on={section === 'members' || section === 'requests'} icon={<PeopleIcon />} title={MEMBERS} small={waitingN ? `${waitingN} ${waitingN === 1 ? 'request' : 'requests'} waiting for you` : undefined} n={waitingN} cls="members-row" />
-        {showCharter && <Place to="charter" on={section === 'charter'} icon={<DocIcon />} title="Charter" n={fresh} />}
+        {square && <TownRow g={square} current={current} />}
+        <TownPlace to="members" on={section === 'members' || section === 'requests'} icon={<PeopleIcon />} title={MEMBERS} small={waitingN ? `${waitingN} ${waitingN === 1 ? 'request' : 'requests'} waiting for you` : undefined} n={waitingN} cls="members-row" />
+        {showCharter && <TownPlace to="charter" on={section === 'charter'} icon={<DocIcon />} title="Charter" n={fresh} />}
         <div ref={dnd.ref} className={'chan-sections' + (dnd.drag ? ' sorting' : '') + (admin ? ' may' : '')}>
           {shown.map((c) => (
             <Fragment key={c.id}>
               <CategoryHead c={c} into={dnd.into(c.id)} add={c.id === LIFE || admin ? () => setCreating(c.id) : undefined} />
-              {c.items.map((g, i) => <div key={g.id} {...dnd.slot(g, c.id, i)}><Row g={g} /></div>)}
+              {c.items.map((g, i) => <div key={g.id} {...dnd.slot(g, c.id, i)}><TownRow g={g} current={current} /></div>)}
             </Fragment>
           ))}
         </div>
@@ -435,7 +439,7 @@ function useChannelDrag(pub: Group[], members: Group[], single = false) {
     }
   }
   const into = (sec: Sec) => !!drag && drag.to === sec && (sec === 'pub' ? pub : members).filter((x) => x.id !== drag.id).length === 0
-  const sheet = moving && <VisibilitySheet g={moving.g} to={moving.to} onClose={() => setMoving(null)} onDone={() => { void setChannelOrder(moving.order); setMoving(null) }} />
+  const sheet = moving && <Suspense fallback={null}><VisibilitySheet g={moving.g} to={moving.to} onClose={() => setMoving(null)} onDone={() => { void setChannelOrder(moving.order); setMoving(null) }} /></Suspense>
   return { ref, drag, slot, into, sheet, may }
 }
 
@@ -845,24 +849,17 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
   const todoOf = new Map(tasklist(id).tasks.filter((t) => t.source).map((t) => [t.source!, t]))
   const joins = topic ? [] : guestJoins(id)
   const entered = topic ? [] : belfryJoins(id)
-  // threads unfold in place (no screen of their own): keyed by root id, or "act:<root>" for a
-  // thread that resurfaced lower in the feed because someone replied to an older message
-  const [openThreads, setOpenThreads] = useState<Set<string>>(new Set())
-  const [replyTo, setReplyTo] = useState<string | null>(null)
-  useEffect(() => { setOpenThreads(new Set()); setReplyTo(null) }, [id])
-  const toggle = (key: string, open?: boolean) => setOpenThreads((s) => {
-    const n = new Set(s)
-    const on = open ?? !n.has(key)
-    if (on) n.add(key); else n.delete(key)
-    return n
-  })
   // a shared inbox's e-mails: one row per e-mail thread, where its latest activity is (mailthreads.ts)
   const gkey = knownGroupsKey()
   const mt = mailThreads(id, gkey)
   type Item = { t: 'msg'; m: Message; at: number } | { t: 'join'; j: GuestJoin; at: number } | { t: 'entered'; j: BelfryJoin; at: number } | { t: 'act'; root: Message; last: Message; at: number } | { t: 'mail'; th: MailThread; at: number } | { t: 'card'; m: Message; at: number } | { t: 'member'; e: Ev; at: number } | { t: 'line'; a: Activity; at: number }
   const items: Item[] = []
   // the groups key's "started this group from a printed card" line (core/cards.ts): a system line, never a person's message
-  for (const m of list) if (!mt.of.has(m.ev.id)) items.push(isCardLine(m) ? { t: 'card', m, at: m.ev.created_at } : { t: 'msg', m, at: m.ev.created_at })
+  const msgById = new Map<string, Message>()
+  for (const m of list) {
+    msgById.set(m.ev.id, m)
+    if (!mt.of.has(m.ev.id)) items.push(isCardLine(m) ? { t: 'card', m, at: m.ev.created_at } : { t: 'msg', m, at: m.ev.created_at })
+  }
   // CH-96: a thread from an unverified sender is not in the feed (only under the menu's Unverified senders)
   if (!topic) for (const x of mt.list) if (!x.unverified) items.push({ t: 'mail', th: x, at: x.last })
   for (const j of joins) items.push({ t: 'join', j, at: j.at })
@@ -872,11 +869,11 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
   for (const j of entered) items.push({ t: 'entered', j, at: j.at })
   // UI-45: the activity lines (to-dos made, taken, given, done; answers to events sent here; votes)
   if (!topic) for (const a of activities(id)) items.push({ t: 'line', a, at: a.at })
-  if (!topic) {
+  if (!topic && th.size > 0) {
     // an old thread resurfaces where its latest reply came, once other messages followed it
     for (const [rootId, info] of th) {
       if (mt.of.has(rootId)) continue // an e-mail thread's row moves itself
-      const root = list.find((m) => m.ev.id === rootId)
+      const root = msgById.get(rootId)
       if (!root) continue
       const later = list.some((m) => m.ev.created_at > root.ev.created_at && m.ev.created_at < info.last)
       if (!later) continue
@@ -888,6 +885,8 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
   // CH-85: four or more similar lines in a row fold (one author and verb; joins by anyone); a message or a new day ends a run
   const runs = new Map(runsOf(items.map((it) => (it.t === 'line' ? actKey(it.a) : it.t === 'join' || it.t === 'entered' ? JOIN_KEY : undefined)),
     items.map((it) => new Date(it.at * 1000).toDateString())).map(([a, b]) => [a, b]))
+  const hiddenInRun = new Set<number>()
+  for (const [a, b] of runs) for (let k = a + 1; k < b; k++) hiddenInRun.add(k)
   const [openRuns, setOpenRuns] = useState<Set<string>>(new Set())
   useEffect(() => setOpenRuns(new Set()), [id]) // an opened run folds again when the channel is left
   const [mention, setMention] = useState<{ pubkey: string; n: number } | undefined>(undefined)
@@ -896,7 +895,6 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
   // Reply opens the thread's own view (or the third column), with its reply box focused: no second box in the channel (Xavier, #bugs 2026-11-10)
   const openThread = (m: Message, reply = false) => { const to = `c/${encodeURIComponent(id)}/thread/${m.ev.id}` + (reply ? '/reply' : ''); if (activeThread) replaceHash('#/' + to); else go(to) }
   const [acting, setActing] = useState<Message | null>(null)
-  const [actingReply, setActingReply] = useState<Message | null>(null) // a reply in an unfolded thread
   const [editing, setEditing] = useState<Message | null>(null)
   const [picking, setPicking] = useState(false)
   const [inviting, setInviting] = useState(false)
@@ -920,7 +918,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
       }
     }
     if (el && stick.current) el.scrollTop = el.scrollHeight
-  })
+  }, [id, items.length, focus, targetFocus])
   // Town tapped while here (Places.tsx tapTown): down to the newest message
   useEffect(() => {
     const on = (e: Event) => {
@@ -971,7 +969,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
                 <p>No messages yet. Bring the people who belong here, then say hi.</p>
                 <button className="btn" onClick={() => setInviting(true)}>Invite people</button>
               </div>)}
-          {inviting && <InviteSheet id={id} onClose={() => setInviting(false)} />}
+          {inviting && <Suspense fallback={null}><InviteSheet id={id} onClose={() => setInviting(false)} /></Suspense>}
           {items.map((it, i) => {
             const run = runs.get(i)
             if (run !== undefined) {
@@ -988,7 +986,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
                   </JoinRun>}
               </Fragment>
             }
-            if ([...runs].some(([a, b]) => i > a && i < b)) return null // inside a run
+            if (hiddenInRun.has(i)) return null // inside a run
             if (it.t === 'line') {
               const prevAt = items[i - 1]?.at, d = new Date(it.at * 1000)
               const newDay = !prevAt || new Date(prevAt * 1000).toDateString() !== d.toDateString()
@@ -1020,7 +1018,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
             const prevItem = items[i - 1]
             const key = m.ev.id
             return <Fragment key={key}>
-              <Row m={m} prev={prevItem?.t === 'msg' && !openThreads.has(prevItem.m.ev.id) ? prevItem.m : undefined} prevAt={prevItem?.at} groupId={id}
+              <Row m={m} prev={prevItem?.t === 'msg' ? prevItem.m : undefined} prevAt={prevItem?.at} groupId={id}
                 name={!ps.get(m.ev.pubkey)?.name && m.ev.tags.some((t) => t[0] === 'client' && t[1] === 'belfry-drop') ? 'Drop box' : displayName(authorOf(m.ev), ps)}
                 reactions={rx.get(m.ev.id) ?? []} onAct={(emoji) => { if (frozen) return; if (reading()) return askToJoin(); setPicking(!!emoji); setActing(m) }} topic={topic} onTopic={onTopic} announce={isAnnouncement(m, g)}
                 thread={th.get(m.ev.id)} onThread={() => openThread(m)} onOpenThread={() => openThread(m)} threadOpen={false} todo={todoOf.get(m.ev.id)} active={activeThread === m.ev.id} />
@@ -1055,7 +1053,6 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
       {acting && <MessageActions onPropose={page?.posts === 'request' && !guestInfo() && acting.ev.kind === 9 ? () => setProposeFrom(acting) : undefined} onProposeSite={!reading() && nsiteRef(acting.text) ? () => setProposeSite(acting) : undefined} emojiOnly={picking} m={acting} groupId={id} mine={rx.get(acting.ev.id) ?? []} onClose={() => setActing(null)}
         thread={th.get(acting.ev.id)} onReply={readOnly ? undefined : () => openThread(acting, true)} noReact={readOnly}
         onThread={th.get(acting.ev.id)?.count ? () => openThread(acting) : undefined} onEdit={() => setEditing(acting)} />}
-      {actingReply && <MessageActions m={actingReply} groupId={id} mine={rx.get(actingReply.ev.id) ?? []} onClose={() => setActingReply(null)} onEdit={() => setEditing(actingReply)} />}
       {editing && <EditSheet m={editing} groupId={id} onClose={() => setEditing(null)} />}
       {proposeSite && <NewProposalSheet parent={group('website') ? 'website' : id} onClose={() => setProposeSite(null)} website={{ ref: nsiteRef(proposeSite.text)!, by: displayName(proposeSite.ev.pubkey) }} />}
       {proposeFrom && <NewProposalSheet parent="proposals" onClose={() => setProposeFrom(null)}
@@ -1109,6 +1106,13 @@ function ThreadBody({ groupId, rootId: asked, pane = false, replying = false, fo
     ...(mailT ? mailT.mails.slice(1).map((mail): Flow => ({ at: mail.m.ev.created_at, mail })) : []),
     ...(mailT ? mailT.assigns.map((as): Flow => ({ at: as.at, as })) : []), // CH-92: "Lina assigned it to Ana"
   ].sort((a, b) => a.at - b.at || (a.m ? -1 : 0) - (b.m ? -1 : 0))
+  const [todoFrom, setTodoFrom] = useState<{ text: string; from?: string } | null>(null)
+  useEffect(() => {
+    if (pane) return // Conversation already handles NEW_TODO_EVENT when thread is in the side pane
+    const on = (e: Event) => setTodoFrom((e as CustomEvent<{ text: string; from?: string }>).detail)
+    addEventListener(NEW_TODO_EVENT, on)
+    return () => removeEventListener(NEW_TODO_EVENT, on)
+  }, [pane])
   const [acting, setActing] = useState<Message | null>(null)
   const [editing, setEditing] = useState<Message | null>(null)
   const [picking, setPicking] = useState(false)
@@ -1165,6 +1169,7 @@ function ThreadBody({ groupId, rootId: asked, pane = false, replying = false, fo
         : <Composer groupId={groupId} draft={'t:' + rootId} autoFocus={replying} placeholder={replies.length ? 'Reply in the thread' : 'Reply (starts a thread)'} onEditLast={() => { const m = lastEditable([root, ...replies]); if (m) setEditing(m); return !!m }} onSend={(text, files, _a, pv) => postThreadReply(groupId, root.ev, text, files, pv)} />)}
       {acting && <MessageActions emojiOnly={picking} m={acting} groupId={groupId} mine={rx.get(acting.ev.id) ?? []} onClose={() => setActing(null)} onEdit={() => setEditing(acting)} />}
       {editing && <EditSheet m={editing} groupId={groupId} onClose={() => setEditing(null)} />}
+      {todoFrom && <NewTodoSheet groupId={groupId} onClose={() => setTodoFrom(null)} initial={todoFrom.text} from={todoFrom.from} />}
     </div>
   )
 }
@@ -1303,6 +1308,7 @@ function Row({ m, prev, prevAt, name, groupId, reactions: rx, onAct, topic, onTo
   const og = og0 && !cards.some((c) => c.link === og0.url) ? og0 : null
   // MSG-80: my own message gets one mark after its time (not cards, e-mails or the belfry's posts)
   const markInfo = m.ev.pubkey === me() && author === me() && !isCard && !mail && !announce ? () => chanMarkInfo(m, p, groupId) : undefined
+  const markQuick = markInfo ? () => chanMarkQuick(m, p, groupId) : undefined
   if (inMail) return (
     <>
       {newDay && <div className="day" role="separator"><span>{fmtDay(d)}</span></div>}
@@ -1314,9 +1320,9 @@ function Row({ m, prev, prevAt, name, groupId, reactions: rx, onAct, topic, onTo
       {newDay && <div className="day" role="separator"><span>{fmtDay(d)}</span></div>}
       <div id={'m-' + m.ev.id} className={'msg' + (first || announce || mail || isCard ? ' first' : '') + (p ? ' pending' : '') + (announce ? ' announce' : '') + (active ? ' thread-active' : '')}
         {...hold}>
-        {first || announce || mail || isCard ? <button className="face" onClick={() => openProfile(author)} aria-label={`${name}: profile`}><Avatar pubkey={author} /></button> : <div className="gutter">{markInfo && <MarkButton info={markInfo} />}</div>}
+        {first || announce || mail || isCard ? <button className="face" onClick={() => openProfile(author)} aria-label={`${name}: profile`}><Avatar pubkey={author} /></button> : <div className="gutter">{markInfo && <MarkButton info={markInfo} quick={markQuick} />}</div>}
         <div className="body">
-          {(first || announce || mail || isCard) && <div className="who"><button className="who-name" onClick={() => openProfile(author)}><PersonName pubkey={author} name={name === fallbackName(author) ? undefined : name} /></button><AgentTag pk={author} /><time>{fmtTime(m.ev.created_at)}</time>{markInfo && <MarkButton info={markInfo} />}{m.edited && <span className="edited" title={`Edited ${fmtTime(m.edited)}`}>edited</span>}{mail && <ViaMail />}{tag}{announce && <span className="badge announce-badge">📣 Announcement</span>}</div>}
+          {(first || announce || mail || isCard) && <div className="who"><button className="who-name" onClick={() => openProfile(author)}><PersonName pubkey={author} name={name === fallbackName(author) ? undefined : name} /></button><AgentTag pk={author} /><time>{fmtTime(m.ev.created_at)}</time>{markInfo && <MarkButton info={markInfo} quick={markQuick} />}{m.edited && <span className="edited" title={`Edited ${fmtTime(m.edited)}`}>edited</span>}{mail && <ViaMail />}{tag}{announce && <span className="badge announce-badge">📣 Announcement</span>}</div>}
           {mail?.subject && <div className="mail-subject">{mail.subject}</div>}
           {newTopic && <div className="created-line">created the topic <b>#{group(newTopic)?.name ?? newTopic}</b></div>}
           {cardGroup && <div className="created-line">created the group <b>{group(cardGroup)?.name ?? nameInCard(m.text)}</b></div>}
@@ -1757,16 +1763,15 @@ export function Composer({ onSend, onEvent, onMeeting, onRecord, onPod, onPropos
 
 /** A new to-do for the channel (the ＋ menu). */
 function NewTodoSheet({ groupId, onClose, initial, from }: { groupId: string; onClose: () => void; /** a message's text (Turn into a to-do, too long) */ initial?: string; from?: string }) {
-  const [d, setD, clearDraft] = useFormDraft('todo:' + groupId, () => ({ title: '' }))
-  const [given, setGiven] = useState(initial)
-  const title = given ?? d.title
-  const setTitle = (t: string) => { setGiven(undefined); setD(() => ({ title: t })) }
+  const [d, setD, clearDraft] = useFormDraft(initial !== undefined ? null : 'todo:' + groupId, () => ({ title: initial ?? '' }))
+  const title = d.title
+  const setTitle = (t: string) => setD(() => ({ title: t }))
   const over = todoOver(title)
   return (
     <Sheet title="New to-do" onClose={onClose}>
       <Form onSubmit={async (e) => { e.preventDefault(); if (!title.trim() || over) return; await addTask(groupId, title.trim(), from); clearDraft(); onClose() }}>
-        <label className="field"><span>What needs doing?</span>
-          <TodoField autoFocus placeholder="e.g. Book the room for Friday" value={title} onChange={setTitle} /></label>
+        <div className="field"><span>What needs doing?</span>
+          <TodoField autoFocus label="What needs doing?" placeholder="e.g. Book the room for Friday" value={title} onChange={setTitle} /></div>
         <button className="btn" disabled={!title.trim() || over > 0}>Add to the list</button>
         <p className="hint" style={{ marginTop: 10 }}>Everyone in the channel sees it under the channel's name. Anyone can take it or tick it off.</p>
       </Form>
@@ -1840,42 +1845,6 @@ function JoinLine({ j }: { j: GuestJoin }) {
       <span className="arrow" aria-hidden="true">→</span>
       <span><b>{displayName(j.pubkey)}</b> joined{j.agent && j.member && j.by ? <> as {(agentOwner(j.pubkey) ?? j.by) === me() ? 'your agent' : <><b>{displayName(agentOwner(j.pubkey) ?? j.by)}</b>'s agent</>}</> : j.agent ? ' as an agent' : j.member ? '' : ' as a guest'}{j.by && !(j.agent && j.member) ? <>, invited by <b>{displayName(j.by)}</b></> : null}</span>
       <time>{fmtTime(j.at)}</time>
-    </div>
-  )
-}
-
-/** A thread unfolded under its message: the latest replies, earlier ones on demand, a reply box. */
-function InlineThread({ groupId, root, focus, onHide, onOpen, onAct }: { groupId: string; root: Message; focus: boolean; onHide: () => void; onOpen: () => void; onAct: (m: Message) => void }) {
-  useVersion()
-  const replies = threadReplies(groupId, root.ev.id)
-  const [all, setAll] = useState(false)
-  const shown = all ? replies : replies.slice(-3)
-  const hidden = replies.length - shown.length
-  return (
-    <div className="inline-thread" role="region" aria-label="Thread">
-      {hidden > 0 && <button className="link thread-more" onClick={() => setAll(true)}>Show {hidden} earlier {hidden === 1 ? 'reply' : 'replies'}</button>}
-      {shown.map((r) => <InlineReply key={r.ev.id} r={r} groupId={groupId} onAct={() => onAct(r)} />)}
-      {!reading() && !group(groupId)?.archived && <Composer groupId={groupId} draft={'t:' + root.ev.id} placeholder={replies.length ? 'Reply in the thread' : 'Reply (starts a thread)'} autoFocus={focus} compact
-        onSend={(text, files, _a, pv) => postThreadReply(groupId, root.ev, text, files, pv)} />}
-      <div className="thread-foot">
-        <button className="link thread-hide" onClick={onHide}>Hide</button>
-        <button className="link thread-hide thread-open" onClick={onOpen}>Open thread<ChevronRightIcon /></button>
-      </div>
-    </div>
-  )
-}
-
-function InlineReply({ r, groupId, onAct }: { r: Message; groupId: string; onAct: () => void }) {
-  const hold = useHold(onAct, !!r.ev.pending)
-  return (
-    <div id={'m-' + r.ev.id} className={'thread-reply' + (r.ev.pending ? ' pending' : '')} {...hold}>
-      <Avatar pubkey={r.ev.pubkey} size={24} />
-      <div className="body">
-        <div className="who">{displayName(r.ev.pubkey)}<AgentTag pk={r.ev.pubkey} /><time>{fmtTime(r.ev.created_at)}</time>{r.edited && <span className="edited">edited</span>}</div>
-        {r.text && <RichText text={r.text} groupId={groupId} />}
-        <MessageButtons ev={r.ev} groupId={groupId} disabled={!!r.ev.pending || !!group(groupId)?.archived} />
-        <MediaGrid media={r.media} />
-      </div>
     </div>
   )
 }
@@ -2079,6 +2048,23 @@ function writeDraft(key: string, text: string, picked: Map<string, string>, chan
     if (!text.trim()) localStorage.removeItem(DRAFT + key)
     else localStorage.setItem(DRAFT + key, JSON.stringify({ text: text.slice(0, 20000), picked: [...picked], chans: [...chans], at: Date.now() }))
   } catch { /* private mode or full: no draft */ }
+}
+
+/** Fast mark-only calculation for list rendering; full details run lazily in chanMarkInfo on click. */
+function chanMarkQuick(m: Message, p: import('../core/db').OutboxItem | undefined, groupId: string): MarkQuick {
+  if (p) {
+    const f = factsOf([p], m.ev.kind === 1111 ? 'a thread reply' : 'a channel message', sendStep(p.localId) ?? (p.error ? 'waiting to try again' : undefined), !navigator.onLine, p.created_at * 1000)
+    return { mark: sendPart(f).mark, facts: f }
+  }
+  const g = group(groupId)
+  if (!g || g.members.size > RECEIPTS_MAX_MEMBERS || (!receiptsGroup(groupId) && !isPrivateGroup(groupId))) return { mark: 'one' }
+  const mine = me()
+  const others = [...g.members].filter((k) => k !== mine)
+  const priv = isPrivateGroup(groupId)
+  const rs = priv ? privReceiptsIn('g:' + groupId) : receiptsIn(groupId)
+  const mark = markFor({ where: priv ? 'private-group' : 'channel', sent: 'ok', at: m.ev.created_at, thread_root: m.ev.kind === 1111 ? rootOf(m.ev) : undefined,
+    others, agents: others.filter(isAgent), reading: [...g.reading], members: g.members.size, receipts: rs, my_receipts_off: readReceiptsOff() })
+  return { mark }
 }
 
 /** The mark of my message in a channel, a group or a thread (MSG-80): clock / ! from the outbox, one

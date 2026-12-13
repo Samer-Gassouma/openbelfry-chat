@@ -2,10 +2,10 @@
 import { keptNow, keptSet, keptThenFresh } from '../core/keep'
 import { plainError } from '../core/net'
 import { useEffect, useState } from 'react'
-import { BELFRY, PRIMARY } from '../config'
+import { PRIMARY } from '../config'
 import { addPasskey, methods, passkeysWork, removePasskey, renamePasskey, type Methods, type Passkey } from '../core/passkeys'
 import { address } from '../core/dm'
-import { back, Btn, Sheet } from './common'
+import { back, Btn, Form, Sheet, Topbar } from './common'
 
 export function SignInMethods() {
   const [m, setM] = useState<Methods | null>(keptNow<Methods>('signin-methods') ?? null)
@@ -16,10 +16,7 @@ export function SignInMethods() {
   const only = !!m && m.passkeys.length === 1 && !m.email
   return (
     <div className="screen signin-methods">
-      <div className="topbar">
-        <button className="icon-btn" aria-label="Back" onClick={() => back('me')}>‹</button>
-        <h1>Sign-in methods<small>How you get into your account</small></h1>
-      </div>
+      <Topbar onBack={() => back('me')} title={<>Sign-in methods<small>How you get into your account</small></>} />
       <div className="scroll pad">
         <div className="sm-row">
           <span className="ic" aria-hidden="true">✉️</span>
@@ -50,8 +47,10 @@ function RenameSheet({ p, onClose, onSave }: { p: Passkey; onClose: () => void; 
   const [label, setLabel] = useState(p.label)
   return (
     <Sheet title="Rename the passkey" onClose={onClose}>
-      <label className="field"><span>Name</span><input className="input" maxLength={60} value={label} autoFocus onChange={(e) => setLabel(e.target.value)} /></label>
-      <Btn className="btn" disabled={!label.trim()} onClick={() => onSave(label.trim())}>Save</Btn>
+      <Form onSubmit={() => label.trim() && onSave(label.trim())}>
+        <label className="field"><span>Name</span><input className="input" maxLength={60} value={label} autoFocus onChange={(e) => setLabel(e.target.value)} /></label>
+        <button className="btn" disabled={!label.trim()}>Save</button>
+      </Form>
     </Sheet>
   )
 }

@@ -7,7 +7,7 @@ import { agentOwner, agentOwners, canAdmin, demoSetAgents, isAdmin, loadAccessIn
 import { relayAdmin } from './checkin'
 import { admit } from './actions'
 import { sendDm } from './dm'
-import { allGroups, eventLink, eventOfGroup, group, groups, guestJoins, profiles, type Group, nameOf } from './model'
+import { eventLink, eventOfGroup, group, guestGroupsOf, guestJoins, profiles, type Group, nameOf } from './model'
 import { isLocalOnly, me, signedFetch } from './sync'
 import { touch } from './store'
 import { roleOf } from './myrole'
@@ -16,10 +16,20 @@ import { roleOf } from './myrole'
 export const isGuest = (pubkey: string) => {
   // me: what the belfry says (whois), when it said it; the history alone keeps a member's old guest join
   { const r = roleOf(pubkey); if (r) return r === 'guest' } // the belfry's word (whois); the history only until it answers
-  return !agentOwner(pubkey) && allGroups().some((g) => guestJoins(g.id).some((j) => j.pubkey === pubkey && !j.member))
+  if (agentOwner(pubkey)) return false
+  const gs = guestGroupsOf(pubkey)
+  if (!gs) return false
+  for (const id of gs) if (group(id) && guestJoins(id).some((j) => j.pubkey === pubkey && !j.member)) return true
+  return false
 }
 /** An agent (a channel's guest, or a member's own), not a person. */
-export const isAgent = (pubkey: string) => !!agentOwner(pubkey) || allGroups().some((g) => guestJoins(g.id).some((j) => j.pubkey === pubkey && j.agent))
+export const isAgent = (pubkey: string) => {
+  if (agentOwner(pubkey)) return true
+  const gs = guestGroupsOf(pubkey)
+  if (!gs) return false
+  for (const id of gs) if (group(id) && guestJoins(id).some((j) => j.pubkey === pubkey && j.agent)) return true
+  return false
+}
 
 /** Whether PUBKEY can read CHANNEL: an open channel is every member's (and its own guests');
  *  a closed one (a pod by application) only its members' and admins'. */

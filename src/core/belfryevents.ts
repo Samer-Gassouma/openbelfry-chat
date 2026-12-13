@@ -231,3 +231,8 @@ export function belfrySummary(): { waiting: BelfryEvent[]; failed: BelfryEvent[]
 /** A refusal seen and set aside (Cancel on a logged call): no longer counted. */
 const dismissed = new Set<string>()
 export function dismissLogged(id: string) { dismissed.add(id); touch() }
+
+export function belfryTab(): { waiting: number; failed: boolean } {
+  const s = belfrySummary()
+  return { waiting: s.waiting.length, failed: s.failed.length > 0 }
+}

@@ -1,51 +1,17 @@
-import { privSentAll, startPrivReceipts } from '../core/privsend'
-import { demoPhoneSettings, readReceipts, setReadReceipts, startSettings, settingsNow } from '../core/settings'
-import { BelfryEventsScreen } from './BelfryEvents'
-import { RequestScreen, UndoBar } from './Requests'
+import { startPrivReceipts } from '../core/privsend'
+import { readReceipts, setReadReceipts, startSettings } from '../core/settings'
 import { MyFace } from './Pending'
 import { dismissNotice, notices } from '../core/notice'
 import { plainError } from '../core/net'
 import { startReceipts } from '../core/receipts'
-import * as domainsCfg from '../config'
-import { cardUrl as domCardUrl } from '../core/cards'
-import { dropUrl as domDropUrl } from '../core/actions'
-import { eventUrl as domEventUrl } from '../core/model'
-import { makeInviteLink as domInvite } from '../core/invite'
-import { safeCheckout as domCheckout } from '../core/events'
-import { target as domTarget } from '../core/refs'
-import { previewLink as domPreview } from '../core/previewcore'
-import { convFor as domConvFor, sendAsChannel as domSendAsChannel } from '../core/dm'
-import { addOtherBelfry as domAddOther } from '../core/accounts'
-import { usernameLine as domUsernameLine, welcomeName as domWelcome } from '../core/direct'
-import { signedInFrom as domSignedIn } from '../core/guestjoin'
-import { ForwardFailed as DomForwardFailed, setForward as domSetForward } from '../core/mailforward'
-
-/** Demo only (movedomain.cjs): the belfry's names and what is written with them. */
-const demoDomains = {
-  now: () => ({ primary: domainsCfg.PRIMARY, own: domainsCfg.OWN, name: domainsCfg.NAME, place: domainsCfg.PLACE, origin: domainsCfg.ownOrigin() }),
-  isOwnHost: domainsCfg.isOwnHost,
-  cardUrl: domCardUrl, dropUrl: domDropUrl, eventUrl: (d: string) => domEventUrl({ d, slug: d }),
-  invite: () => domInvite('general', { as: 'guest', days: 7 } as never, { people: 1, linkDays: 7 } as never),
-  checkout: domCheckout, ref: (u: string) => domTarget(u), preview: (t: string) => domPreview(t, [], domainsCfg.OWN),
-  conv: (input: string, cands: { pubkey: string; name: string; nip05?: string }[]) => domConvFor(input, cands),
-  addOther: (d: string) => domAddOther(d).then(() => 'added', (e: Error) => e.message),
-  usernameLine: (u: string) => domUsernameLine({ state: 'available', username: u, suggestions: [] } as never).text,
-  welcome: (u: string) => domWelcome('Some One', u),
-  signedIn: (nip05: string) => domSignedIn({ bunker_url: 'bunker://' + 'a'.repeat(64), pubkey: 'b'.repeat(64), nip05 }, new Uint8Array(32).fill(1), 'typed@example.org').address,
-  mailAsChannel: () => domSendAsChannel({ channel: 'general', local: 'general', channelName: 'General', to: 'someone@elsewhere.example', subject: 'Hello', text: 'Hi', cardId: 'c'.repeat(64) }).then(() => lastChannelMail()),
-  forward: (address: string) => domSetForward('general', address).then(() => 'ok', (e: unknown) => (e instanceof DomForwardFailed ? e.message : String(e))),
-}
-import { applyRole, refreshMyRole } from '../core/myrole'
+import { refreshMyRole } from '../core/myrole'
 import { loadRelaySelf, relaySelf } from '../core/relayself'
 import { startNames } from '../core/names'
-import { demoTyping, demoTypingSent, setShowMyTyping, showMyTyping, typingStats, watchDms } from '../core/typing'
+import { setShowMyTyping, showMyTyping, typingStats, watchDms } from '../core/typing'
 import { replaceHash } from '../core/nav'
-import { demoButtons } from '../core/buttons'
-import { generateSecretKey, getPublicKey } from 'nostr-tools'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react'
 import { closeDrawer, useDrawer } from './drawer'
 import { Phone } from './Phone'
-import { SearchView } from './Search'
 import { belfrySignOut, endSession, revokeWith, forgetDevice, clearSession, demoSession, finishSignIn, openAfterSignIn, pendingInvite, setOpenAfterSignIn, setPendingInvite, startSignIn, takeInviteFromUrl, loadSession, makeSigner, signerCalls, signerCallsIn, saveSession, setGuestInfo, guestInfo, type Session } from '../core/auth'
 import { closeJoin, openingNow, reading, setOpening, useGuestMode } from '../core/guestmode'
 import { GuestJoinHost, MemberInviteScreen, MemberNameScreen, OpeningScreen } from './GuestJoin'
@@ -54,59 +20,68 @@ import { SIGNED_IN_AS, startAt, takeSignedInAs } from '../core/signedin'
 import { releaseApplicantKey } from '../core/direct'
 import type { SignedIn } from '../core/guestjoin'
 import { CheckIcon } from './icons'
-import { accessState, demoSetAgents, isAdmin, loadAccessInfo, myGrant, onAccessInfo } from '../core/access'
+import { accessState, isAdmin, loadAccessInfo, myGrant, onAccessInfo } from '../core/access'
 import { wipe } from '../core/db'
 import { accounts, activeId, allAccounts, discardActiveFor, dropActive, dropSlot, forgetAll, noteAccount, outboxCountOf, readOf, slotAge, takeAlready } from '../core/accounts'
 import { roleBadge } from '../core/roles'
-import { replyRoot, archivedGroups, deletedGroup, displayName, group, groups, profiles, nameOf } from '../core/model'
+import { replyRoot, deletedGroup, displayName, group, groups, profiles, nameOf, eventByCoord, eventOfGroup, setEncryptedHere } from '../core/model'
 import { createChannel, createPod } from '../core/actions'
-import { addEvents, hasEvent, loadAll, outboxItems, status, useVersion } from '../core/store'
+import { hasEvent, loadAll, outboxItems, status, useVersion } from '../core/store'
 import { enqueue, isLocalOnly, unsentItems, joinWithAccount, me, setAvatar, start, stop } from '../core/sync'
 import { BELFRY, NAME, PLACE, TEST_RELAYS, THEME, getBackend, PRIMARY, ownOrigin } from '../config'
-import { Admin } from './Admin'
-import { AboutBelfry, AccountsScreen, Diagnostics } from './Accounts'
-import { BrandingScreen } from './Branding'
-import { SettingsScreen } from './Settings'
-import { MembersDirectory } from './Directory'
-import { SignInMethods } from './SignInMethods'
-import { ArchivedScreen, DeletedGroup, GroupPage } from './GroupPage'
 import { useGroupState } from '../core/groupstate'
-import { demoRequests, startRequests } from '../core/requests'
-import { demoRoles, loadRoles } from '../core/roles'
-import { demoEvent } from '../core/demoevent'
-import { demoSealed } from '../core/demosealed'
-import { AllowPrompt, DevicesScreen, EncryptionScreen, FreshElsewherePrompt, OnlyDeviceAlert, ShowHowScreen } from './Sealed'
+import { startRequests } from '../core/requests'
+import { loadRoles } from '../core/roles'
 import { addedNotices as sealedNotices, askNow, testSignRoster, chainOf, deviceIn, devicePub, expectSealed, freshStart, keyCount, isSealedConv, readyChain, setSealedUsername, startSealed, takeLinkSecret } from '../core/sealedrt'
-import { demoAdded, demoAsk, demoFreshElsewhere, demoLinked, demoUnlockHere, itWasMe, onlyDevice } from '../core/sealed'
-import { demoCheckedIn, demoCode, demoSteward } from '../core/checkin'
+import { itWasMe, onlyDevice } from '../core/sealed'
 import { isBelfryAdmin } from '../core/people'
-import { EventsScreen, eventPath } from './Calendar'
-import { EventJoinScreen, EventScreen, EventWaitScreen } from './Events'
-import { demoApply, demoGuest, eventLinkFromUrl, pendingApplication, setPendingApplication, ticketLinkFromUrl, sendUnsentApplication, takeWelcomeBack, unsentApplication } from '../core/events'
-import { eventByCoord, eventOfGroup } from '../core/model'
-import { ChannelInfo, TodoScreen } from './ChannelInfo'
-import { Connections } from './Connections'
+import { eventLinkFromUrl, pendingApplication, setPendingApplication, ticketLinkFromUrl, sendUnsentApplication, takeWelcomeBack, unsentApplication } from '../core/events'
 import { ChannelList, ChannelView, ThreadView } from './Chat'
-import { orderContent } from '../core/order'
-import { ChannelPage, CHANNEL_PAGES } from './ChannelMenu'
-import { UnverifiedRoute } from './Unverified'
-import { MessagesList, MessageThread } from './Messages'
-import { privReceiptsAll } from '../core/privreceipts'
-import { demoDmAt, demoMail, demoPersonKey, demoReceipt, groupsKey, lastChannelMail, setMyAddress, startDms } from '../core/dm'
+import { groupsKey, setMyAddress, startDms } from '../core/dm'
 import { startReadState } from '../core/readstate'
-import { demoInboxChannel, demoInboxMail, demoMailPost } from './MailPost'
-import { Avatar, back, Btn, devMode, fmtDay, fmtTime, go, setDevMode, useRoute, useWide, WIDE3 } from './common'
-import { openProfile, ProfileView } from './Profile'
+import { back, Btn, devMode, fmtDay, fmtTime, go, openProfile, setDevMode, SwitchRow, Topbar, useRoute, useWide, WIDE3 } from './common'
 import { dropCode, OpenInvite, MembershipScreen, WelcomeScreen } from './Login'
-import { MentionsScreen } from './Mentions'
-import { ApplyScreen, CalendarPlace, GroupsScreen, HomeScreen, SidePlaces, TabBar, TodosScreen, demoApplyStatus, placeOf, placesOn, townPath } from './Places'
-import { CardScreen } from './Card'
-import { GroupWho } from './WhoCanRead'
+import { ApplyScreen, CalendarPlace, GroupsScreen, HomeScreen, SidePlaces, TabBar, TodosScreen, placeOf, placesOn, townPath } from './Places'
 import { cardNow, hashtagSlug, setDemoMake, takeCardFromUrl } from '../core/cards'
-import { setEncryptedHere } from '../core/model'
 import { encProbe, encTest, encWhy, typingWhy, messageIdFor, onRemoved, removedNow, startEnc } from '../core/enc/runtime'
 import { testFormat3 } from '../core/access'
-import { CharterScreen, WelcomeFlow, demoCharter, welcomeDue } from './Charter'
+import { RequestScreen, UndoBar } from './Requests'
+import { AllowPrompt, DevicesScreen, EncryptionScreen, FreshElsewherePrompt, OnlyDeviceAlert, ShowHowScreen } from './Sealed'
+import { EventsScreen } from './Calendar'
+import { ArchivedScreen, DeletedGroup, GroupPage } from './GroupPage'
+import { MentionsScreen } from './Mentions'
+import { UnverifiedRoute } from './Unverified'
+import { CardScreen } from './Card'
+import { GroupWho } from './WhoCanRead'
+import { CharterScreen, WelcomeFlow, welcomeDue } from './Charter'
+
+// Route-level code splitting: secondary screens load on demand instead of inflating the initial bundle.
+const lazyOf = <K extends string, M extends Record<K, ComponentType<any>>>(load: () => Promise<M>, k: K) =>
+  lazy(() => load().then((m) => ({ default: m[k] })))
+
+const Admin = lazyOf(() => import('./Admin'), 'Admin')
+const AboutBelfry = lazyOf(() => import('./Accounts'), 'AboutBelfry')
+const AccountsScreen = lazyOf(() => import('./Accounts'), 'AccountsScreen')
+const Diagnostics = lazyOf(() => import('./Accounts'), 'Diagnostics')
+const BelfryEventsScreen = lazyOf(() => import('./BelfryEvents'), 'BelfryEventsScreen')
+const BrandingScreen = lazyOf(() => import('./Branding'), 'BrandingScreen')
+const ChannelInfo = lazyOf(() => import('./ChannelInfo'), 'ChannelInfo')
+const TodoScreen = lazyOf(() => import('./ChannelInfo'), 'TodoScreen')
+const ChannelPage = lazyOf(() => import('./ChannelMenu'), 'ChannelPage')
+const Connections = lazyOf(() => import('./Connections'), 'Connections')
+const MembersDirectory = lazyOf(() => import('./Directory'), 'MembersDirectory')
+const EventJoinScreen = lazyOf(() => import('./Events'), 'EventJoinScreen')
+const EventScreen = lazyOf(() => import('./Events'), 'EventScreen')
+const EventWaitScreen = lazyOf(() => import('./Events'), 'EventWaitScreen')
+const MessagesList = lazyOf(() => import('./Messages'), 'MessagesList')
+const MessageThread = lazyOf(() => import('./Messages'), 'MessageThread')
+const ProfileView = lazyOf(() => import('./Profile'), 'ProfileView')
+const SearchView = lazyOf(() => import('./Search'), 'SearchView')
+const SettingsScreen = lazyOf(() => import('./Settings'), 'SettingsScreen')
+const SignInMethods = lazyOf(() => import('./SignInMethods'), 'SignInMethods')
+
+const CHANNEL_PAGES = new Set(['pinned', 'proposals', 'todos', 'photos', 'files', 'groups', 'topics', 'members', 'notifications', 'settings', 'log', 'unverified'])
+const eventPath = (e: { d: string; slug?: string }) => 'events/' + encodeURIComponent(e.slug || e.d)
 
 // demo: a card's claim makes its group or topic here, as the belfry's groups key would
 // (as the cards server does, Belfry 7bfa781: a topic's name is its hashtag, about "<topic> · <description>",
@@ -235,8 +210,8 @@ export function App() {
   if (phase.p === 'loading') return veil
   // a printed card opened by someone who isn't signed in: start its group, or its guest link
   if (phase.p === 'out' && cardNow() && !signInFirst && !phase.error)
-    return <CardScreen id={cardNow()} onIn={directIn} onStarted={() => {}} onClose={() => setCardTick((n) => n + 1)}
-      onInvite={() => { setOpening({}); setCardTick((n) => n + 1) }} />
+    return <Suspense fallback={<div className="screen" />}><CardScreen id={cardNow()} onIn={directIn} onStarted={() => {}} onClose={() => setCardTick((n) => n + 1)}
+      onInvite={() => { setOpening({}); setCardTick((n) => n + 1) }} /></Suspense>
   if (phase.p === 'out' && pendingInvite() && !signInFirst && !phase.error)
     return <>{veil}<OpenInvite token={pendingInvite()} backend={backend} onSignIn={() => setSignInFirst(true)}
       onJoined={async (s) => { await wipe(); await enter(s) }} /></>
@@ -247,10 +222,10 @@ export function App() {
   }
   // an event's URL opened in the chat by someone with no account: the event, RSVP or apply
   if (phase.p === 'out' && eventLinkFromUrl() && !signInFirst && !phase.error)
-    return <EventJoinScreen link={eventLinkFromUrl()} backend={backend} onSignIn={() => { setPendingEvent(eventLinkFromUrl()); startAt('login'); setSignInFirst(true) }}
+    return <Suspense fallback={<div className="screen" />}><EventJoinScreen link={eventLinkFromUrl()} backend={backend} onSignIn={() => { setPendingEvent(eventLinkFromUrl()); startAt('login'); setSignInFirst(true) }}
       onApply={() => { setPendingEvent(eventLinkFromUrl()); startAt('apply'); setSignInFirst(true) }}
       onJoined={async (s) => { await wipe(); await enter(s) }}
-      onDemo={(name) => void enter(demoSession(`${name.toLowerCase().replace(/[^a-z0-9]+/g, '.') || 'guest'}@example.org`))} />
+      onDemo={(name) => void enter(demoSession(`${name.toLowerCase().replace(/[^a-z0-9]+/g, '.') || 'guest'}@example.org`))} /></Suspense>
   if (phase.p === 'out') return <WelcomeScreen invited={!!pendingInvite()} backend={backend} error={phase.error} onDemo={(email) => enter(demoSession(email))} onIn={directIn} />
   return <>{veil}<Village key={phase.s.bunkerUrl ?? phase.s.email} session={phase.s} onSignOut={signOut} onSignIn={signInInstead} /></>
 }
@@ -312,7 +287,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
         watchDms() // others typing to me (typing.ts): one live subscription on the community relay
         startNames() // names never known: asked for, never a shortened npub
         void groupsKey()
-        if (session.backend === 'demo') Object.assign(window, { demoRole: applyRole, demoButtons, demoMail, demoMailPost, demoInboxMail, demoInboxChannel, lastChannelMail, demoGuestJoin, demoGuestReading, demoPeople, demoApply, demoGuest, demoRoles, demoAgentPost, demoRequests, demoGroup, demoEvent, demoCheckedIn, demoSteward, demoCode, demoApplyStatus, demoCharter, demoSetAgents, demoSealed, demoAsk, demoAdded, demoLinked, demoUnlockHere, demoFreshElsewhere, __demoTyping: demoTyping, __demoTypingSent: () => demoTypingSent, __demoMe: () => me(), __demoOrder: () => orderContent(), __demoDomains: demoDomains, demoDmAt, demoPersonKey, demoReceipt, __privReceipts: privReceiptsAll, __privSent: privSentAll, __settings: settingsNow, __demoPhoneSettings: demoPhoneSettings })
+        if (session.backend === 'demo') await import('../core/demo-setup').then((m) => m.installDemo())
         setReady(true)
         // the village's read-only state (admins, whether it needs a first admin)
         if (session.backend === 'belfry') void loadAccessInfo()
@@ -366,7 +341,6 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   const three = useWide(WIDE3)
   const drawer = useDrawer()
   useEffect(() => { if (wide) closeDrawer() }, [wide])
-  useVersion()
   // the channel or group the address names (c/<id>/…), and whether it is still there: a deleted
   // one shows that, whatever the link was to (groupstate.ts asks the relay when nothing is known)
   const chanId = route[1] ?? lastChannel() ?? groups()[0]?.id ?? 'general'
@@ -440,7 +414,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   if (!ready) return <div className="screen login"><p>Opening {PLACE}…</p></div>
   // someone who applied to an event before having anything here: the relay doesn't know them yet
   if (status.access === 'denied' && pendingApplication())
-    return <EventWaitScreen title={pendingApplication()!.title} welcome={pendingApplication()!.welcome} onSignOut={onSignOut} />
+    return <Suspense fallback={<div className="screen" />}><EventWaitScreen title={pendingApplication()!.title} welcome={pendingApplication()!.welcome} onSignOut={onSignOut} /></Suspense>
   if (status.access === 'denied')
     return <MembershipScreen session={session} reason={status.accessReason} onSignOut={onSignOut} />
 
@@ -527,12 +501,13 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   // channel's name. Laptop: the channel list stays on the left, you at its bottom (like WhatsApp).
   const current = section === 'c' ? chanId : section === 'events' ? a : undefined
   const place = places ? placeOf(route) : undefined
-  if (!wide) return <><Phone current={current} section={section} open={drawer} bar={place ? <TabBar place={place} /> : undefined}>{view}</Phone>{toast}<AllowPrompt /><FreshElsewherePrompt email={session.email} /></>
+  const content = <Suspense fallback={<div className="screen" />}>{view}</Suspense>
+  if (!wide) return <><Phone current={current} section={section} open={drawer} bar={place ? <TabBar place={place} /> : undefined}>{content}</Phone>{toast}<AllowPrompt /><FreshElsewherePrompt email={session.email} /></>
   return (
     <div className="layout wide">
       <aside className="side" aria-label="Channels"><ChannelList side current={current} section={section} top={places ? <SidePlaces place={place} /> : undefined} /></aside>
-      <main className="main screen">{view}</main>
-      {pane && <aside className="thread-pane" aria-label="Thread">{pane}</aside>}
+      <main className="main screen">{content}</main>
+      {pane && <aside className="thread-pane" aria-label="Thread"><Suspense fallback={<div className="screen" />}>{pane}</Suspense></aside>}
       {toast}
       <AllowPrompt />
       <FreshElsewherePrompt email={session.email} />
@@ -556,24 +531,15 @@ function Privacy() {
   const [on, setOn] = useState(showMyTyping())
   return (
     <div className="screen privacy">
-      <div className="topbar">
-        <button className="icon-btn" aria-label="Back" onClick={() => back('me')}>‹</button>
-        <h1>Privacy</h1>
-      </div>
+      <Topbar onBack={() => back('me')} title="Privacy" />
       <div className="scroll" style={{ padding: 16 }}>
         {/* docs/receipts.md §5 (PRIV-37): kept on all my devices (a guest: this browser only) */}
-        <label className="card switch-row" style={{ width: '100%' }}>
-          <span><b>Read receipts</b></span>
-          <input type="checkbox" role="switch" checked={readReceipts()} onChange={(e) => void setReadReceipts(e.target.checked)} />
-        </label>
+        <SwitchRow title="Read receipts" style={{ width: '100%' }} checked={readReceipts()} onChange={(v) => void setReadReceipts(v)} />
         <p className="hint">{readReceipts()
           ? 'People see when you have read their messages, and your e-mails tell you when they were opened. You see the same for your own messages.'
           : 'Nobody sees when you have read their messages, and you don’t see when yours were read: your messages stop at two grey ticks.'} This applies on all your devices.</p>
         <h3 className="privacy-sec">This browser</h3>
-        <label className="card switch-row" style={{ width: '100%' }}>
-          <span><b>Show others when I'm typing</b></span>
-          <input type="checkbox" role="switch" checked={on} onChange={(e) => { setShowMyTyping(e.target.checked); setOn(e.target.checked) }} />
-        </label>
+        <SwitchRow title="Show others when I'm typing" style={{ width: '100%' }} checked={on} onChange={(v) => { setShowMyTyping(v); setOn(v) }} />
         <p className="hint">When this is off, this browser doesn't tell anyone you're typing. You still see when others are.</p>
       </div>
     </div>
@@ -583,12 +549,7 @@ function Privacy() {
 /** Admins: show the raw Nostr events (a channel's Log links to them). */
 function DevModeRow() {
   const [on, setOn] = useState(devMode())
-  return (
-    <label className="card switch-row" style={{ width: '100%' }}>
-      <span><b>Developer mode</b><small>A channel's Log links each item to its Nostr event</small></span>
-      <input type="checkbox" role="switch" checked={on} onChange={(e) => { setDevMode(e.target.checked); setOn(e.target.checked) }} />
-    </label>
-  )
+  return <SwitchRow title="Developer mode" sub="A channel's Log links each item to its Nostr event" style={{ width: '100%' }} checked={on} onChange={(v) => { setDevMode(v); setOn(v) }} />
 }
 
 function lastChannel() {
@@ -721,98 +682,4 @@ async function forgetDeviceNow(session: Session) {
   await forgetAll()
   location.hash = ''
   location.reload()
-}
-
-/** Demo only: someone joins CHANNEL as a guest invited by you (what Belfry publishes, guests.py). */
-function demoGuestJoin(channel: string, name: string) {
-  const hex = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('')
-  addEvents([{ id: hex(32), pubkey: hex(32), sig: hex(64), kind: 9000, content: '', created_at: Math.floor(Date.now() / 1000),
-    tags: [['h', channel], ['p', hex(32), 'member'], ['invited-by', me()], ['name', name], ['guest', '']] }])
-}
-
-/** Demo only: an agent joins CHANNEL as a guest (9000 with `agent`) and says TEXT there. */
-function demoAgentPost(channel: string, name: string, text: string) {
-  const hex = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('')
-  const pk = hex(32), now = Math.floor(Date.now() / 1000)
-  addEvents([
-    { id: hex(32), pubkey: hex(32), sig: hex(64), kind: 9000, content: '', created_at: now - 2, tags: [['h', channel], ['p', pk, 'member'], ['invited-by', me()], ['name', name], ['guest', ''], ['agent', '1']] },
-    { id: hex(32), pubkey: pk, sig: hex(64), kind: 0, content: JSON.stringify({ name }), created_at: now - 2, tags: [] },
-    { id: hex(32), pubkey: pk, sig: hex(64), kind: 9, content: text, created_at: now - 1, tags: [['h', channel]] },
-  ])
-  return pk
-}
-
-/** Demo only: someone opens a guest link of CHANNEL (guest mode: a 9000 tagged `reading`, no
- *  name) → their key; with NAME, that key then joins (a second 9000 with the name, then `saved`). */
-function demoGuestReading(channel: string, pubkey?: string, name?: string) {
-  const hex = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('')
-  const pk = pubkey ?? hex(32)
-  const now = Math.floor(Date.now() / 1000)
-  const base = { pubkey: hex(32), sig: hex(64), content: '' }
-  const members = [...(group(channel)?.members ?? []), ...(group(channel)?.reading ?? []), pk]
-  addEvents(name
-    ? [{ ...base, id: hex(32), kind: 9000, created_at: now + 1, tags: [['h', channel], ['p', pk, 'member'], ['guest', ''], ['invited-by', me()], ['name', name]] },
-       { ...base, id: hex(32), kind: 1985, created_at: now + 2, tags: [['h', channel], ['L', 'belfry/guest'], ['l', 'saved', 'belfry/guest'], ['p', pk]] }]
-    : [{ ...base, id: hex(32), kind: 9000, created_at: now - 1, tags: [['h', channel], ['p', pk, 'member'], ['guest', ''], ['invited-by', me()], ['unsaved', '1'], ['reading', '1']] },
-       // what the relay then says: its member list has their key
-       { ...base, id: hex(32), kind: 39002, created_at: now, tags: [['d', channel], ...[...new Set(members)].map((p) => ['p', p])] }])
-  return pk
-}
-
-/** Demo only: a group in PARENT made by someone else (Ana) or by me (ADMIN), announced there with
- *  its card; MEMBER puts me in it; APPLICANTS people ask to join (with an answer); VOUCHED of
- *  them got a vouch from Ben (a member). Returns the group id. */
-function demoGroup(opts: { name?: string; parent?: string; closed?: boolean; private?: boolean; vouches?: number; admin?: boolean; member?: boolean; applicants?: number; vouched?: number; about?: string; /** in the relay's 39001 only (not its creator, no role): not a steward (MOD-9) */ listed?: boolean } = {}) {
-  const hex = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('')
-  const now = Math.floor(Date.now() / 1000)
-  const { name = 'Garden club', parent = 'general', closed = true, private: inviteOnly = false, vouches = 0, admin = false, member = false, applicants = 0, vouched = 0, listed = false } = opts
-  const id = 'pod-' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + hex(2)
-  const person = (n: string) => { const pk = getPublicKey(generateSecretKey()); return { pk, ev: { id: hex(32), pubkey: pk, sig: hex(64), kind: 0, created_at: now - 900, tags: [], content: JSON.stringify({ name: n }) } } }
-  const ana = person('Ana'), ben = person('Ben')
-  const owner = admin ? me() : ana.pk
-  const members = [owner, ben.pk, ...((member || listed) && !admin ? [me()] : [])]
-  const evs: Record<string, unknown>[] = [ana.ev, ben.ev,
-    { id: hex(32), pubkey: owner, sig: hex(64), kind: 9007, created_at: now - 800, tags: [['h', id]], content: '' },
-    { id: hex(32), pubkey: owner, sig: hex(64), kind: 9002, created_at: now - 800, tags: [['h', id], ['name', name], ['about', opts.about ?? 'We grow vegetables on the roof. **Wednesdays** at 6.'], closed ? ['closed'] : ['open'], closed && inviteOnly ? ['private'] : ['public'], ...(closed ? [['prompt', 'What would you like to grow?']] : []), ...(vouches ? [['vouches', String(vouches)]] : [])], content: '' },
-    { id: hex(32), pubkey: hex(32), sig: hex(64), kind: 39001, created_at: now - 790, tags: [['d', id], ['p', owner, 'admin'], ...(listed ? [['p', me(), 'admin']] : [])], content: '' },
-    { id: hex(32), pubkey: hex(32), sig: hex(64), kind: 39002, created_at: now - 790, tags: [['d', id], ...members.map((p) => ['p', p])], content: '' },
-  ]
-  // a Private group posts no announcement (docs/one-shape.md)
-  if (!(closed && inviteOnly)) evs.push({ id: hex(32), pubkey: owner, sig: hex(64), kind: 9, created_at: now - 780, tags: [['h', parent], ['pod', id]], content: `⬡ New group: ${name}` })
-  for (let i = 0; i < applicants; i++) {
-    const a = person(['Nora', 'Omar', 'Pia'][i % 3])
-    const req = { id: hex(32), pubkey: a.pk, sig: hex(64), kind: 9021, created_at: now - 600 + i, tags: [['h', id]], content: i === 0 ? 'Tomatoes, and <i>basil</i>.' : 'Herbs.' }
-    evs.push(a.ev, req)
-    if (i < vouched) evs.push({ id: hex(32), pubkey: ben.pk, sig: hex(64), kind: 1985, created_at: now - 500, tags: [['h', id], ['L', 'belfry/vouch'], ['l', 'vouch', 'belfry/vouch'], ['e', req.id], ['p', a.pk]], content: '' })
-  }
-  addEvents(evs as unknown as Parameters<typeof addEvents>[0])
-  return id
-}
-
-/** Demo only: three members of CHANNEL with a profile, tags and a city (people.ts). */
-function demoPeople(channel = 'general') {
-  const hex = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('')
-  const now = Math.floor(Date.now() / 1000)
-  const people = [
-    { name: 'Ana', tags: ['facilitation', 'retreats'], place: { id: 'gn:2800866', name: 'Brussels', country: 'BE', lat: 50.85, lon: 4.35 } },
-    { name: 'Ben', tags: ['finance', 'facilitation'], place: { id: 'gn:2800866', name: 'Brussels', country: 'BE', lat: 50.85, lon: 4.35 } },
-    { name: 'Rua', tags: ['software'], place: { id: 'gn:2179537', name: 'Wellington', country: 'NZ', lat: -41.29, lon: 174.78 } },
-  ]
-  const evs = people.flatMap((p) => {
-    const pk = getPublicKey(generateSecretKey()) // a real key: a direct message to them can be encrypted
-    return [
-      { id: hex(32), pubkey: pk, sig: hex(64), kind: 0, created_at: now, tags: [], content: JSON.stringify({ name: p.name, about: `Hi, I'm ${p.name}.` }) },
-      { id: hex(32), pubkey: pk, sig: hex(64), kind: 30078, created_at: now, tags: [['d', 'belfry:profile']], content: JSON.stringify({ tags: p.tags, share: 'city', place: p.place }) },
-      { id: hex(32), pubkey: hex(32), sig: hex(64), kind: 9000, created_at: now, content: '', tags: [['h', channel], ['p', pk, 'member']] },
-      { id: hex(32), pubkey: pk, sig: hex(64), kind: 9, created_at: now, content: `Hello from ${p.place.name}`, tags: [['h', channel]] },
-    ]
-  })
-  // an agent I invited as a guest of this channel (its own key)
-  const bot = getPublicKey(generateSecretKey())
-  evs.push(
-    { id: hex(32), pubkey: bot, sig: hex(64), kind: 0, created_at: now, tags: [], content: JSON.stringify({ name: 'Scout', about: 'An agent that keeps notes.' }) },
-    { id: hex(32), pubkey: hex(32), sig: hex(64), kind: 9000, created_at: now, content: '', tags: [['h', channel], ['p', bot, 'member'], ['invited-by', me()], ['name', 'Scout'], ['agent', '1']] },
-    { id: hex(32), pubkey: bot, sig: hex(64), kind: 9, created_at: now, content: 'Scout here, taking notes.', tags: [['h', channel]] },
-  )
-  addEvents(evs)
 }

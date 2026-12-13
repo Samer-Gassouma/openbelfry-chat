@@ -1,6 +1,6 @@
 import { plainError } from '../core/net'
 import { useEffect, useState } from 'react'
-import { BellIcon } from './icons'
+import { AtIcon, BellIcon } from './icons'
 import { BELFRY, NAME } from '../config'
 import { kvGet, kvSet } from '../core/db'
 import { isLocalOnly, signedFetch } from '../core/sync'
@@ -139,20 +139,12 @@ export function FollowOptions({ channel, onDone }: { channel: string; onDone?: (
   )
 }
 
-/** Following CHANNEL: "As soon as possible", "Monthly", or "" (for a row's value). */
-export function useFollowing(channel: string): string {
-  const f = useFollows()
-  const c = f?.map.get(channel)
-  return c === 'asap' ? 'As soon as possible' : c === 'weekly' ? 'Weekly' : c === 'monthly' ? 'Monthly' : f ? 'Off' : ''
-}
-
 // ---- a channel's notifications: one sheet (Xavier, 2026-11-18, canvas "Notif-C") --------------
 // Three large choices, applied on tap (no Save), then the e-mail of its announcements. The three
 // are the belfry's push levels for this channel (core/notify.ts), the switch is the e-mail follow
 // above (asap; a monthly follow shows as on and stays monthly).
 
 const RingIcon = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 17v-6a6 6 0 0 1 12 0v6l2 2H4l2-2zM10 21h4M2 9a10 10 0 0 1 3-6M22 9a10 10 0 0 0-3-6" /></svg>
-const AtIcon = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M16 12v1.5a2.5 2.5 0 0 0 5 0V12a9 9 0 1 0-4 7.5" /></svg>
 const MuteIcon = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 17v-6a6 6 0 0 1 10-4.5M18 11v6l2 2H8M10 21h4M3 3l18 18" /></svg>
 
 const CHOICES: [Choice, () => JSX.Element, string, string][] = [

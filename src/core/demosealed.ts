@@ -3,9 +3,9 @@
 // AS 'old': this device has read everything (the thread with Lina's device lines, a group of 5,
 // an e-mail thread). AS 'new': this device just signed in, earlier messages are locked here.
 import { getPublicKey } from 'nostr-tools'
-import { BELFRY, PRIMARY } from '../config'
+import { PRIMARY } from '../config'
 import { sha256 } from '@noble/hashes/sha256'
-import { demoDm, demoMail, mailThreadOf } from './dm'
+import { demoDm, demoMail, mailThreadOf, thread } from './dm'
 import { profiles } from './model'
 import { setDemoSealed, type DemoSealed, type DeviceKind } from './sealed'
 import { addEvents, touch } from './store'
@@ -93,7 +93,6 @@ export async function demoSealed(opts: { as?: 'old' | 'new' | 'received'; ask?: 
   }
   d.unsealed = unsealed
   if (as === 'received') {
-    const { thread } = await import('./dm')
     await new Promise((r) => setTimeout(r, 600)) // dm.ts reads the wraps
     d.shared = Object.fromEntries(thread(lina).filter((m) => m.at * 1000 < at(1, 0, 0)).map((m) => [m.rid, pk.lina]))
   }

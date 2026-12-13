@@ -6,11 +6,14 @@ import { db, type OutboxItem } from './db'
 // Every change bumps `version`; views derive what they need from `all()`.
 
 export type Ev = NostrEvent & { pending?: OutboxItem }
+export const tag = (e: { tags: string[][] }, k: string) => e.tags.find((t) => t[0] === k)?.[1]
+export const nowS = () => Math.floor(Date.now() / 1000)
 
 const events = new Map<string, Ev>()
 const outbox = new Map<string, OutboxItem>()
 let version = 0
 let eventsVer = 0
+let outboxVer = 0
 const listeners = new Set<() => void>()
 
 export const status = {
@@ -40,18 +43,23 @@ export function useVersion() {
 
 export async function loadAll() {
   const d = await db()
+  events.clear()
+  outbox.clear()
   replaceableBest.clear()
   for (const e of await d.getAll('events')) {
     if (refuse(e)) continue
-    events.set(e.id, e)
     const addr = addressOf(e)
     if (addr) {
       const prev = replaceableBest.get(addr)
-      if (!prev || newer(e, prev)) replaceableBest.set(addr, e)
+      if (prev && !newer(e, prev)) continue
+      if (prev && prev.id !== e.id) events.delete(prev.id)
+      replaceableBest.set(addr, e)
     }
+    events.set(e.id, e)
   }
   for (const o of await d.getAll('outbox')) { outbox.set(o.localId, o); lastSeq = Math.max(lastSeq, o.seq ?? 0) }
   eventsVer++
+  outboxVer++
   bump()
 }
 
@@ -90,6 +98,10 @@ export function recheck() {
   if (!out.length) return
   for (const e of out) events.delete(e.id)
   replaceableBest.clear()
+  for (const e of events.values()) {
+    const addr = addressOf(e)
+    if (addr) replaceableBest.set(addr, e)
+  }
   eventsVer++
   bump()
   void db().then((d) => Promise.all(out.map((e) => d.delete('events', e.id)))).catch(() => {})
@@ -127,20 +139,26 @@ export function nextOutboxSeq() { lastSeq = Math.max(Date.now(), lastSeq + 1); r
 
 export async function putOutbox(o: OutboxItem) {
   outbox.set(o.localId, o)
+  outboxVer++
   await (await db()).put('outbox', o)
   bump()
 }
 
 export async function dropOutbox(localId: string) {
   outbox.delete(localId)
+  outboxVer++
   await (await db()).delete('outbox', localId)
   bump()
 }
 
-export const outboxItems = () => [...outbox.values()].sort((a, b) => a.created_at - b.created_at || (a.seq ?? 0) - (b.seq ?? 0))
+let outboxCache: { v: number; list: OutboxItem[] } = { v: -1, list: [] }
+export const outboxItems = () => {
+  if (outboxCache.v !== outboxVer) outboxCache = { v: outboxVer, list: [...outbox.values()].sort((a, b) => a.created_at - b.created_at || (a.seq ?? 0) - (b.seq ?? 0)) }
+  return outboxCache.list
+}
 /** Tests only: rebuild the outbox in this insertion order (what a reload from IndexedDB does: its
  *  own key order), to check the order never depends on it. */
-export function demoReorderOutbox(ids: string[]) { const m = new Map(outbox); outbox.clear(); for (const id of ids) { const o = m.get(id); if (o) outbox.set(id, o) } for (const [k, o] of m) if (!outbox.has(k)) outbox.set(k, o); bump() }
+export function demoReorderOutbox(ids: string[]) { const m = new Map(outbox); outbox.clear(); for (const id of ids) { const o = m.get(id); if (o) outbox.set(id, o) } for (const [k, o] of m) if (!outbox.has(k)) outbox.set(k, o); outboxVer++; bump() }
 /** The item as the store has it now (undefined: dropped, replaced or cancelled). */
 export const outboxItem = (localId: string) => outbox.get(localId)
 
@@ -184,23 +202,20 @@ export function current<T extends NostrEvent>(list: T[]): T[] {
 }
 
 // All events, with queued ones shown as if they were already published.
-// Keyed by ME too: queued events carry my key, so a call without it (or with another key) must
-// not hand the next caller a list where my own queued events (a new profile…) belong to nobody.
+// Keyed by eventsVer + outboxVer + ME (not `version`, so touch() never busts perLog caches).
 let baseCache: { evVer: number; list: Ev[] } = { evVer: -1, list: [] }
-let cache: { v: number; me: string; list: Ev[] } = { v: -1, me: '', list: [] }
+let cache: { evVer: number; obVer: number; me: string; list: Ev[] } = { evVer: -1, obVer: -1, me: '', list: [] }
 export function all(me?: string): Ev[] {
-  if (cache.v === version && cache.me === (me ?? '')) return cache.list
-  if (baseCache.evVer !== eventsVer) baseCache = { evVer: eventsVer, list: current([...events.values()]) }
-  if (outbox.size === 0) {
-    cache = { v: version, me: me ?? '', list: baseCache.list }
-    return baseCache.list
-  }
+  if (baseCache.evVer !== eventsVer) baseCache = { evVer: eventsVer, list: [...events.values()] }
+  if (outbox.size === 0) return baseCache.list
+  const who = me ?? ''
+  if (cache.evVer === eventsVer && cache.obVer === outboxVer && cache.me === who) return cache.list
   const list: Ev[] = baseCache.list.slice()
   for (const o of outbox.values()) {
     if (o.signed) continue // a gift wrap on its way: its message shows from dm.ts, not as an event
     list.push({
       id: o.localId,
-      pubkey: me ?? '',
+      pubkey: who,
       kind: o.kind,
       content: o.content,
       tags: o.tags,
@@ -209,7 +224,7 @@ export function all(me?: string): Ev[] {
       pending: o,
     })
   }
-  cache = { v: version, me: me ?? '', list }
+  cache = { evVer: eventsVer, obVer: outboxVer, me: who, list }
   return list
 }
 

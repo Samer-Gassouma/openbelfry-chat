@@ -7,10 +7,10 @@ import { LinkedByScan } from './Sealed'
 // switches: a full reload into that account) and other belfries (a tap opens their chat, where
 // their own sign-in lives). Then Add an account, Scan an invite, and Me.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import qrcode from 'qrcode-generator'
 import { profiles } from '../core/model'
 import { isGuest } from '../core/invite'
-import { BELFRY, NAME, isOwnDomain, PRIMARY } from '../config'
+import { NAME, isOwnDomain, PRIMARY } from '../config'
+import { QrImg } from './QrCode'
 import { accounts, activeId, addAccount, addOtherBelfry, otherBelfries, removeOtherBelfry, switchTo, type Account } from '../core/accounts'
 import { useVersion } from '../core/store'
 import { signerCalls, signerCallsIn } from '../core/auth'
@@ -18,7 +18,7 @@ import { lastCatchUp, me } from '../core/sync'
 import { allSocks, sendTraces } from '../core/conn'
 import { Avatar, back, Btn, Form, go, Sheet, useWide } from './common'
 import { useCommunityName } from './community'
-import { CheckIcon, ChevronRightIcon, CloseIcon, GlobeIcon, PeopleIcon } from './icons'
+import { CheckIcon, ChevronRightIcon, CloseIcon, GlobeIcon, PeopleIcon, PhoneIcon, QrIcon } from './icons'
 import { Arms } from './Login'
 import { browserKind, canPrompt, onInstallChange, promptInstall, runsInstalled } from '../core/install'
 
@@ -145,8 +145,6 @@ function InstallSheet({ done, community, wide, onClose }: { done: boolean; commu
 
 const InstallIcon = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M12 7v5M9.5 9.5 12 12l2.5-2.5M8 20h8M12 16v4" /></svg>
 
-const PhoneIcon = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2.5" /><path d="M11 18h2" /></svg>
-
 /** My username on this belfry: the name part of my nip05 when it is name@<this domain> (none for
  *  a guest, or an address elsewhere: then no "Link your phone"). */
 export function myUsername(): string {
@@ -167,10 +165,6 @@ function LinkPhoneSheet({ onClose }: { onClose: () => void }) {
   const code = useMemo(() => (sealedActive() ? newLinkCode() : ''), [])
   const url = `https://chat.${PRIMARY}/login/${u}` + (code ? `#l=${code}` : '')
   const name = profiles().get(me())?.name || u
-  const qr = useMemo(() => {
-    const q = qrcode(0, 'M'); q.addData(url); q.make()
-    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }))
-  }, [url])
   const linked = linkedByScan()
   // board messages/encryption-link-qr: the new device scanned this code, so no Allow follows
   if (linked) return <Sheet title="Link your phone" onClose={() => { clearLinked(); onClose() }}><LinkedByScan name={linked.name} onDone={() => { clearLinked(); onClose() }} /></Sheet>
@@ -178,15 +172,13 @@ function LinkPhoneSheet({ onClose }: { onClose: () => void }) {
     <Sheet title="Link your phone" onClose={onClose}>
       <div className="link-phone">
         <p>Scan this with the Belfry app to open {community} on your phone as {name} (@{u}).</p>
-        <div className="qr-box"><img className="drop-qr" src={qr} alt={`QR code of https://chat.${PRIMARY}/login/${u}`} /></div>
+        <div className="qr-box"><QrImg className="drop-qr" value={url} alt={`QR code of https://chat.${PRIMARY}/login/${u}`} /></div>
         <p className="hint">Don’t have the app yet? <a href="https://belfry.sh/android" target="_blank" rel="noopener noreferrer">Android</a> · <a href="https://belfry.sh/iphone" target="_blank" rel="noopener noreferrer">iPhone</a></p>
         <p className="hint small">For your security, we’ll e-mail you a 6-digit code to confirm on your phone.</p>
       </div>
     </Sheet>
   )
 }
-
-const QrIcon = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><path d="M14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2" /></svg>
 
 function AddAccountSheet({ onClose, onAdded }: { onClose: () => void; onAdded: () => void }) {
   const community = useCommunityName(NAME)
