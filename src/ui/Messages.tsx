@@ -17,6 +17,7 @@ import { Markdown } from './markdown'
 import { RefText } from './Topics'
 import { RefPreview } from './Refs'
 import { endRef } from '../core/refs'
+import { LockPathSheet } from './LockPath'
 import { BelfryLockButton, OutsideFace, OutsideHead, RequestBar, RequestsRow } from './Outside'
 import { outsideHere, looksOutside, lookupOutside, type Lookup } from '../core/outside'
 import { isOutside, isRequest, outsideKey, outsideFailWords, outsideReport } from '../core/dm'
@@ -35,7 +36,7 @@ import { useVisible } from '../core/unread'
 import { BELFRY, isOwnDomain, PRIMARY } from '../config'
 import { refreshChains } from '../core/sealedrt'
 import { LOCKED_LINE, outOfHead, waitingForSibling, anyLockedHere, deviceLines, isSealed, lockedHere, lockedMsg, sealedAt, sharedBy, type DeviceLine, myDevices } from '../core/sealed'
-import { AddedBanner, DeviceLineRow, LockButton, LockedBanner, LockedBlock, LockedHereText, ShareHistorySheet, SharedByLine, SealIcon } from './Sealed'
+import { AddedBanner, DeviceLineRow, LockButton, LockedBanner, LockedBlock, LockedHereText, ShareHistorySheet, SharedByLine, DoubleLock } from './Sealed'
 import { Avatar, Btn, up, fmtDay, fmtTime, go, Sheet, Form, PersonName, useNow, Pictures, PictureRow } from './common'
 import { placesOn } from './Places'
 import { useCommunityName } from './community'
@@ -205,6 +206,7 @@ function NewMessage({ onClose }: { onClose: () => void }) {
 
 export function MessageThread({ conv }: { conv: Conv }) {
   useVersion()
+  const [notesLock, setNotesLock] = useState(false)
   // boards messages/encryption-locked-thread (v84): a device not yet allowed reads no sealed
   // message; what came before the conversation was sealed reads as usual, then the amber block
   const locked = lockedHere(conv)
@@ -250,8 +252,9 @@ export function MessageThread({ conv }: { conv: Conv }) {
       <div className="topbar">
         <button className="icon-btn" aria-label="Back to Messages" onClick={() => up('dm')}>‹</button>
         {notes
-          ? <><span className="notes-face"><Avatar pubkey={me()} size={30} /></span>{sealed ? <button type="button" className="notes-head" aria-label={`Notes to myself, encrypted for your ${notesDevices === 1 ? 'device' : `${notesDevices} devices`}. See who can read this`} onClick={() => go('dm/' + enc(conv) + '/lock')}><h1><span className="seal-title">{NOTES}<span className="seal-lock" aria-hidden="true"><SealIcon size={13} /></span></span>{notesDevices > 0 && <small>Encrypted for your {notesDevices === 1 ? 'device' : `${notesDevices} devices`}</small>}</h1></button>
-            : <h1><span className="seal-title">{NOTES}</span></h1>}</>
+          ? <><span className="notes-face"><Avatar pubkey={me()} size={30} /></span>{sealed ? <button type="button" className="notes-head" aria-label={`Notes to myself, encrypted for your ${notesDevices === 1 ? 'device' : `${notesDevices} devices`}. See who can read this`} onClick={() => setNotesLock(true)}><h1><span className="seal-title">{NOTES}<span className="seal-lock" aria-hidden="true"><DoubleLock size={15} /></span></span>{notesDevices > 0 && <small>Encrypted for your {notesDevices === 1 ? 'device' : `${notesDevices} devices`}</small>}</h1></button>
+            : <h1><span className="seal-title">{NOTES}</span></h1>}
+            {notesLock && <LockPathSheet kind="e2e" onClose={() => setNotesLock(false)} onWho={() => { setNotesLock(false); go('dm/' + enc(conv) + '/lock') }} />}</>
           : outside ? <OutsideHead conv={conv} />
           : !mail && peers(conv).length === 1
           ? <PersonHead pubkey={peers(conv)[0]} sealed={sealed ? conv : undefined} writing={writers.length > 0} />

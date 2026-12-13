@@ -177,7 +177,7 @@ export function MailThreadHead({ t, groupId, canAct }: { t: MailThread; groupId:
   const s = t.state
   return (
     <div className="mail-head">
-      <div className="mh-from"><MailFace name={t.name} address={t.address} verified={anyVerified(t.mails)} size={24} /> {t.name ? <>{t.name} <span className="muted">&lt;{t.address}&gt;</span></> : t.address}<BelfryLockButton mail={{ name: t.name ?? '', address: t.address }} />
+      <div className="mh-from"><MailFace name={t.name} address={t.address} verified={anyVerified(t.mails)} size={24} /> {t.name ? <>{t.name} <span className="muted">&lt;{t.address}&gt;</span></> : t.address}<BelfryLockButton mail={{ groupId }} />
         {t.lastIn && !t.lastIn.verified && <span className="dm-warn">unverified sender</span>}</div>
       <div className="mh-acts">
         <span className={'mc-pill ' + s.status}>{STATUS[s.status]}</span>

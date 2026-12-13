@@ -11,7 +11,7 @@ import { useVersion } from '../core/store'
 import { me, signedFetch } from '../core/sync'
 import { isMail, mailAddress, convName, peers, type Conv } from '../core/dm'
 import { Avatar, Btn, Sheet, up } from './common'
-import { SealIcon } from './Sealed'
+import { DoubleLock } from './Sealed'
 import { MailIcon } from './icons'
 import { AgentDeviceRow, DeviceRow } from './DeviceRow'
 
@@ -55,7 +55,7 @@ export function WhoCanRead({ conv }: { conv: Conv }) {
       <div className="topbar"><button className="icon-btn" aria-label="Back to the conversation" onClick={() => up('dm/' + encConv(conv))}>‹</button><h1>Who can read this</h1></div>
       <div className="scroll pad">
         <div className="seal-hero">
-          <span className="seal-shield"><SealIcon size={28} /></span>
+          <span className="seal-shield"><DoubleLock size={28} /></span>
           <p className="who-lead">{lead}</p>
         </div>
         {(others.length > 0 || mail) && <>
@@ -206,7 +206,7 @@ export function GroupWho({ id }: { id: string }) {
       <div className="topbar"><button className="icon-btn" aria-label="Back to the group" onClick={() => up('c/' + encodeURIComponent(id))}>‹</button><h1>Who can read this</h1></div>
       <div className="scroll pad">
         <div className="seal-hero">
-          <span className="seal-shield"><SealIcon size={28} /></span>
+          <span className="seal-shield"><DoubleLock size={28} /></span>
           {cant
             ? <><b>Can’t check who can read this</b><p className="who-lead">This device couldn’t confirm which devices can read {name}. It keeps trying.</p></>
             : <p className="who-lead">Only the devices of these {people.length} people can read {name}. Someone who joins later can’t read what was said before.</p>}

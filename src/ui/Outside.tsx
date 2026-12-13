@@ -5,9 +5,12 @@ import { useEffect, useRef, useState } from 'react'
 import type React from 'react'
 import { decideOutside, outsidePeople } from '../core/settings'
 import { outsideProfile, outsideName, readOutsideSwitch, setOutsideSwitch, type OutsideSwitch } from '../core/outside'
-import { convName, isMail, isOutside, mailAddress, outsideKey, requests, thread, type Conv, type Thread } from '../core/dm'
+import { convName, isMail, isOutside, outsideKey, requests, thread, type Conv, type Thread } from '../core/dm'
 import { useVersion } from '../core/store'
 import { useCommunityName } from './community'
+import { LockPathSheet } from './LockPath'
+import { isPrivateGroup } from '../core/enc/runtime'
+import { nameOf } from '../core/model'
 import { Btn, fmtTime, go, Sheet, SwitchRow, up } from './common'
 
 const enc = encodeURIComponent
@@ -21,28 +24,27 @@ export function OutsideFace({ pk, size = 36 }: { pk: string; size?: number }) {
   return <span className="avatar outside-face letter" aria-hidden="true" style={{ width: size, height: size, fontSize: size * 0.42 }}>{(name.match(/\p{L}|\p{N}/u)?.[0] ?? '?').toUpperCase()}</span>
 }
 
-/** The belfry's filled lock (pair A): through your belfry, not end to end. */
-export function BelfryLock({ size = 13 }: { size?: number }) {
+/** Through the belfry (MSG-104, messages/lock-shapes): the plain single lock; end to end is the double lock. */
+export function BelfryLock({ size = 14 }: { size?: number }) {
   return (
-    <svg className="belfry-lock" width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" />
-      <rect x="2.5" y="7" width="11" height="8" rx="2" fill="currentColor" />
-      <path d="M8 8.6l2.2 1.3v2.4H5.8V9.9z" fill="var(--bg, #fff)" />
+    <svg className="belfry-lock" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" />
     </svg>
   )
 }
 
 /** MSG-103: everything through the belfry (an outside person, an e-mail thread) carries this one lock,
- *  only an icon next to the correspondent's name (no extra line, no "outside" tag); a tap explains it.
- *  CONV: a people conversation (outside or e-mail); MAIL: a channel inbox thread (Inbound e-mail v24). */
-export function BelfryLockButton({ conv, mail }: { conv?: Conv; mail?: { name: string; address: string } }) {
+ *  only an icon next to the correspondent's name (no extra line, no "outside" tag); a tap opens its
+ *  path sketch (LockPath.tsx). CONV: a people conversation (outside or e-mail); MAIL: a channel inbox
+ *  thread, by its channel (a private group's inbox is sealed for the team's devices). */
+export function BelfryLockButton({ conv, mail }: { conv?: Conv; mail?: { groupId: string } }) {
   const [sheet, setSheet] = useState(false)
+  const close = () => setSheet(false)
   return (
     <>
       <button className="seal-lock outside-lock" aria-label="Through your belfry: how this conversation travels" title="Through your belfry" onClick={(e) => { e.stopPropagation(); setSheet(true) }}><BelfryLock /></button>
-      {sheet && (mail ? <BelfryLockSheet kind="mail" name={mail.name || mail.address} address={mail.address} team onClose={() => setSheet(false)} />
-        : conv && isMail(conv) ? <BelfryLockSheet kind="mail" name={convName(conv)} address={mailAddress(conv)} onClose={() => setSheet(false)} />
-        : conv && <BelfryLockSheet kind="nostr" name={convName(conv)} onClose={() => setSheet(false)} />)}
+      {sheet && (mail ? (isPrivateGroup(mail.groupId) ? <LockPathSheet kind="mail-sealed" team onClose={close} /> : <LockPathSheet kind="mail-channel" channel={nameOf(mail.groupId)} onClose={close} />)
+        : conv && <LockPathSheet kind={isMail(conv) ? 'mail-sealed' : 'nostr'} onClose={close} />)}
     </>
   )
 }
@@ -58,29 +60,6 @@ export function OutsideHead({ conv }: { conv: Conv }) {
       <span className="dm-person"><OutsideFace pk={pk} size={34} /><span className="n">{name}{nip05 && nip05 !== name && <small>{nip05}</small>}</span></span>
       <BelfryLockButton conv={conv} />
     </span>
-  )
-}
-
-/** The "Through your belfry" sheet: messages/outside-lock-sheet, email/thread-lock-sheet (MSG-98, MSG-103). */
-export function BelfryLockSheet({ kind, name, address, team, onClose }: { kind: 'nostr' | 'mail'; name: string; address?: string; team?: boolean; onClose: () => void }) {
-  return (
-    <Sheet title="Through your belfry" hideTitle onClose={onClose}>
-      <div className="outside-sheet">
-        <div className="outside-sheet-icon"><BelfryLock size={28} /></div>
-        <h2>Through your belfry</h2>
-        <p className="sub">{kind === 'mail' ? `E-mail with ${name}${address && name !== address ? ` (${address})` : ''}` : `Conversation with ${name}`}</p>
-        {kind === 'mail' ? <>
-          <p>Like any e-mail, it is encrypted on the way, and your belfry’s server can read it as it passes.</p>
-          <p>Their mail server is outside your belfry.</p>
-          {team && <p>Comments for the team never leave the belfry.</p>}
-        </> : <>
-          <p>These messages travel in the standard Nostr format. Your belfry receives them, encrypts them for your devices at once and keeps no readable copy.</p>
-          <p>Their app and relays are outside your belfry.</p>
-          <p>Read receipts and typing are not sent outside.</p>
-        </>}
-        <button className="btn" onClick={onClose}>OK</button>
-      </div>
-    </Sheet>
   )
 }
 

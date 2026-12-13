@@ -5,7 +5,7 @@ import { plainError } from '../core/net'
 import { devicesOf, encConvHere, encOn, encOnlyDevice } from '../core/enc/runtime'
 import { EncDevicesScreen, WhoCanRead } from './WhoCanRead'
 import { DeviceRow, deviceName } from './DeviceRow'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { convName, isMail, mailAddress, peers, type Conv } from '../core/dm'
 import { displayName, realName } from '../core/model'
 import { touch, useVersion } from '../core/store'
@@ -15,6 +15,7 @@ import type { SessionRow } from '../core/sealedcore'
 import { replaceHash } from '../core/nav'
 import { answerElsewhere, freshElsewhere, signOutOthers, canStartFresh, startFresh, canRemoveDevices, dismissAsking, sealedAt, allowAsking, asking, refuseAsking, removeDevice, shareHistory, anyLockedHere, dayMonth, devicesWord, isSealed, myDevices, recentChange, theirDevices, whenWord, addedNotices, addedWhen, itWasMe, removeAdded, type AddedNotice, type DeviceKind, type DeviceLine, type MyDevice } from '../core/sealed'
 import { MailIcon } from './icons'
+import { LockPathSheet } from './LockPath'
 import { Avatar, Sheet, go, up } from './common'
 
 export const encConv = (c: Conv) => encodeURIComponent(c)
@@ -23,6 +24,18 @@ const Ico = ({ children, size = 14 }: { children: React.ReactNode; size?: number
   <svg className="ico" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2}
     strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{children}</svg>
 )
+/** End-to-end (MSG-104, messages/lock-shapes): two locks, the back one cut where the front one sits.
+ *  Each copy has its own mask id. Every member conversation's header lock, its sheet and Who can read it. */
+export function DoubleLock({ size = 14 }: { size?: number }) {
+  const m = 'dl' + useId().replace(/[^a-zA-Z0-9]/g, '')
+  return (
+    <svg className="ico double-lock" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <defs><mask id={m}><rect width="24" height="24" fill="#fff" /><rect x="9" y="11.5" width="15" height="12" rx="3" fill="#000" /><path d="M13.3 13v-2.5a3.2 3.2 0 0 1 6.4 0V13" fill="none" stroke="#000" strokeWidth="4.4" /></mask></defs>
+      <g mask={`url(#${m})`}><rect x="1.5" y="7.5" width="10" height="8" rx="1.7" /><path d="M4 7.5V5.5a2.5 2.5 0 0 1 5 0v2" /></g>
+      <rect x="10.5" y="13" width="12" height="9" rx="1.8" /><path d="M13.3 13v-2.5a3.2 3.2 0 0 1 6.4 0V13" />
+    </svg>
+  )
+}
 export const SealIcon = ({ size = 14 }: { size?: number }) => <Ico size={size}><rect x="5" y="10.5" width="14" height="10" rx="2" /><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" /></Ico>
 export const DeviceIcon = ({ kind, size = 14 }: { kind?: DeviceKind; size?: number }) =>
   kind === 'computer' ? <Ico size={size}><rect x="4" y="5" width="16" height="11" rx="1.5" /><path d="M2 19h20" /></Ico>
@@ -30,12 +43,17 @@ export const DeviceIcon = ({ kind, size = 14 }: { kind?: DeviceKind; size?: numb
       : <Ico size={size}><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18.5h2" /></Ico>
 const Chev = () => <Ico size={10}><path d="M9 5l7 7-7 7" /></Ico>
 
-/** The small lock by the name: opens the Encryption screen (the face and name still open the profile). */
+/** The small lock by the name: the end-to-end path sketch (messages/e2e-lock-sheet), and from it the
+ *  Encryption screen (the face and name still open the profile). */
 export function LockButton({ conv }: { conv: Conv }) {
+  const [sheet, setSheet] = useState(false)
   return (
-    <button className="seal-lock" aria-label="End-to-end encrypted: see who can read it" title="End-to-end encrypted" onClick={() => go('dm/' + encConv(conv) + '/lock')}>
-      <SealIcon size={13} />
-    </button>
+    <>
+      <button className="seal-lock" aria-label="End-to-end encrypted: see who can read it" title="End-to-end encrypted" onClick={() => setSheet(true)}>
+        <DoubleLock size={15} />
+      </button>
+      {sheet && <LockPathSheet kind="e2e" onClose={() => setSheet(false)} onWho={() => { setSheet(false); go('dm/' + encConv(conv) + '/lock') }} />}
+    </>
   )
 }
 
@@ -177,7 +195,7 @@ export function EncryptionScreen({ conv }: { conv: Conv }) {
       <div className="topbar"><button className="icon-btn" aria-label="Back to the conversation" onClick={() => up('dm/' + encConv(conv))}>‹</button><h1>Encryption</h1></div>
       <div className="scroll pad">
         <div className="seal-hero">
-          <span className="seal-shield"><SealIcon size={28} /></span>
+          <span className="seal-shield"><DoubleLock size={28} /></span>
           <h2>Only these devices can read this conversation</h2>
           {group && <span className="seal-sum">{others.length + 1} people · {devicesWord(total)}</span>}
         </div>

@@ -23,6 +23,8 @@ import { Markdown } from './markdown'
 import { useTyping, writingWords } from './Typing'
 import { BellIcon, ChevronDownIcon, ChevronUpIcon, GlobeIcon, ImageIcon, LockIcon, PodShape } from './icons'
 import { encOn, isPrivateGroup } from '../core/enc/runtime'
+import { LockPathSheet } from './LockPath'
+import { DoubleLock } from './Sealed'
 
 const ChannelMenu = lazy(() => import('./ChannelMenu').then((m) => ({ default: m.ChannelMenu })))
 
@@ -148,7 +150,7 @@ export function ChannelHeader({ id, left, right, topic, onTopic, initialOpen = f
           {g && !g.isEvent && <ChannelSubtitle g={g} />}
         </h1>
         {/* encrypted/group: a private group's lock opens Who can read this */}
-        {isPrivateGroup(id) && encOn() && <button className="seal-lock" aria-label="End-to-end encrypted: see who can read it" title="End-to-end encrypted" onClick={() => go(`c/${encodeURIComponent(id)}/who`)}><LockIcon /></button>}
+        {isPrivateGroup(id) && encOn() && <GroupLock id={id} />}
         <SaveFailedIcon id={id} />
         {g && !guestInfo() && !reading() && <ChannelBell id={id} />}
         {right}
@@ -277,3 +279,14 @@ function ChannelBell({ id }: { id: string }) {
   </>
 }
 const channelName = (id: string) => { const g = group(id); return g ? `${channelIcon(g)}${g.isPod || g.isEvent || g.isProposal ? ' ' : ''}${g.name}` : nameOf(id) }
+
+/** A private group's lock: the end-to-end path sketch (messages/e2e-lock-sheet), and from it Who can read this. */
+function GroupLock({ id }: { id: string }) {
+  const [sheet, setSheet] = useState(false)
+  return (
+    <>
+      <button className="seal-lock" aria-label="End-to-end encrypted: see who can read it" title="End-to-end encrypted" onClick={() => setSheet(true)}><DoubleLock size={17} /></button>
+      {sheet && <LockPathSheet kind="e2e" onClose={() => setSheet(false)} onWho={() => { setSheet(false); go(`c/${encodeURIComponent(id)}/who`) }} />}
+    </>
+  )
+}
