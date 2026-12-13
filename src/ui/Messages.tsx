@@ -17,6 +17,9 @@ import { Markdown } from './markdown'
 import { RefText } from './Topics'
 import { RefPreview } from './Refs'
 import { endRef } from '../core/refs'
+import { OutsideFace, OutsideHead, RequestBar, RequestsRow } from './Outside'
+import { outsideHere, looksOutside, lookupOutside, type Lookup } from '../core/outside'
+import { isOutside, isRequest, outsideKey, outsideFailWords, outsideReport } from '../core/dm'
 import { cancelHeld, heldFailure, heldFor, heldSince, heldWhy, isHeld, retryHeldNow, address, dmSendFacts, discardDm, retryMail, MAIL_CONFIRM_MS, attachmentsOf, dmReactions, reactDm, baseSubject, checkReports, convFor, LookupFailed, convName, isMail, isNewMail, mailAddress, markRead, peers, queueState, report, retryDm, sendDm, thread, threadName, threads, isNotes, notesConv, type Conv, type Dm } from '../core/dm'
 import { previewOf, sendDmFiles } from '../core/dm'
 import { anyVerified, MailFace } from './MailFace'
@@ -35,6 +38,7 @@ import { LOCKED_LINE, outOfHead, waitingForSibling, anyLockedHere, deviceLines, 
 import { AddedBanner, DeviceLineRow, LockButton, LockedBanner, LockedBlock, LockedHereText, ShareHistorySheet, SharedByLine, SealIcon } from './Sealed'
 import { Avatar, Btn, up, fmtDay, fmtTime, go, Sheet, Form, PersonName, useNow, Pictures, PictureRow } from './common'
 import { placesOn } from './Places'
+import { useCommunityName } from './community'
 import { MarkButton, dayOf, receiptsPart, sendPart, timeOf, type MarkInfo, type StepRow } from './Sending'
 import { privEverWrote, privReceiptsIn, privWhenReached } from '../core/privreceipts'
 import { manualTries } from '../core/sync'
@@ -47,6 +51,7 @@ import { cleared, messageSent, onTyping, typed, typingIn, type Place } from '../
 const enc = (c: Conv) => encodeURIComponent(c)
 
 function Who({ conv, size = 40 }: { conv: Conv; size?: number }) {
+  if (isOutside(conv)) return <OutsideFace pk={outsideKey(conv)} size={size} />
   if (!isMail(conv)) return <Avatar pubkey={peers(conv)[0]} size={size} />
   return <MailFace address={mailAddress(conv)} name={convName(conv)} verified={anyVerified(thread(conv))} size={size} />
 }
@@ -89,6 +94,7 @@ export function MessagesList() {
         <AddedCards />
         {anyLockedHere() && <LockedBanner />}
         <NotesRow last={all.find((t) => isNotes(t.conv))?.last} />
+        {outsideHere() && <RequestsRow />}
         {list.length === 0 && (
           <div className="empty">
             No messages yet.<br />
@@ -152,6 +158,17 @@ function NewMessage({ onClose }: { onClose: () => void }) {
   const q = to.trim().toLowerCase()
   const matches = q ? people.filter((p) => p.name.toLowerCase().includes(q) || p.nip05?.toLowerCase().includes(q)).slice(0, 8) : people.slice(0, 8)
   const open = (c: Conv) => { onClose(); go('dm/' + enc(c)) }
+  // messages/outside-new-message: name@another-domain, a domain or an npub: who it is on Nostr, asked of the belfry
+  const community = useCommunityName('this belfry')
+  const [nostr, setNostr] = useState<{ q: string; l?: Lookup; err?: string } | null>(null)
+  const askable = outsideHere() && looksOutside(q) && !isOwnDomain(q.split('@').pop() ?? '')
+  useEffect(() => {
+    if (!askable) { setNostr(null); return }
+    let live = true
+    const t = setTimeout(() => { lookupOutside(q).then((l) => live && setNostr({ q, l }), (e) => live && setNostr({ q, err: e instanceof Error ? e.message : '' })) }, 500)
+    return () => { live = false; clearTimeout(t) }
+  }, [q, askable])
+  const found = nostr && nostr.q === q ? nostr : null
   return (
     <Sheet title="New message" onClose={onClose}>
       <Form onSubmit={async (e) => {
@@ -162,10 +179,18 @@ function NewMessage({ onClose }: { onClose: () => void }) {
         else setError('Type a member’s name, or an e-mail address.')
       }}>
         <label className="field"><span>To</span>
-          <input className="input" autoFocus placeholder="A member, or an e-mail address" value={to}
+          <input className="input" autoFocus placeholder={outsideHere() ? 'A member, an e-mail or a Nostr address' : 'A member, or an e-mail address'} value={to}
             onChange={(e) => { setTo(e.target.value); setError('') }} autoCapitalize="off" autoCorrect="off" /></label>
         {error && <div className="error">{error}</div>}
         <div className="dm-picks">
+          {askable && found?.l && (
+            <button type="button" className="chan outside-found" onClick={() => open((found.l!.inside ? 'n:' : 'x:') + found.l!.pubkey)}>
+              {found.l.inside ? <Avatar pubkey={found.l.pubkey} size={32} /> : <OutsideFace pk={found.l.pubkey} size={32} />}
+              <span className="t"><b>{found.l.name || found.l.nip05 || 'Someone on Nostr'}</b>
+                <small>{found.l.inside ? found.l.nip05 : <>On Nostr{found.l.nip05 ? ` · ${found.l.nip05}` : ''} · <span className="outside-tag">outside {community}</span></>}</small></span>
+            </button>
+          )}
+          {askable && found?.err && <div className="hint outside-found-none">{found.err}</div>}
           {matches.map((p) => (
             <button type="button" key={p.pubkey} className="chan" onClick={() => open('n:' + p.pubkey)}>
               <Avatar pubkey={p.pubkey} size={32} />
@@ -193,7 +218,8 @@ export function MessageThread({ conv }: { conv: Conv }) {
   const scroller = useRef<HTMLDivElement>(null)
   const visible = useVisible()
   useEffect(() => { if (visible) markRead(conv) }, [conv, list.length, visible])
-  useEffect(() => { if (mail) void checkReports() }, [conv])
+  useEffect(() => { if (mail || isOutside(conv)) void checkReports() }, [conv])
+  const outside = isOutside(conv)
   useEffect(() => { void refreshChains(conv) }, [conv]) // §4: a sealed conversation opens with fresh heads
   useLayoutEffect(() => { const el = scroller.current; if (el) el.scrollTop = el.scrollHeight }, [list.length])
   const addr = mail ? mailAddress(conv) : ''
@@ -227,6 +253,7 @@ export function MessageThread({ conv }: { conv: Conv }) {
         {notes
           ? <><span className="notes-face"><Avatar pubkey={me()} size={30} /></span>{sealed ? <button type="button" className="notes-head" aria-label={`Notes to myself, encrypted for your ${notesDevices === 1 ? 'device' : `${notesDevices} devices`}. See who can read this`} onClick={() => go('dm/' + enc(conv) + '/lock')}><h1><span className="seal-title">{NOTES}<span className="seal-lock" aria-hidden="true"><SealIcon size={13} /></span></span>{notesDevices > 0 && <small>Encrypted for your {notesDevices === 1 ? 'device' : `${notesDevices} devices`}</small>}</h1></button>
             : <h1><span className="seal-title">{NOTES}</span></h1>}</>
+          : outside ? <OutsideHead conv={conv} />
           : !mail && peers(conv).length === 1
           ? <PersonHead pubkey={peers(conv)[0]} sealed={sealed ? conv : undefined} writing={writers.length > 0} />
           : <><Who conv={conv} size={30} /><h1><span className="seal-title">{title}{sealed && <LockButton conv={conv} />}</span>{writers.length ? <small className="writing-text">{writingWords(writers)}</small> : sub && <small>{sub}</small>}</h1></>}
@@ -238,7 +265,7 @@ export function MessageThread({ conv }: { conv: Conv }) {
           {/* encrypted/new-thread, new-asked, new-arrived: above the history of an encrypted conversation */}
           {encConvHere(conv) && <EarlierLine where="thread" />}
           {notes && list.length === 0 && !locked && <p className="notes-empty">Write anything you want to keep: ideas, lists, pictures, files.</p>}
-          {list.length === 0 && !locked && !notes && <div className="empty">{mail ? `A new e-mail to ${addr}: its subject names the thread. It goes out from ${address() || 'your address here'}; answers land in the thread.` : 'No messages yet. Only you two can read them.'}</div>}
+          {list.length === 0 && !locked && !notes && <div className="empty">{mail ? `A new e-mail to ${addr}: its subject names the thread. It goes out from ${address() || 'your address here'}; answers land in the thread.` : outside ? 'No messages yet. They travel through your belfry.' : 'No messages yet. Only you two can read them.'}</div>}
           {(() => { notBeforeShown = false; return null })()}
           {rows.map((r) => {
             const t = 'd' in r ? r.d.at * 1000 : r.l.at
@@ -262,6 +289,8 @@ export function MessageThread({ conv }: { conv: Conv }) {
       </div>
       {locked || outOfHead(conv) ? <div className="seal-nocompose">{LOCKED_LINE}</div>
         : waitingForSibling(conv) ? <div className="seal-nocompose seal-waiting" role="status"><span className="spinner" aria-hidden="true" /> Waiting for another of your devices…</div>
+        : outside && !outsideHere() ? <div className="seal-nocompose">Messages to people outside are off on this belfry.</div>
+        : outside && isRequest(conv) ? <RequestBar conv={conv} />
         : <DmComposer conv={conv} needsSubject={isNewMail(conv)} />}
       {sharing && <ShareHistorySheet conv={conv} l={sharing} onClose={() => setSharing(null)} />}
     </div>
@@ -446,6 +475,17 @@ export function dmMarkInfo(d: Dm, r?: ReturnType<typeof report>, group?: Dm[]): 
       onRetry: () => { for (const x of all) void retryDm(x) }, onDiscard: () => { for (const x of all) void discardDm(x.rid) } }
   }
   const arrived: StepRow = { label: mail ? 'The belfry got it' : 'Arrived at the belfry', at: sent, done: true }
+  // outside (docs/outside-messages.md §4): one tick = the belfry took it, two grey = an outside relay
+  // accepted it; never read (no receipts outside); failed: "!" with fixed words for its code
+  if (isOutside(d.conv)) {
+    const o = outsideReport(d.rid)
+    const outWhat = `Message to ${convName(d.conv)} · ${dayOf(sent)}`
+    const relayed: StepRow = { label: 'Sent to their relays' }
+    const notRead: StepRow = { label: 'Read', sub: 'Read receipts are not sent outside' }
+    if (o?.status === 'delivered') return { mark: 'two', title: 'Sent to their relays', what: outWhat, steps: [sentRow, arrived, { ...relayed, done: true, value: '' }, notRead] }
+    if (o?.status === 'failed') return { mark: 'failed', title: 'Not sent', what: outWhat, steps: [sentRow, arrived, { label: outsideFailWords(o.details), bad: true }], onDiscard: () => void discardDm(d.rid) }
+    return { mark: 'one', title: 'Arrived at the belfry', what: outWhat, steps: [sentRow, arrived, { ...relayed, value: 'waiting' }, notRead] }
+  }
   if (note) return { mark: 'one', title: 'At the belfry', what, steps: [sentRow, arrived] }
   // the others' private receipts (8576, receipts.md §3): Delivered / Read, People in a group conversation
   if (!mail) return { what, ...receiptsPart({ where: 'people', at: d.at, others, members: others.length + 1, name: displayName,

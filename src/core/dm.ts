@@ -1,5 +1,5 @@
 import { guestInfo } from './auth'
-import { readReceiptsOff } from './settings'
+import { outsidePeople, readReceiptsOff } from './settings'
 import { asReceiptCopy, hideWaitingCopy, privReceiptTags } from './receiptscore'
 const outerTags = (tags: string[][], receipt: boolean) => (receipt ? asReceiptCopy(tags) : tags)
 import { PRIV_RECEIPT_KIND, loadPrivReceipts, recheckWaiting, takePeopleReceipt } from './privreceipts'
@@ -17,7 +17,9 @@ import { addEvents, all, outboxItems, putOutbox, subscribe, touch, dropOutbox } 
 import { markRead as markReadState, ownMark, readReady, readUpTo } from './readstate'
 import { currentSigner, enqueueSigned, flush, isLocalOnly, me, onOutbox, queryOnce, retryNow, sendStep, queryAuthed, countManualTry } from './sync'
 import { NoHead, TOO_LONG, acceptedSealed, openReportHere, firstSeenOf, isSealedConv, onDecidable, onHistory, onKeysArrived, openDm, sealMailOut, sealWraps, sendMode, setPartners, setRumorSource, takeV1Secrets, v1SecretsHere } from './sealedrt'
-import { belfryNostrKey, onAccessInfo } from './access'
+import { belfryNostrKey, demoSetOutside, onAccessInfo } from './access'
+import { placeOf, type OutsidePeople, type Place } from './outsidecore'
+import { outsideHere, outsideName } from './outside'
 import type { Rumor } from './sealedcore'
 import { Held as EncHeld, onV1Secrets, setGuestTest, setV1Provider, repairKey, encCaughtUp, encDevice, encFirstAt, encryptFor, ensureEncCaughtUp, heldText, isEncConv, onEncKeys, openEnc, setEncPartners, whenEncLoaded, writesFormat3 } from './enc/runtime'
 import { encSeen, encryptedFormat, formatReady, freshFormat } from './access'
@@ -74,6 +76,10 @@ export interface Dm {
   pending?: boolean
   /** The relay refused it for good: why (Retry puts it back in the outbox). */
   failed?: string
+  /** an outside conversation (docs/outside-messages.md §3): the id the other client knows it by (an answer's e) */
+  outsideId?: string
+  /** how it came from outside, or goes: NIP-17 or NIP-04 (an answer uses the conversation's) */
+  outside?: 'nip17' | 'nip04'
 }
 
 export interface Report { status: 'delivered' | 'failed' | 'delayed' | 'queued'; details: string; /** UI-66: when its last copy went out to the belfry (ms): no answer within MAIL_CONFIRM_MS = 'The belfry did not confirm' */ sentAt?: number; /** UI-66: times it was sent (Try again re-publishes the same events) */ sends?: number }
@@ -259,8 +265,21 @@ function mailConv(address: string, subject: string | undefined, refs: string[]):
   return mailThreadOf(address, subject)
 }
 
+/** An outside conversation (docs/outside-messages.md): 'x:' + the outside person's key. */
+export const isOutside = (conv: Conv) => conv.startsWith('x:')
+export const outsideKey = (conv: Conv) => conv.slice(2)
+const HEX64 = /^[0-9a-f]{64}$/
 function convOf(rumor: NostrEvent, bridgePk?: string): Conv {
   const self = me()
+  if (rumor.kind === 14 || rumor.kind === FILE_KIND) {
+    // §3: a message from outside is a copy by the belfry key, sealed by it (the open checked seal = author):
+    // from anyone else, outside-from is a forgery and the message is dropped ('')
+    const from = tag(rumor, 'outside-from')
+    if (from !== undefined) return rumor.kind === 14 && rumor.pubkey === belfryNostrKey() && !!belfryNostrKey() && HEX64.test(from) ? 'x:' + from : ''
+    // §4: my answer, sent to the belfry key with outside-to: in the conversation with that person
+    const to = tag(rumor, 'outside-to')
+    if (to !== undefined) return rumor.kind === 14 && rumor.pubkey === self && HEX64.test(to) ? 'x:' + to : ''
+  }
   if (rumor.kind === 1301) {
     const from = tag(rumor, 'mail-from')
     if (rumor.pubkey === self && tag(rumor, 'rcpt-to')) return 'm:' + tag(rumor, 'rcpt-to')!.toLowerCase()
@@ -274,6 +293,13 @@ function convOf(rumor: NostrEvent, bridgePk?: string): Conv {
 async function fromRumor(rumor: NostrEvent): Promise<Dm | null> {
   const b = await bridge()
   const base = { rid: rumor.id || getEventHash(rumor), conv: convOf(rumor, b), mine: rumor.pubkey === me(), at: rumor.created_at }
+  if (!base.conv) return null // a forged outside copy (§3)
+  if (isOutside(base.conv)) { // no files from outside (v1), only text
+    if (rumor.kind !== 14) return null
+    const mode = tag(rumor, 'outside') === 'nip04' ? 'nip04' as const : 'nip17' as const
+    return base.mine ? { ...base, from: rumor.pubkey, kind: 14, text: rumor.content, tags: rumor.tags, outside: mode }
+      : { ...base, from: outsideKey(base.conv), kind: 14, text: rumor.content, tags: rumor.tags, outsideId: tag(rumor, 'outside-id'), outside: mode }
+  }
   if (rumor.kind === 14) return { ...base, from: rumor.pubkey, kind: 14, text: rumor.content, tags: rumor.tags, ...(groupOf(rumor) ? { group: groupOf(rumor) } : {}) }
   if (rumor.kind === FILE_KIND) return { ...base, from: rumor.pubkey, kind: 15, text: '', tags: rumor.tags, fileTags: rumor.tags, file: fileRefOf(rumor) ?? undefined, ...(groupOf(rumor) ? { group: groupOf(rumor) } : {}) }
   if (rumor.kind !== 1301) return null
@@ -543,10 +569,31 @@ function dmIndex() {
   return dmCache
 }
 
-export function threads(): Thread[] {
+/** Where an outside message goes for me (outsidecore.ts): a conversation, a request, or hidden. */
+const outsidePlace = (d: Dm, people: OutsidePeople, iWrote: boolean): Place => (d.mine ? 'conversation' : placeOf(people, outsideKey(d.conv), d.at, iWrote))
+/** CONV's messages I see: an outside one without what I deleted or blocked (none while the belfry has it off). */
+function visible(conv: Conv, list: Dm[]): Dm[] {
+  if (!isOutside(conv)) return list
+  if (!outsideHere()) return []
+  const people = outsidePeople(), iWrote = list.some((d) => d.mine)
+  return list.filter((d) => outsidePlace(d, people, iWrote) !== 'hidden')
+}
+/** An outside conversation that waits in Message requests: nobody here wrote back, not accepted (MSG-99). */
+export function isRequest(conv: Conv): boolean {
+  if (!isOutside(conv)) return false
+  const list = visible(conv, dmIndex().byConv.get(conv) ?? [])
+  const people = outsidePeople()
+  return list.length > 0 && list.every((d) => outsidePlace(d, people, false) === 'request')
+}
+/** Message requests, newest first. */
+export const requests = (): Thread[] => threadsAll().filter((t) => isRequest(t.conv))
+export const threads = (): Thread[] => { const out = threadsAll().filter((t) => !isRequest(t.conv)); notePartners(out); return out }
+function threadsAll(): Thread[] {
   const { byConv } = dmIndex()
   const out: Thread[] = []
-  for (const [conv, list] of byConv) {
+  for (const [conv, all] of byConv) {
+    const list = visible(conv, all)
+    if (!list.length) continue
     const last = list[list.length - 1]
     const cut = isNotes(conv) ? Infinity : readUpTo('d', conv)
     let unread = 0
@@ -554,7 +601,6 @@ export function threads(): Thread[] {
     out.push({ conv, last, count: list.length, unread })
   }
   out.sort((a, b) => b.last.at - a.last.at)
-  notePartners(out)
   return out
 }
 
@@ -572,7 +618,7 @@ export function unreadTotal(): number {
 }
 /** The direct message RID (its row, for the belfry's events). */
 export const dmByRid = (rid: string) => items.get(rid)
-export const thread = (conv: Conv): Dm[] => dmIndex().byConv.get(conv) ?? []
+export const thread = (conv: Conv): Dm[] => visible(conv, dmIndex().byConv.get(conv) ?? [])
 export const report = (emailId?: string) => (emailId ? reports.get(emailId) : undefined)
 /** A channel's sent e-mail card of mine (its email-id) with no report here yet: ask for its 7679 too
  *  (439d45b; the card may have been sent from another device). Once per id per page. */
@@ -583,11 +629,14 @@ export function watchReport(emailId: string) {
   void checkReports().then(() => touch())
 }
 export const isMail = (conv: Conv) => conv.startsWith('m:')
+/** E-mail and outside messages go to the belfry key, which carries them on. */
+const viaBelfry = (conv: Conv) => conv.startsWith('m:') || conv.startsWith('x:')
 /** A mail thread's name: its subject (without Re:/Fwd:). */
 export const threadName = (conv: Conv) => baseSubject(thread(conv).find((d) => d.subject)?.subject) || '(no subject)'
 export const peers = (conv: Conv) => (conv.startsWith('n:') ? conv.slice(2).split(',') : [])
 
 export function convName(conv: Conv): string {
+  if (isOutside(conv)) return outsideName(outsideKey(conv))
   if (isMail(conv)) {
     const a = mailAddress(conv)
     return dmIndex().mailNames.get(a) ?? a
@@ -667,8 +716,9 @@ async function deliver(rumor: NostrEvent, to: string[], self = true, conv?: Conv
   // (unknown and never seen an encrypted object here: format 1 at once, no delay: the review's P3)
   if (!guestSession && !isLocalOnly() && (encryptedFormat() === 3 || encSeen())) { await formatReady(); f = await freshFormat() }
   const encConv = !guestSession && !!conv && conv.startsWith('n:') && isEncConv([...to, me()])
-  if (f === undefined && !encConv && conv && (conv.startsWith('n:') || conv.startsWith('m:'))) return hold({ rumor: rumor as unknown as Rumor, to, self, conv, enc: heldText(new EncHeld('format'), displayName), upload })
-  if (f === 3 && conv && conv.startsWith('m:')) return sendMail3(rumor as unknown as Rumor, self, conv, upload)
+  if (f === undefined && !encConv && conv && (conv.startsWith('n:') || viaBelfry(conv))) return hold({ rumor: rumor as unknown as Rumor, to, self, conv, enc: heldText(new EncHeld('format'), displayName), upload })
+  if (conv && isOutside(conv) && f !== 3) { if (isLocalOnly()) return; throw new Error('Messages to people outside need encryption on this belfry.') }
+  if (f === 3 && conv && viaBelfry(conv)) return sendMail3(rumor as unknown as Rumor, self, conv, upload)
   if ((f === 3 || encConv) && conv && conv.startsWith('n:')) {
     dmStep.set(rumor.id, 'encrypting')
     try { if (!(await sendEnc(rumor as unknown as Rumor, to, self, conv, upload))) return }
@@ -835,7 +885,7 @@ async function sendHeld(refresh = false) {
       sendAgain = false
       for (const h of [...held.values()]) {
         if (h.failed) continue // failed for good: stays held (Cancel gives the text back)
-        if (h.enc || ((writesFormat3() || (!isLocalOnly() && encryptedFormat() !== 1)) && (h.conv.startsWith('n:') || h.conv.startsWith('m:'))) || (h.conv.startsWith('n:') && isEncConv([...h.to, me()]))) { await sendHeldEnc(h); continue } // never the version-1 way (P1.2)
+        if (h.enc || ((writesFormat3() || (!isLocalOnly() && encryptedFormat() !== 1)) && (h.conv.startsWith('n:') || viaBelfry(h.conv))) || (h.conv.startsWith('n:') && isEncConv([...h.to, me()]))) { await sendHeldEnc(h); continue } // never the version-1 way (P1.2)
         if ((await sendMode(h.conv, fresh)) === 'undecided') continue
         await withHeldLock(async () => {
           // another tab of this device may have sent or cancelled it meanwhile
@@ -868,7 +918,7 @@ async function sendHeld(refresh = false) {
 async function sendHeldEnc(h: Held) {
   const f = isLocalOnly() || !!guestInfo() || isGuest(me()) || (encryptedFormat() !== 3 && !encSeen()) ? 1 : await freshFormat() // (a guest: the old way, §25)
   const encConv = h.conv.startsWith('n:') && isEncConv([...h.to, me()])
-  if (h.conv.startsWith('m:') && f === 3) { // format 3 e-mail out (§10): to {me, the belfry}
+  if (viaBelfry(h.conv) && f === 3) { // format 3 e-mail out (§10), and outside answers: to {me, the belfry}
     await withHeldLock(async () => {
       if (!(await kvGet<Held>(KV_HELD + h.rumor.id).catch(() => undefined))) { held.delete(h.rumor.id); return }
       const pk = await mailBelfry()
@@ -1168,6 +1218,7 @@ const opened = new Map<string, Promise<string>>()
 export async function sendDmFiles(conv: Conv, files: { file: File; duration?: number }[], caption = '') {
   await load()
   if (isMail(conv)) throw new Error('Files can’t be sent in an e-mail thread yet.')
+  if (isOutside(conv)) throw new Error('Files can’t be sent outside yet.')
   const max = isGuest(me()) ? MAX_FILE_GUEST : MAX_FILE
   if (files.some((f) => f.file.size > max)) throw new Error(tooLarge(max))
   const to = peers(conv)
@@ -1242,6 +1293,7 @@ export const previewOf = (d: Dm) => (d.kind === 15 ? (d.file ? d.file.name : 'Fi
 /** Send TEXT in CONV: a NIP-17 message, or an e-mail through the belfry. */
 export async function sendDm(conv: Conv, text: string, subject?: string, extra: string[][] = []) {
   await load()
+  if (isOutside(conv)) return void (await sendOutside(conv, text))
   if (!isMail(conv)) {
     const to = peers(conv)
     const tagged = isNotes(conv) ? [me()] : to.filter((p) => p !== me())
@@ -1295,11 +1347,38 @@ export async function sendDm(conv: Conv, text: string, subject?: string, extra: 
   return target
 }
 
+/** An answer to someone outside (§4): a kind 14 to the belfry key with outside-to; the belfry sends it
+ *  on as NIP-17 (or NIP-04 in a conversation they started that way); its 7679 report gives the ticks. */
+async function sendOutside(conv: Conv, text: string) {
+  const pk = belfryNostrKey()
+  if (!pk) throw new Error('This belfry can’t send outside yet.')
+  const theirs = thread(conv).filter((d) => !d.mine && d.outsideId)
+  const last = theirs.at(-1)
+  const mode = last?.outside === 'nip04' ? 'nip04' : 'nip17'
+  const rumor = rumorOf(14, [['p', pk], ['outside-to', outsideKey(conv)], ...(mode === 'nip04' ? [['outside', 'nip04']] : []), ...(last?.outsideId ? [['e', last.outsideId, '', 'reply']] : [])], text)
+  items.set(rumor.id, { rid: rumor.id, conv, from: me(), mine: true, at: rumor.created_at, kind: 14, text, tags: rumor.tags, outside: mode, pending: true })
+  save()
+  try { await deliver(rumor, [pk], true, conv) } catch (e) { items.delete(rumor.id); save(); throw e }
+  if (isLocalOnly()) { const d = items.get(rumor.id); if (d) d.pending = false }
+  save()
+  if (!isLocalOnly()) for (const wait of [5000, 15000, 45000, 120000]) setTimeout(() => void checkReports().then(() => touch()), wait)
+}
+/** An outside answer's report (§4): delivered (a relay took it) or failed, with its code. */
+export const outsideReport = (rid: string) => reports.get(rid)
+const OUT_FAILED: Record<string, string> = {
+  refused: 'The relays refused it.', timeout: 'No relay could be reached.', no_relays: 'They have no relay to send to.',
+  off: 'Messages to people outside are off.', not_member: 'Your account can’t write outside.', inside: 'They are in this belfry: write to them the usual way.',
+  rate: 'Too many messages outside this hour.', nip04: 'This conversation can’t use the old format.', too_big: 'This message is too long.', invalid: 'The belfry couldn’t read this message.',
+}
+/** Fixed words for a failed outside answer's code (never the server's text). */
+export const outsideFailWords = (code?: string) => OUT_FAILED[code ?? ''] ?? 'Not sent.'
+
 /** The bridge's delivery reports (kind 7679) for my e-mails that have none yet. */
 export async function checkReports() {
   const b = await bridge()
   const s = currentSigner()
-  const open = [...[...items.values()].filter((d) => d.mine && d.emailId && ['queued', undefined].includes(reports.get(d.emailId)?.status)).map((d) => d.emailId!), ...channelSends]
+  const open = [...[...items.values()].filter((d) => d.mine && d.emailId && ['queued', undefined].includes(reports.get(d.emailId)?.status)).map((d) => d.emailId!), ...channelSends,
+    ...[...items.values()].filter((d) => d.mine && isOutside(d.conv) && !d.pending && !reports.get(d.rid)).map((d) => d.rid)]
   if (!b || !s || !open.length || isLocalOnly()) return
   const authors = [...new Set([b, belfryNostrKey()].filter(Boolean))] // format 3: belfry.json's key (the same one on a belfry)
   for (const e of await queryAuthed('main', { kinds: [7679], authors, '#r': open.slice(-50) })) {
@@ -1309,8 +1388,8 @@ export async function checkReports() {
       const r = openReportHere(e, e.pubkey)
       if (r.state === 'locked' || r.state === 'error') continue
       const raw = r.state === 'opened' ? r.body : JSON.parse(await s.decrypt(tag(e, 'ephemeral-pubkey')!, e.content))
-      const body = raw as { status: Report['status']; details?: string; smtp_response?: string }
-      reports.set(tag(e, 'r')!, { status: body.status, details: body.details || body.smtp_response || '' })
+      const body = raw as { status: Report['status']; details?: string; smtp_response?: string; code?: string }
+      reports.set(tag(e, 'r')!, { status: body.status, details: body.details || body.smtp_response || body.code || '' })
       if (body.status !== 'queued') channelSends.delete(tag(e, 'r')!)
     } catch { /* not mine */ }
   }
@@ -1360,6 +1439,26 @@ export async function demoMail(sender: string, subject: string, text: string, ve
   const one = generateSecretKey()
   addEvents([finalizeEvent({ kind: 1059, created_at: backdate(), tags: [['p', me()]], content: nip44.v2.encrypt(JSON.stringify(seal), nip44.v2.utils.getConversationKey(one, me())) }, one)])
 }
+
+/** Demo mode only (tests): outside messages on, the demo bridge as the belfry key; returns that key. */
+export function demoOutsideOn() { if (!isLocalOnly()) return ''; const k = getPublicKey(hexToBytes(DEMO_BRIDGE)); demoSetOutside(true, k); touch(); return k }
+/** Demo mode only (tests): FROM (an outside key) writes TEXT, as the belfry hands it to me (§3): a
+ *  kind 14 by the belfry key with outside-from, sealed by the belfry. SEALER: another key seals it (a forgery). */
+export async function demoOutside(from: string, text: string, at = Math.floor(Date.now() / 1000), opts: { nip04?: boolean; sealer?: string; id?: string } = {}) {
+  if (!isLocalOnly()) return
+  const sk = hexToBytes(opts.sealer ?? DEMO_BRIDGE)
+  const rumor = { kind: 14, pubkey: getPublicKey(sk), created_at: at, content: text, tags: [['p', me()], ['outside-from', from], ['outside', opts.nip04 ? 'nip04' : 'nip17'], ['outside-id', opts.id ?? bytesToHex(generateSecretKey())]] } as unknown as NostrEvent
+  rumor.id = getEventHash(rumor)
+  const seal = finalizeEvent({ kind: 13, created_at: at, tags: [], content: nip44.v2.encrypt(JSON.stringify(rumor), nip44.v2.utils.getConversationKey(sk, me())) }, sk)
+  const one = generateSecretKey()
+  addEvents([finalizeEvent({ kind: 1059, created_at: at, tags: [['p', me()]], content: nip44.v2.encrypt(JSON.stringify(seal), nip44.v2.utils.getConversationKey(one, me())) }, one)])
+  return rumor.id
+}
+/** Demo mode only (tests): the belfry's report on my outside answer RID (7679's body, §4). */
+export function demoOutsideReport(rid: string, status: 'delivered' | 'failed', code?: string) { if (isLocalOnly()) { reports.set(rid, { status, details: code ?? '' }); touch() } }
+/** Demo mode only (tests): my last outside answer as it went (its tags), for checking the wire. */
+export const demoLastOutside = () => [...items.values()].filter((d) => d.mine && isOutside(d.conv)).sort((a, b) => b.at - a.at)[0]?.tags
+export const demoLastOutsideRid = () => [...items.values()].filter((d) => d.mine && isOutside(d.conv)).sort((a, b) => b.at - a.at)[0]?.rid
 
 /** Demo mode only (tests): a message from someone new at AT (seconds), as the relay's history or a
  *  key pack would hand it to this device. */

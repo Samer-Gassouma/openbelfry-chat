@@ -1,3 +1,5 @@
+import { OutsidePrivacy, RequestsScreen } from './Outside'
+import { outsideHere } from '../core/outside'
 import { startPrivReceipts } from '../core/privsend'
 import { readReceipts, setReadReceipts, startSettings } from '../core/settings'
 import { MyFace } from './Pending'
@@ -445,6 +447,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   else if (section === 'welcome') view = <WelcomeFlow />
   else if (section === 'channels' && !wide) view = <ChannelList />
   else if (section === 'dm' && a === 'unlock') view = <ShowHowScreen />
+  else if (section === 'dm' && a === 'requests') view = <RequestsScreen />
   else if (section === 'dm' && a && b === 'lock') view = <EncryptionScreen conv={a} />
   else if (section === 'dm' && a) view = <MessageThread conv={a} />
   else if (section === 'dm') view = <MessagesList />
@@ -544,6 +547,7 @@ function Privacy() {
         <h3 className="privacy-sec">This browser</h3>
         <SwitchRow title="Show others when I'm typing" style={{ width: '100%' }} checked={on} onChange={(v) => { setShowMyTyping(v); setOn(v) }} />
         <p className="hint">When this is off, this browser doesn't tell anyone you're typing. You still see when others are.</p>
+        {outsideHere() && <OutsidePrivacy />}
       </div>
     </div>
   )

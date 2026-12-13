@@ -5,6 +5,8 @@
 // my e-mails carry ["receipts","off"] (no picture), and I see no blue on my own messages. Guests keep
 // the setting on this device only.
 import { kvGet, kvSet } from './db'
+import { outsideOn } from './access'
+import { decide, mergePeople, readPeople, type OutsidePeople, type OutsideState } from './outsidecore'
 import { isGuest } from './invite'
 import { reading } from './guestmode'
 import { addEvents, all, dropOutbox, outboxItems, subscribe, touch } from './store'
@@ -24,6 +26,19 @@ export const readReceiptsOff = () => !readReceipts()
 
 const shared = () => !reading() && !isGuest(me())
 const dOf = (e: { tags: string[][] }) => e.tags.find((t) => t[0] === 'd')?.[1]
+
+/** Outside people (message requests): what I decided about each (outsidecore.ts). */
+export const outsidePeople = (): OutsidePeople => readPeople(kept.raw.outside_people)
+/** Accept, Delete (UPTO: the newest of their messages shown) or Block an outside person: kept here
+ *  at once, then my settings event goes out. Block is this one call, so a NIP-51 mute list can be
+ *  added here later without changing the shape (the lead, 13 Dec). */
+export async function decideOutside(key: string, s: OutsideState, upto?: number) {
+  const people = decide(outsidePeople(), key, s, Math.floor(Date.now() / 1000), upto)
+  kept = { ...kept, raw: { ...kept.raw, v: 1, outside_people: people }, at: Math.max(kept.at + 1, Math.floor(Date.now() / 1000)), pending: true }
+  touch()
+  void kvSet(KV, kept)
+  await writePending()
+}
 
 /** Change read receipts: kept here at once, then my settings event goes out (the outbox). */
 export async function setReadReceipts(on: boolean) {
@@ -55,11 +70,17 @@ async function scan() {
     for (const e of all(mine)) {
       if (e.kind !== 30078 || e.pubkey !== mine || e.pending || done.has(e.id) || dOf(e) !== SETTINGS_D) continue
       done.add(e.id)
-      if (e.created_at < kept.at || (e.created_at === kept.at && e.id >= kept.id && kept.id)) continue // an older copy
+      const older = e.created_at < kept.at || (e.created_at === kept.at && e.id >= kept.id && !!kept.id)
+      // an older copy changes nothing, except outside_people: merged per person (vectors/outside-requests.json;
+      // a device that wrote before it saw another's choice must not undo it). Only where outside messages are on.
+      if (older && !outsideOn()) continue
       let raw: unknown
       try { raw = JSON.parse(await currentSigner().decrypt(mine, e.content)) } catch { continue }
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
-      kept = { at: e.created_at, id: e.id, raw: raw as Record<string, unknown> } // newest wins (ties: the lower id, as iOS)
+      const people = mergePeople(readPeople(kept.raw.outside_people), readPeople((raw as Record<string, unknown>).outside_people))
+      const withPeople = (r: Record<string, unknown>) => (Object.keys(people).length ? { ...r, outside_people: people } : r)
+      if (older) { kept = { ...kept, raw: withPeople(kept.raw) }; void kvSet(KV, kept); touch(); continue }
+      kept = { at: e.created_at, id: e.id, raw: withPeople(raw as Record<string, unknown>) } // newest wins (ties: the lower id, as iOS)
       void kvSet(KV, kept)
       touch()
     }

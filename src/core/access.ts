@@ -68,6 +68,10 @@ export async function loadAccessInfo(): Promise<AccessInfo | null> {
       const ra = (doc as { remote_apps?: { bunker?: unknown } }).remote_apps
       remoteBunker = !!ra && typeof ra === 'object' && ra.bunker === true
       try { localStorage.setItem(REMOTE_KEY, remoteBunker ? '1' : '0') } catch { /* private mode */ }
+      // outside messages (docs/outside-messages.md §2): shown only where belfry.json says "outside": {"messages": true}
+      const om = (doc as { outside?: { messages?: unknown } }).outside
+      outsideMsgs = !!om && typeof om === 'object' && om.messages === true
+      try { localStorage.setItem(OUTSIDE_KEY, outsideMsgs ? '1' : '0') } catch { /* private mode */ }
     }
     if (res.ok) setDomains((doc as { domains?: unknown }).domains) // the belfry's names: primary, also, redirects (config.ts)
     if (res.ok) { // members' own agents: agent key → its member's key (absent when there are none)
@@ -142,6 +146,12 @@ let remoteBunker = (() => { try { return localStorage.getItem(REMOTE_KEY) === '1
 export const remoteAppsOn = () => remoteBunker
 /** Tests and the demo only. */
 export function demoSetRemoteApps(on: boolean) { remoteBunker = on }
+const OUTSIDE_KEY = 'belfry-outside-messages'
+let outsideMsgs = (() => { try { return localStorage.getItem(OUTSIDE_KEY) === '1' } catch { return false } })()
+/** belfry.json outside.messages: members can be written to from any Nostr app (off: nothing of it shows). */
+export const outsideOn = () => outsideMsgs
+/** Tests and the demo only: outside messages on, and the belfry's key (the demo's mail bridge). */
+export function demoSetOutside(on: boolean, key?: string) { outsideMsgs = on; if (key) nostrKey = key; listeners.forEach((l) => l()) }
 let agentNames: Record<string, string> = {}
 /** The name an agent's owner gave it (shown before its own profile name), or undefined. */
 export const agentGivenName = (pk: string): string | undefined => agentNames[pk]

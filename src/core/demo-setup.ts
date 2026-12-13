@@ -1,3 +1,5 @@
+import { demoOutsideOn, demoOutside, demoOutsideReport, demoLastOutside, demoLastOutsideRid, threads } from './dm'
+import { outsidePeople } from './settings'
 // Demo / browser-test scaffolding, loaded lazily only when ?backend=demo so production builds
 // never bundle demo fixtures or test helpers into the main entry chunk.
 import { generateSecretKey, getPublicKey } from 'nostr-tools'
@@ -136,7 +138,7 @@ export function installDemo() {
     demoGroup, demoEvent, demoCheckedIn, demoSteward, demoCode, demoApplyStatus, demoCharter, demoSetAgents,
     demoSealed, demoAsk, demoAdded, demoLinked, demoUnlockHere, demoFreshElsewhere,
     __demoTyping: demoTyping, __demoTypingSent: () => demoTypingSent, __demoMe: () => me(),
-    __demoOrder: () => orderContent(), __demoDomains: demoDomains, demoDmAt, demoPersonKey, demoReceipt,
+    __demoOrder: () => orderContent(), __demoDomains: demoDomains, demoDmAt, demoPersonKey, demoReceipt, demoOutsideOn, demoOutside, demoOutsideReport, demoLastOutside, demoLastOutsideRid, __outsidePeople: outsidePeople, __threads: () => threads().map((t) => t.conv),
     __privReceipts: privReceiptsAll, __privSent: privSentAll, __settings: settingsNow, __demoPhoneSettings: demoPhoneSettings,
   })
 }
