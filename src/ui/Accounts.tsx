@@ -11,7 +11,7 @@ import { profiles } from '../core/model'
 import { isGuest } from '../core/invite'
 import { NAME, isOwnDomain, PRIMARY } from '../config'
 import { QrImg } from './QrCode'
-import { accounts, activeId, addAccount, addOtherBelfry, otherBelfries, removeOtherBelfry, switchTo, type Account } from '../core/accounts'
+import { accounts, activeId, addAccount, addOtherBelfry, LOGIN_USER, otherBelfries, removeOtherBelfry, switchTo, type Account } from '../core/accounts'
 import { useVersion } from '../core/store'
 import { signerCalls, signerCallsIn } from '../core/auth'
 import { lastCatchUp, me } from '../core/sync'
@@ -94,7 +94,7 @@ export function AccountsScreen({ link = false }: { link?: boolean } = {}) {
         <p className="hint acct-foot">Each account has its own messages and notifications. One is open at a time.</p>
         <div className="home-card" style={{ marginTop: 18 }}>
           <button className="home-row" onClick={() => setAdding(true)}><span className="row-ico"><PeopleIcon /></span><span className="t"><b>Add an account</b><small>Another belfry, or another you here</small></span><ChevronRightIcon /></button>
-          <button className="home-row" onClick={() => setScanning(true)}><span className="row-ico"><QrIcon /></span><span className="t"><b>Scan an invite</b></span><ChevronRightIcon /></button>
+          <button className="home-row" onClick={() => setScanning(true)}><span className="row-ico"><QrIcon /></span><span className="t"><b>Scan a QR code</b><small>Scan a QR code to join a community or connect an existing account</small></span><ChevronRightIcon /></button>
         </div>
         <div className="home-card" style={{ marginTop: 18 }}>
           <button className="home-row" onClick={() => go('me')}><Avatar pubkey={me()} size={28} /><span className="t"><b>Me</b><small>Profile, sign-in, connections, sign out</small></span><ChevronRightIcon /></button>
@@ -201,7 +201,7 @@ function AddAccountSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (
         <span className="t"><b>Here, with another e-mail</b><small>Another account on {community}. You sign in with its e-mail; this one stays on this browser.</small></span><ChevronRightIcon />
       </button>
       <button className="pick-row" onClick={() => setOther(true)}>
-        <span className="t"><b>Another belfry</b><small>Its address, like example.org. It opens in its own chat, with its own sign-in.</small></span><ChevronRightIcon />
+        <span className="t"><b>Another belfry</b><small>Its address, like yourcommunity.tld. It opens in its own chat, with its own sign-in.</small></span><ChevronRightIcon />
       </button>
     </Sheet>
   )
@@ -209,7 +209,7 @@ function AddAccountSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (
     <Sheet title="Another belfry" onClose={onClose}>
       <Form onSubmit={async (e) => { e.preventDefault(); setError(''); try { await addOtherBelfry(address); onAdded() } catch (x) { setError(plainError(x)) } }}>
         <label className="field"><span>Its address</span>
-          <input className="input" autoFocus inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="example.org" value={address} onChange={(e) => { setAddress(e.target.value); setError('') }} /></label>
+          <input className="input" autoFocus inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="yourcommunity.tld" value={address} onChange={(e) => { setAddress(e.target.value); setError('') }} /></label>
         {error && <p className="error">{error}</p>}
         <button className="btn" disabled={!address.trim()}>Add</button>
         <p className="hint" style={{ marginTop: 10 }}>It shows in Accounts; a tap opens its chat. Nothing of {PRIMARY} goes there.</p>
@@ -225,6 +225,18 @@ export function inviteFromScan(text: string): string | null {
   if (u.protocol !== 'https:' || !/^chat\.[a-z0-9.-]+$/i.test(u.hostname)) return null
   if (!/^#\/join\/[A-Za-z0-9_-]{8,200}$/.test(u.hash)) return null
   return `https://${u.hostname.toLowerCase()}/${u.hash}`
+}
+
+/** The username a scanned account QR names (https://chat.<one of this belfry's names>/login/<username>,
+ *  what Link your phone shows), else null. Nothing else of the text is used (its #l= secret neither). */
+export function accountFromScan(text: string): string | null {
+  let u: URL
+  try { u = new URL(text.trim()) } catch { return null }
+  const host = u.hostname.toLowerCase()
+  if (u.protocol !== 'https:' || u.port || !host.startsWith('chat.') || !isOwnDomain(host.slice(5))) return null
+  const m = /^\/login\/([^/]+)\/?$/.exec(u.pathname)
+  const user = m ? m[1].toLowerCase() : ''
+  return LOGIN_USER.test(user) ? user : null
 }
 
 function ScanInviteSheet({ onClose }: { onClose: () => void }) {
@@ -246,6 +258,8 @@ function ScanInviteSheet({ onClose }: { onClose: () => void }) {
           if (stopped) return
           const text = await read()
           const link = text ? inviteFromScan(text) : null
+          const account = text && !link ? accountFromScan(text) : null
+          if (account) { stopped = true; addAccount(account); return }
           if (link) {
             stopped = true
             if (new URL(link).origin === location.origin) { location.hash = new URL(link).hash; onClose() } else location.assign(link)
@@ -260,14 +274,14 @@ function ScanInviteSheet({ onClose }: { onClose: () => void }) {
     return () => { stopped = true; clearTimeout(timer); stream?.getTracks().forEach((t) => t.stop()) }
   }, [onClose])
   return (
-    <Sheet title="Scan an invite" onClose={onClose}>
+    <Sheet title="Scan a QR code" onClose={onClose}>
       <div className={'scan-box ' + (state === 'bad' ? 'on' : state)}>
         <video ref={video} playsInline muted />
         {state === 'starting' && <p className="scan-note">Starting the camera…</p>}
         {state === 'off' && <p className="scan-note">The camera isn’t available. Open the invite link instead.</p>}
         {(state === 'on' || state === 'bad') && <span className="scan-frame" aria-hidden="true" />}
       </div>
-      {state === 'bad' && <p className="hint" role="status">That code isn’t a belfry invite.</p>}
+      {state === 'bad' && <p className="hint" role="status">That code isn’t a belfry invite or account.</p>}
     </Sheet>
   )
 }

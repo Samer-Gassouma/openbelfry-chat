@@ -107,9 +107,12 @@ export function switchTo(id: string) {
   reload()
 }
 
+/** A username as an account QR names it (chat.<domain>/login/<username>; Join.tsx's rule). */
+export const LOGIN_USER = /^[a-z0-9](?:[a-z0-9._-]{0,28}[a-z0-9])?$/
 /** A new, empty account slot (its own IndexedDB): the reload shows this belfry's sign-in. No
- *  pending invite, guest note or draft of the one before comes along. */
-export function addAccount() {
+ *  pending invite, guest note or draft of the one before comes along. LOGIN_AS (a scanned account
+ *  QR): its Log in opens with <username>@<domain> filled in. */
+export function addAccount(loginAs = '') {
   const cur = active()
   if (!accounts().some((a) => a.id === cur.id)) write(REG, [...accounts(), cur])
   snapshot(cur.id)
@@ -117,7 +120,10 @@ export function addAccount() {
   const id = 'a' + Date.now().toString(36)
   write(REG, [...accounts(), { id, db: `${LEGACY_DB}-${id}` }])
   setActive(id)
-  reload()
+  if (!LOGIN_USER.test(loginAs)) return reload()
+  chan?.postMessage({ active: activeId() })
+  location.hash = '#/login/' + loginAs
+  location.reload()
 }
 
 const dropDb = (name: string) => new Promise<void>((r) => { try { const q = indexedDB.deleteDatabase(name); q.onsuccess = q.onerror = q.onblocked = () => r() } catch { r() } })

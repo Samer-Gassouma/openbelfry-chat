@@ -273,14 +273,14 @@ export function MessageThread({ conv }: { conv: Conv }) {
             const t = 'd' in r ? r.d.at * 1000 : r.l.at
             const dd = fmtDay(new Date(t))
             const sep = dd !== day ? (day = dd) : ''
-            if ('l' in r) { shareRun = undefined; return <div key={r.l.id} className="dm-item seal-item">{sep && <div className="day">{sep}</div>}<DeviceLineRow conv={conv} l={r.l} onShare={onShare} /></div> }
+            if ('l' in r) { shareRun = undefined; return <div key={r.l.id} className="dm-item seal-item">{sep && <div className="day" role="separator"><span>{sep}</span></div>}<DeviceLineRow conv={conv} l={r.l} onShare={onShare} /></div> }
             const d = r.d
             const body = d.opening ? <OpeningItem d={d} /> : r.files.length ? <FilesItem files={r.files} caption={r.caption} /> : <DmItem d={d} head={mail ? title : ''} />
             // §8: a shared history sits in its sharer's block (a left rule), one line above it
             const by = sharedBy(d.rid)
             const opens = !!by && by !== shareRun
             shareRun = by
-            const item = <div key={d.rid} className={'dm-item' + (d.mine ? ' mine' : '') + (by ? ' seal-shared' : '')}>{sep && <div className="day">{sep}</div>}{body}</div>
+            const item = <div key={d.rid} className={'dm-item' + (d.mine ? ' mine' : '') + (by ? ' seal-shared' : '')}>{sep && <div className="day" role="separator"><span>{sep}</span></div>}{body}</div>
             // encrypted/not-before: one line where the unencrypted messages end (format 3)
             if (firstEnc !== undefined && !notBeforeShown && d.at >= firstEnc && clearBefore) { notBeforeShown = true; return <Fragment key={d.rid}><div className="dm-item seal-item"><div className="not-before" role="note">Messages after this are encrypted. Earlier ones are not.</div></div>{item}</Fragment> }
             return opens ? <Fragment key={d.rid}><div className="dm-item seal-item"><SharedByLine who={by} /></div>{item}</Fragment> : item
