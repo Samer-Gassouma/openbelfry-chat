@@ -117,6 +117,27 @@ export function setCommunityRelay(relays: unknown) {
   location.reload()
 }
 
+// The console (belfry.<domain>; the lead 2026-12-14: pass.<domain> is retired): belfry.json `console`,
+// taken only as https:// on one of this belfry's own hosts, origin only; kept per page host. Until then,
+// or when it gives nothing usable: belfry.<domain>, as before.
+const CONSOLE_KEY = 'belfry-console:' + DOMAIN
+/** RAW as this belfry's console origin (https, one of its own hosts, no port/path/query), else ''. */
+export function cleanConsole(raw: unknown): string {
+  if (typeof raw !== 'string' || raw.length > 300) return ''
+  let u: URL
+  try { u = new URL(raw.trim()) } catch { return '' }
+  if (u.protocol !== 'https:' || u.port || u.username || u.password || u.search || u.hash || (u.pathname !== '/' && u.pathname !== '')) return ''
+  return isOwnHost(u.hostname) ? `https://${u.hostname.toLowerCase()}` : ''
+}
+let consoleUrl = (() => { try { return cleanConsole(localStorage.getItem(CONSOLE_KEY) ?? '') } catch { return '' } })()
+/** The console's origin, for links (Settings rows marked with a globe). */
+export const consoleOrigin = () => consoleUrl || `https://belfry.${DOMAIN}`
+/** belfry.json's console (read by access.ts after setDomains); an unreadable belfry.json never calls this. */
+export function setConsole(raw: unknown) {
+  consoleUrl = cleanConsole(raw)
+  try { if (consoleUrl) localStorage.setItem(CONSOLE_KEY, consoleUrl); else localStorage.removeItem(CONSOLE_KEY) } catch { /* private mode */ }
+}
+
 export const BELFRY = {
   domain: DOMAIN,
   apps: `https://apps.${DOMAIN}`, // Keycast: sign-in, bunker

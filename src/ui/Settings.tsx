@@ -11,7 +11,7 @@
 import { replaceHash } from '../core/nav'
 import { useEffect, useState, type ReactNode } from 'react'
 import { loadMembership, membership, RequestFailed, requestCount, saveMembership } from '../core/requests'
-import { BELFRY, NAME, PRIMARY } from '../config'
+import { NAME, PRIMARY, consoleOrigin, ownOrigin } from '../config'
 import { isBelfryAdmin } from '../core/people'
 import { ADMIN, MEMBER, holders, loadRoles, memberKeys, otherCounts, roleById, roles, type Role } from '../core/roles'
 import { useVersion } from '../core/store'
@@ -24,8 +24,6 @@ import { ChevronRightIcon, GlobeIcon, HashIcon, ImageIcon, InboxIcon, LinkIcon, 
 import { PlusIcon, RoleForm } from './RolePicker'
 import { ChannelsPanel } from './Categories'
 
-/** belfry.<domain>: the console, where the rest of the settings live today. */
-const CONSOLE = BELFRY.api.replace(/\/api(\/v1)?$/, '').replace('//pass.', '//belfry.')
 
 type Section = { id: string; label: string; icon: ReactNode; sub?: () => string; href?: string; to?: string }
 const KeyIcon = () => <svg className="ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4" /><path d="m11 12 9-9M16 7l3 3M14 9l2 2" /></svg>
@@ -149,7 +147,7 @@ function SettingsList({ community }: { community: string }) {
             </nav>
           </div>
         ))}
-        <p className="hint" style={{ fontSize: 13 }}>Rows marked <GlobeIcon /> open on {CONSOLE.replace(/^https:\/\//, '')}, the belfry’s console.</p>
+        <p className="hint" style={{ fontSize: 13 }}>Rows marked <GlobeIcon /> open on {consoleOrigin().replace(/^https:\/\//, '')}, the belfry’s console.</p>
       </div>
     </div>
   )
@@ -159,7 +157,7 @@ function NavItem({ it, on = false, replace = false }: { it: Section; on?: boolea
   const sub = it.sub?.() ?? ''
   if (it.href) {
     return (
-      <a className="act settings-row" href={CONSOLE + it.href} target="_blank" rel="noreferrer">
+      <a className="act settings-row" href={consoleOrigin() + it.href} target="_blank" rel="noreferrer">
         {it.icon}<span className="t">{it.label}</span>{sub && <span className="v">{sub}</span>}<GlobeIcon />
       </a>
     )
@@ -252,7 +250,7 @@ function MembershipPanel({ wide = false }: { wide?: boolean }) {
         </div>
       )}
       {error && <div className="error" role="alert">{error}</div>}
-      <p className="hint" style={{ fontSize: 13 }}>People ask to join on <a href={`${BELFRY.pass}/apply`} target="_blank" rel="noreferrer">{BELFRY.pass.replace(/^https:\/\//, '')}/apply</a>; their requests show at the top of <button className="link" onClick={() => go('members')}>Members</button>.</p>
+      <p className="hint" style={{ fontSize: 13 }}>People ask to join on <a href={`${ownOrigin()}/apply`} target="_blank" rel="noreferrer">{ownOrigin().replace(/^https:\/\//, '')}/apply</a>; their requests show at the top of <button className="link" onClick={() => go('members')}>Members</button>.</p>
     </section>
   )
 }

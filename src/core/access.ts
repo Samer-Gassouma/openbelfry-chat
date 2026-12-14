@@ -1,7 +1,7 @@
 import { finalizeEvent, generateSecretKey, nip44, type NostrEvent } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
-import { ACCESS, DISCOVERY, PLACE, setCommunityRelay, setDomains } from '../config'
+import { ACCESS, DISCOVERY, PLACE, setCommunityRelay, setConsole, setDomains } from '../config'
 import { kvGet, kvSet } from './db'
 import { setBranding } from './branding'
 import { all, type Ev } from './store'
@@ -74,6 +74,7 @@ export async function loadAccessInfo(): Promise<AccessInfo | null> {
       try { localStorage.setItem(OUTSIDE_KEY, outsideMsgs ? '1' : '0') } catch { /* private mode */ }
     }
     if (res.ok) setDomains((doc as { domains?: unknown }).domains) // the belfry's names: primary, also, redirects (config.ts)
+    if (res.ok) setConsole((doc as { console?: unknown }).console) // the console's address (pass.<domain> retired)
     if (res.ok) setCommunityRelay((doc as { relays?: unknown }).relays) // the members-only relay (SRV-78; may reload once)
     if (res.ok) { // members' own agents: agent key → its member's key (absent when there are none)
       belfryAgents = doc.agents && typeof doc.agents === 'object' ? doc.agents : {}
