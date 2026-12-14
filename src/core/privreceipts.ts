@@ -8,7 +8,7 @@
 //     conversation's messages are still being read, then is dropped)
 //   - only from a participant (a private group: a member), never shown, never unread
 import { kvGet, kvSet } from './db'
-import { mergeReceipt, receiptOf, type Receipt } from './receiptscore'
+import { isNotesReceipt, mergeReceipt, receiptOf, type Receipt } from './receiptscore'
 import { touch } from './store'
 
 export const PRIV_RECEIPT_KIND = 8576
@@ -71,7 +71,7 @@ export function takePeopleReceipt(rumor: { id: string; pubkey: string; created_a
   people.delete(me)
   // Notes to myself (MSG-106, receipts.md §3): mine only, counted per device (the signer of its seal);
   // format 1 names no device: none, as before
-  if (!people.size) { if (rumor.pubkey === me && dev && /^[0-9a-f]{64}$/.test(dev)) { put('n:' + me, dev, rumor.created_at, r); save() } return }
+  if (!people.size) { if (isNotesReceipt(rumor.pubkey, rumor.tags, me) && dev && /^[0-9a-f]{64}$/.test(dev)) { put('n:' + me, dev, rumor.created_at, r); save() } return }
   const conv = 'n:' + [...people].sort().join(',')
   if (known(conv)) { put(conv, rumor.pubkey, rumor.created_at, r); save(); return }
   if (rumor.created_at < nowS() - WAIT_KEEP) return

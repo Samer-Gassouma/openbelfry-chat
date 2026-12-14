@@ -41,6 +41,7 @@ import { Avatar, Btn, up, fmtDay, fmtTime, go, Sheet, Form, PersonName, useNow, 
 import { placesOn } from './Places'
 import { useCommunityName } from './community'
 import { MarkButton, dayOf, receiptsPart, sendPart, timeOf, type MarkInfo, type StepRow } from './Sending'
+import { markFor, notesDevices } from '../core/receiptscore'
 import { privEverWrote, privReceiptsIn, privWhenReached } from '../core/privreceipts'
 import { manualTries } from '../core/sync'
 import { useTyping, WritingBubble, writingListWords, writingWords } from './Typing'
@@ -460,15 +461,16 @@ function DmState({ d, r, group }: { d: Dm; r?: ReturnType<typeof report>; group?
 function notesTicks(d: Dm, sentRow: StepRow, arrived: StepRow): Omit<MarkInfo, 'what'> {
   const rs = privReceiptsIn(d.conv)
   // only devices on my current list (a removed device, or one a stale list named, never counts)
-  const listed = new Set(devicesOf(me())?.devices ?? [])
-  const devs = d.dev ? Object.keys(rs).filter((k) => k !== d.dev && listed.has(k)) : []
+  // the mark is the shared rule (receiptscore markFor, vectors/receipt-copies.json "notes")
+  const input = { where: 'note' as const, sent: 'ok' as const, at: d.at, others: [], receipts: rs, sent_by: d.dev, my_devices: devicesOf(me())?.devices ?? [] }
+  const devs = notesDevices(input)
   const got = devs.filter((k) => rs[k].delivered >= d.at)
   const shown = devs.filter((k) => typeof rs[k].read === 'number' && (rs[k].read as number) >= d.at)
   if (!devs.length) return { mark: 'one', title: 'At the belfry', steps: [sentRow, arrived] }
   const first = (ks: string[], w: 'd' | 'r') => Math.min(...ks.map((k) => privWhenReached(d.conv, k, d.at, w) ?? d.at)) * 1000
   const dStep: StepRow = got.length ? { label: 'On another of your devices', done: true, at: first(got, 'd') } : { label: 'On another of your devices' }
   const rStep: StepRow = shown.length ? { label: 'Shown on another of your devices', done: true, at: first(shown, 'r') } : { label: 'Shown on another of your devices' }
-  const mark = shown.length ? 'blue' as const : got.length ? 'two' as const : 'one' as const
+  const mark = markFor(input) as 'blue' | 'two' | 'one'
   return { mark, title: mark === 'blue' ? 'Shown on another device' : mark === 'two' ? 'On another device' : 'At the belfry', steps: [sentRow, arrived, dStep, rStep] }
 }
 

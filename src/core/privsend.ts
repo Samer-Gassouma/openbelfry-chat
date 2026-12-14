@@ -18,7 +18,7 @@ import { reading } from './guestmode'
 import { group } from './model'
 import { PRIV_RECEIPT_KIND, loadPrivReceipts, privReceiptsIn } from './privreceipts'
 import { myReceipt } from './receipts'
-import { RECEIPTS_MAX_MEMBERS, mergeReceipt, privReceiptTags, receiptMovesForward, type Receipt } from './receiptscore'
+import { RECEIPTS_MAX_MEMBERS, mergeReceipt, notesReceiptFor, privReceiptTags, receiptMovesForward, type Receipt } from './receiptscore'
 import { ownMark, readReady } from './readstate'
 import { all, subscribe } from './store'
 import { enqueue, me } from './sync'
@@ -48,14 +48,8 @@ function peopleReceipt(conv: string): Receipt {
 
 /** Notes to myself: the notes another device of mine sealed that this device has, and has shown. */
 function notesReceipt(conv: string): Receipt {
-  const here = encDevice(), mark = notesShownHere() // shown here, not the shared read mark
-  let delivered = 0, read = 0
-  for (const d of thread(conv)) {
-    if (!d.dev || d.dev === here || d.pending || d.opening || (d.kind !== 14 && d.kind !== 15)) continue
-    if (d.at > delivered) delivered = d.at
-    if (d.at <= mark && d.at > read) read = d.at
-  }
-  return { delivered, read, threads: {} }
+  const notes = thread(conv).filter((d) => !d.pending && !d.opening && (d.kind === 14 || d.kind === 15)).map((d) => ({ at: d.at, device: d.dev }))
+  return notesReceiptFor(encDevice() || '', notesShownHere(), notes) ?? { delivered: 0, read: 0, threads: {} }
 }
 
 /** The conversations I write a receipt for now, with what this device knows there. */

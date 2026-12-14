@@ -25,16 +25,57 @@ export interface MarkInput {
   receipts?: Record<string, Receipt>
   /** my own read receipts are off (§5): no blue on my messages */
   my_receipts_off?: boolean
+  /** a note to myself (MSG-106): the device that sealed it; receipts are then keyed by device */
+  sent_by?: string
+  /** a note: the devices on my current list (a removed device never counts; empty = none); absent = all */
+  my_devices?: string[]
   /** an e-mail: the belfry's 7679 status and who opened it (8577), by address */
   email?: { status?: 'queued' | 'delivered' | 'delayed' | 'failed'; recipients: string[]; opened?: string[] }
 }
 
 export const RECEIPTS_MAX_MEMBERS = 100
 
+/** My other devices that answered a note (MSG-106, receipts.md §3): never the sending device; only
+ *  listed devices when the list is given. No sending device known: none. */
+export function notesDevices(m: Pick<MarkInput, 'receipts' | 'sent_by' | 'my_devices'>): string[] {
+  if (!m.sent_by) return []
+  const listed = m.my_devices && new Set(m.my_devices)
+  return Object.keys(m.receipts ?? {}).filter((k) => k !== m.sent_by && (!listed || listed.has(k)))
+}
+
+/** A note's mark (vectors/receipt-copies.json "notes"): any other device showed it → blue, any
+ *  received it → two, else one. My Read receipts setting does not apply. */
+function notesMark(m: MarkInput): Mark {
+  const rs = m.receipts ?? {}
+  const devs = notesDevices(m)
+  if (devs.some((k) => typeof rs[k].read === 'number' && (rs[k].read as number) >= m.at)) return 'blue'
+  return devs.some((k) => rs[k].delivered >= m.at) ? 'two' : 'one'
+}
+
+/** What this device answers in Notes (vectors "send"): delivered = the newest note from my other
+ *  devices, read = the newest of those at or before SHOWN (this device's own on-screen mark, never the
+ *  synced belfry:read). Its own notes and notes of an unknown device are never answered: null. */
+export function notesReceiptFor(myDevice: string, shown: number, notes: { at: number; device?: string | null }[]): Receipt | null {
+  let delivered = 0, read = 0
+  for (const n of notes) {
+    if (!n.device || n.device === myDevice) continue
+    if (n.at > delivered) delivered = n.at
+    if (n.at <= shown && n.at > read) read = n.at
+  }
+  return delivered ? { delivered, read, threads: {} } : null
+}
+
+/** An 8576 rumor is a Notes receipt: written by me, every p is me, no group (h). */
+export function isNotesReceipt(pubkey: string, tags: string[][], me: string): boolean {
+  if (pubkey !== me || tags.some((t) => t[0] === 'h')) return false
+  const ps = tags.filter((t) => t[0] === 'p').map((t) => t[1])
+  return ps.length > 0 && ps.every((p) => p === me)
+}
+
 export function markFor(m: MarkInput): Mark {
   if (m.sent === 'failed') return 'failed'
   if (m.sent === 'queued') return 'clock'
-  if (m.where === 'note') return 'one'
+  if (m.where === 'note') return notesMark(m)
   if (m.where === 'email') {
     const e = m.email
     if (e?.status === 'failed') return 'failed'
