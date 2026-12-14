@@ -48,6 +48,8 @@ export interface Dm {
   text: string
   /** the rumor's tags (kind 14): a shared history (§8) sends the rumor again as it was */
   tags?: string[][]
+  /** format 3: the device that sealed it (Notes to myself: its ticks count my other devices, MSG-106) */
+  dev?: string
   /** it came, or went, sealed (docs/sealed.md): only these are shared with a new device (§8) */
   sealed?: boolean
   /** format 3 (§17.2): an unencrypted message in an encrypted conversation, after its first key: shown marked, never acting */
@@ -364,7 +366,7 @@ function rejudgeClear() {
 
 /** An opened 8576 (receipts.md §3): to privreceipts, never a message, never unread. */
 const knownConv = (conv: string) => { for (const d of items.values()) if (d.conv === conv) return true; return false }
-const privReceipt = (rumor: NostrEvent) => takePeopleReceipt({ id: rumor.id || getEventHash(rumor), pubkey: rumor.pubkey, created_at: rumor.created_at, tags: rumor.tags }, me(), knownConv)
+const privReceipt = (rumor: NostrEvent, dev?: string) => takePeopleReceipt({ id: rumor.id || getEventHash(rumor), pubkey: rumor.pubkey, created_at: rumor.created_at, tags: rumor.tags }, me(), knownConv, dev)
 
 let busy = false
 let oldWaitSince: number | null = null
@@ -407,9 +409,9 @@ async function process() {
           }
           items.delete('p:' + e.id)
           const rumor = o.rumor
-          if (rumor.kind === PRIV_RECEIPT_KIND) privReceipt(rumor) // the device check passed (openEnc), as for a message
+          if (rumor.kind === PRIV_RECEIPT_KIND) privReceipt(rumor, o.dev) // the device check passed (openEnc), as for a message
           else if (rumor.kind === 7 || rumor.kind === 5) reactionRumor(rumor)
-          else { d = await fromRumor(rumor); if (d) d.sealed = true }
+          else { d = await fromRumor(rumor); if (d) { d.sealed = true; d.dev = o.dev } }
         } else if (e.kind === 1059 && e.tags.some((t) => t[0] === 'lb')) {
           // sealed (docs/sealed.md §4): opened with my letterbox key, never by the signer; no key
           // or chain yet: keep the wrap and try again later (not marked seen)
@@ -445,7 +447,7 @@ async function process() {
           const text = s?.decrypt04 ? await s.decrypt04(peer, e.content) : '(an old-style message this app cannot read)'
           d = { rid: e.id, conv: 'n:' + peer, from: e.pubkey, mine: e.pubkey === self, at: e.created_at, kind: 4, text }
         }
-        if (d) { const old = items.get(d.rid); items.set(d.rid, { ...d, mine: d.mine || !!old?.mine, sealed: d.sealed || old?.sealed }) }
+        if (d) { const old = items.get(d.rid); items.set(d.rid, { ...d, mine: d.mine || !!old?.mine, sealed: d.sealed || old?.sealed, dev: d.dev || old?.dev }) }
         markSeen(e)
       } catch (x) {
         if (String(x).includes('timeout')) break // the signer is away: next time
@@ -649,7 +651,13 @@ export function convName(conv: Conv): string {
 export function markRead(conv: Conv) {
   const last = thread(conv).at(-1)?.at ?? 0
   if (last) markReadState('d', conv, last)
+  if (last && isNotes(conv) && last > notesShownHere()) { try { localStorage.setItem(NOTES_SHOWN + me(), String(last)) } catch { /* private mode */ } touch() }
 }
+
+// Notes to myself shown on THIS device (MSG-106: blue = another device showed it): the read state is
+// shared by all my devices (readstate.ts), so this one mark stays on the device
+const NOTES_SHOWN = 'belfry-notes-shown:'
+export const notesShownHere = (): number => { try { return Number(localStorage.getItem(NOTES_SHOWN + me()) || 0) } catch { return 0 } }
 
 // ---- sending ---------------------------------------------------------------------
 
@@ -815,13 +823,30 @@ async function rebuildEnc(rid: string) {
   return true
 }
 
+/** Notes to myself (receipts.md §3, MSG-106): my other devices learn what this one received and showed.
+ *  The same 8576, its one p tag me, format 3 only (a format-1 seal names no device); never off. */
+async function sendNotesReceipt(values: { delivered: number; read: number | 'off' }): Promise<boolean> {
+  if (isLocalOnly() || !!guestInfo() || isGuest(me()) || !encDevice()) return false
+  const rumor = rumorOf(PRIV_RECEIPT_KIND, privReceiptTags([['p', me()]], values), '')
+  let wraps: NostrEvent[]
+  try {
+    if (!isEncConv([me()])) { await formatReady(); if ((await freshFormat()) !== 3) return false }
+    const r = await encryptFor(rumor as unknown as Rumor, [me()], { receipt: true })
+    if (!r) return false
+    wraps = r.events
+  } catch { return false } // held (my list unknown), no key: none now
+  try { for (const w of wraps) await enqueueSigned('main', w, undefined, 'rcpt:' + me()) } catch { return false }
+  return true
+}
+
 /** A private receipt (kind 8576, receipts.md §3) in the people conversation CONV, with VALUES (the
  *  delivered and read values): the same way a message there would go (format 3, version-1 sealed, NIP-17;
  *  a guest: the old way), each copy tagged silent + receipt, a copy to myself. Never held, never a
  *  row: false when it can't go now (a held conversation, the format or the way undecided, no key). */
 export async function sendReceipt(conv: Conv, values: { delivered: number; read: number | 'off' }): Promise<boolean> {
   await load()
-  if (!conv.startsWith('n:') || isNotes(conv)) return false
+  if (isNotes(conv)) return sendNotesReceipt(values)
+  if (!conv.startsWith('n:')) return false
   const to = peers(conv).filter((p) => p !== me())
   if (!to.length) return false
   if ([...held.values()].some((h) => h.conv === conv)) return false // a held conversation sends no receipt
@@ -1234,7 +1259,7 @@ export async function sendDmFiles(conv: Conv, files: { file: File; duration?: nu
     const tags = fileTags(others, sealed, { mime, size: plain.length, name, dim, duration, group })
     const rumor = rumorOf(FILE_KIND, tags, `${BELFRY.blossom.replace(/\/+$/, '')}/${sealed.x}`, nextAt())
     localPlain.set(rumor.id, URL.createObjectURL(file))
-    items.set(rumor.id, { rid: rumor.id, conv, from: me(), mine: true, at: rumor.created_at, kind: 15, text: '', fileTags: tags, file: fileRefOf(rumor) ?? undefined, ...(group ? { group } : {}), pending: true })
+    items.set(rumor.id, { rid: rumor.id, conv, from: me(), mine: true, at: rumor.created_at, kind: 15, text: '', ...(isNotes(conv) && encDevice() ? { dev: encDevice() } : {}), fileTags: tags, file: fileRefOf(rumor) ?? undefined, ...(group ? { group } : {}), pending: true })
     save()
     if (isLocalOnly()) await kvSet('dmfile:' + sealed.x, bytesToHex(sealed.cipher)) // demo: the "storage"
     try {
@@ -1248,7 +1273,7 @@ export async function sendDmFiles(conv: Conv, files: { file: File; duration?: nu
   }
   if (caption.trim()) {
     const rumor = rumorOf(14, [...others.map((p) => ['p', p]), ['group', group!]], caption.trim(), nextAt())
-    items.set(rumor.id, { rid: rumor.id, conv, from: me(), mine: true, at: rumor.created_at, kind: 14, text: caption.trim(), tags: rumor.tags, group, pending: true })
+    items.set(rumor.id, { rid: rumor.id, conv, from: me(), mine: true, at: rumor.created_at, kind: 14, ...(isNotes(conv) && encDevice() ? { dev: encDevice() } : {}), text: caption.trim(), tags: rumor.tags, group, pending: true })
     save()
     await deliver(rumor, to, true, conv)
     if (isLocalOnly()) { const d = items.get(rumor.id); if (d) d.pending = false }
@@ -1298,7 +1323,7 @@ export async function sendDm(conv: Conv, text: string, subject?: string, extra: 
     const to = peers(conv)
     const tagged = isNotes(conv) ? [me()] : to.filter((p) => p !== me())
     const rumor = rumorOf(14, [...tagged.map((p) => ['p', p]), ...extra], text) // (extra: ["preview","none"])
-    items.set(rumor.id, { rid: rumor.id, conv, from: me(), mine: true, at: rumor.created_at, kind: 14, text, tags: rumor.tags, pending: true })
+    items.set(rumor.id, { rid: rumor.id, conv, from: me(), mine: true, at: rumor.created_at, kind: 14, text, tags: rumor.tags, ...(isNotes(conv) && encDevice() ? { dev: encDevice() } : {}), pending: true })
     save()
     try {
       await deliver(rumor, to, true, conv) // saved; the outbox sends it when it can

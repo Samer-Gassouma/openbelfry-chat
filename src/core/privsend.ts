@@ -7,10 +7,12 @@
 //   - debounce 3 s, at most one per conversation per 10 s, never equal to the last one this device
 //     sent there (kept across restarts), raised to what my other devices said ("up to")
 //   - never a new key; a held conversation sends none; one that can't go now is tried at the next change
-//   - conversations with a message from someone else in the last 7 days; Notes: none
+//   - conversations with a message from someone else in the last 7 days; Notes (MSG-106): what this device
+//     received and showed of the notes my other devices wrote (never off: my own devices)
 import { readReceiptsOff } from './settings'
 import { kvGet, kvSet } from './db'
-import { isNotes, sendReceipt, thread, threads } from './dm'
+import { isNotes, notesConv, notesShownHere, sendReceipt, thread, threads } from './dm'
+import { encDevice } from './enc/runtime'
 import { groupEncrypts } from './enc/runtime'
 import { reading } from './guestmode'
 import { group } from './model'
@@ -44,6 +46,18 @@ function peopleReceipt(conv: string): Receipt {
   return { delivered, read, threads: {} }
 }
 
+/** Notes to myself: the notes another device of mine sealed that this device has, and has shown. */
+function notesReceipt(conv: string): Receipt {
+  const here = encDevice(), mark = notesShownHere() // shown here, not the shared read mark
+  let delivered = 0, read = 0
+  for (const d of thread(conv)) {
+    if (!d.dev || d.dev === here || d.pending || d.opening || (d.kind !== 14 && d.kind !== 15)) continue
+    if (d.at > delivered) delivered = d.at
+    if (d.at <= mark && d.at > read) read = d.at
+  }
+  return { delivered, read, threads: {} }
+}
+
 /** The conversations I write a receipt for now, with what this device knows there. */
 function wanted(): Map<string, Receipt> {
   const out = new Map<string, Receipt>()
@@ -55,6 +69,8 @@ function wanted(): Map<string, Receipt> {
     const r = peopleReceipt(t.conv)
     if (r.delivered >= since) out.set(t.conv, r)
   }
+  const nc = notesConv()
+  if (encDevice()) { const r = notesReceipt(nc); if (r.delivered >= since) out.set(nc, r) }
   const groups = new Set<string>()
   for (const e of all(mine)) {
     if ((e.kind !== 9 && e.kind !== 1111) || e.pubkey === mine || e.pending || e.created_at < since) continue
@@ -77,7 +93,7 @@ function raised(conv: string, now: Receipt): Receipt {
   if (others) r = mergeReceipt(others.read === 'off' ? { ...others, read: 0 } : others, r)
   const s = sent[conv]
   if (s) r = mergeReceipt(s.read === 'off' ? { ...s, read: 0 } : s, r)
-  return { ...r, read: off() ? 'off' : r.read, threads: {} } // no thread tags in a private receipt (vectors)
+  return { ...r, read: off() && !isNotes(conv) ? 'off' : r.read, threads: {} } // no thread tags in a private receipt (vectors); Notes: never off
 }
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>()

@@ -1,7 +1,7 @@
 import { plainError } from '../core/net'
 import { readReceiptsOff } from '../core/settings'
 import { BelfryRow, PullHint, usePullToReveal } from './BelfryEvents'
-import { myListDevices } from '../core/enc/runtime'
+import { devicesOf, myListDevices } from '../core/enc/runtime'
 import { NO_PREVIEW, buildPreviewTags, outsideLink, shownFor } from '../core/linkpreview'
 import { encryptedFormat } from '../core/access'
 /** Format 3 (the lead): a people conversation that is, or will be, encrypted: no link previews in it. */
@@ -452,6 +452,26 @@ function DmState({ d, r, group }: { d: Dm; r?: ReturnType<typeof report>; group?
   return <MarkButton info={() => dmMarkInfo(d, r, group)} />
 }
 
+/** Notes to myself (MSG-106, receipts.md §3): my other devices' receipts, per device (the signer of the
+ *  receipt's seal), the device that sealed the note never counting. Two grey = at least one other device
+ *  has it, blue = at least one has shown it (never off: my own devices); one tick while none has, and
+ *  always with one device or a note whose device isn't known (format 1, sent before this). Only devices on my
+ *  current list count. */
+function notesTicks(d: Dm, sentRow: StepRow, arrived: StepRow): Omit<MarkInfo, 'what'> {
+  const rs = privReceiptsIn(d.conv)
+  // only devices on my current list (a removed device, or one a stale list named, never counts)
+  const listed = new Set(devicesOf(me())?.devices ?? [])
+  const devs = d.dev ? Object.keys(rs).filter((k) => k !== d.dev && listed.has(k)) : []
+  const got = devs.filter((k) => rs[k].delivered >= d.at)
+  const shown = devs.filter((k) => typeof rs[k].read === 'number' && (rs[k].read as number) >= d.at)
+  if (!devs.length) return { mark: 'one', title: 'At the belfry', steps: [sentRow, arrived] }
+  const first = (ks: string[], w: 'd' | 'r') => Math.min(...ks.map((k) => privWhenReached(d.conv, k, d.at, w) ?? d.at)) * 1000
+  const dStep: StepRow = got.length ? { label: 'On another of your devices', done: true, at: first(got, 'd') } : { label: 'On another of your devices' }
+  const rStep: StepRow = shown.length ? { label: 'Shown on another of your devices', done: true, at: first(shown, 'r') } : { label: 'Shown on another of your devices' }
+  const mark = shown.length ? 'blue' as const : got.length ? 'two' as const : 'one' as const
+  return { mark, title: mark === 'blue' ? 'Shown on another device' : mark === 'two' ? 'On another device' : 'At the belfry', steps: [sentRow, arrived, dStep, rStep] }
+}
+
 /** The mark of my private message or e-mail, from what this device knows (part 1 of the ticks: the
  *  relay's OK, the belfry's 7679 report, failures; the others' 8576 receipts). */
 export function dmMarkInfo(d: Dm, r?: ReturnType<typeof report>, group?: Dm[]): MarkInfo {
@@ -488,7 +508,7 @@ export function dmMarkInfo(d: Dm, r?: ReturnType<typeof report>, group?: Dm[]): 
     if (o?.status === 'failed') return { mark: 'failed', title: 'Not sent', what: outWhat, steps: [sentRow, arrived, { label: outsideFailWords(o.details), bad: true }], onDiscard: () => void discardDm(d.rid) }
     return { mark: 'one', title: 'Arrived at the belfry', what: outWhat, steps: [sentRow, arrived, { ...relayed, value: 'waiting' }, notRead] }
   }
-  if (note) return { mark: 'one', title: 'At the belfry', what, steps: [sentRow, arrived] }
+  if (note) return { what, ...notesTicks(d, sentRow, arrived) }
   // the others' private receipts (8576, receipts.md §3): Delivered / Read, People in a group conversation
   if (!mail) return { what, ...receiptsPart({ where: 'people', at: d.at, others, members: others.length + 1, name: displayName,
     src: { rs: privReceiptsIn(d.conv), when: (k, at, w) => privWhenReached(d.conv, k, at, w), everWrote: (k) => privEverWrote(d.conv, k) } }, sentRow, arrived) }

@@ -285,7 +285,7 @@ const keyListeners = new Set<() => void>()
 /** Called when new keys arrive (dm.ts reads the messages waiting for them again). */
 export const onEncKeys = (l: () => void) => { keyListeners.add(l) }
 
-export type Opened = { ok: true; rumor: NostrEvent; conv: string } | { ok: false; retry: boolean; state?: 'opening' | 'unreadable'; /** its conversation when its key is here (the placeholder's place) */ conv?: string }
+export type Opened = { ok: true; rumor: NostrEvent; conv: string; /** the device that sealed it (Notes ticks, receipts.md §3) */ dev: string } | { ok: false; retry: boolean; state?: 'opening' | 'unreadable'; /** its conversation when its key is here (the placeholder's place) */ conv?: string }
 const dRead = new Map<string, { at: number; found: boolean }>() // alias → the last complete #d read
 /** An 8572 for me: its rumor when it opens and is accepted; retry when its key or the author's
  *  lists aren't here yet (never marked seen on that, §6). */
@@ -326,7 +326,7 @@ export async function openEnc(e: NostrEvent): Promise<Opened> {
   }
   if (v === 'no') return { ok: false, retry: false }
   noteConv(key.conv, key.at)
-  return { ok: true, rumor: o.rumor as unknown as NostrEvent, conv: key.conv }
+  return { ok: true, rumor: o.rumor as unknown as NostrEvent, conv: key.conv, dev: o.seal.pubkey }
 }
 
 /** Is this people conversation encrypted (§18.6), by its accounts; its first key's date. */

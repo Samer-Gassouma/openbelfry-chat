@@ -61,7 +61,7 @@ function put(conv: string, author: string, c: number, r: Receipt) {
 
 /** An opened 8576 in a people conversation. ME: my key; KNOWN: is there a conversation with these
  *  people (the others, sorted, as dm.ts keys them). Returns whether it was taken in or kept waiting. */
-export function takePeopleReceipt(rumor: { id: string; pubkey: string; created_at: number; tags: string[][] }, me: string, known: (conv: string) => boolean): void {
+export function takePeopleReceipt(rumor: { id: string; pubkey: string; created_at: number; tags: string[][] }, me: string, known: (conv: string) => boolean, dev?: string): void {
   if (done.has(rumor.id)) return
   done.add(rumor.id)
   const r = receiptOf(rumor.tags)
@@ -69,7 +69,9 @@ export function takePeopleReceipt(rumor: { id: string; pubkey: string; created_a
   const people = new Set([rumor.pubkey, ...rumor.tags.filter((t) => t[0] === 'p' && /^[0-9a-f]{64}$/.test(t[1] ?? '')).map((t) => t[1])])
   if (!people.has(me)) return
   people.delete(me)
-  if (!people.size) return // Notes to myself: no receipts
+  // Notes to myself (MSG-106, receipts.md §3): mine only, counted per device (the signer of its seal);
+  // format 1 names no device: none, as before
+  if (!people.size) { if (rumor.pubkey === me && dev && /^[0-9a-f]{64}$/.test(dev)) { put('n:' + me, dev, rumor.created_at, r); save() } return }
   const conv = 'n:' + [...people].sort().join(',')
   if (known(conv)) { put(conv, rumor.pubkey, rumor.created_at, r); save(); return }
   if (rumor.created_at < nowS() - WAIT_KEEP) return
