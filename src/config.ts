@@ -71,6 +71,52 @@ const OWN_HOSTS = ['', 'chat.', 'belfry.', 'pass.', 'apps.', 'preview.']
 /** Is H (a host) this belfry: one of its names or chat./belfry./pass./apps./preview. under one. */
 export const isOwnHost = (h: string) => { const x = h.trim().toLowerCase(); return OWN.some((d) => OWN_HOSTS.some((p) => x === p + d)) }
 
+// The members-only (community) relay (SRV-78, the lead 2026-12-14): belfry.json relays.community, taken
+// only as wss:// on one of this belfry's own names (OWN, or under one), kept per page host so the first
+// paint uses it; a changed value reloads the page once (access.ts → setCommunityRelay); the first value a
+// device keeps is used from its next load, without a reload (but on an older name: one reload). Until belfry.json
+// is read, or when it gives nothing usable: wss://relay.members.<page host> (relay.<domain> becomes an open
+// relay), except on an older name of a belfry (its primary differs): wss://relay.<that name>. A test
+// build (VITE_TEST_RELAYS) also takes ws:// on the page's own host. VITE_MAIN_RELAY overrides all of it.
+const RELAY_KEY = 'belfry-community-relay:' + DOMAIN
+const relayTests = env.VITE_TEST_RELAYS === '1'
+const relayFromDiscovery = THEME_IS_BELFRY && !env.VITE_MAIN_RELAY && (fromPage || relayTests)
+/** RAW as a community relay URL of this belfry (normalised: scheme and host[:port], no path), else ''. */
+export function cleanRelay(raw: unknown, own: string[] = OWN): string {
+  if (typeof raw !== 'string' || raw.length > 300) return ''
+  let u: URL
+  try { u = new URL(raw.trim()) } catch { return '' }
+  if (!(u.protocol === 'wss:' || (relayTests && u.protocol === 'ws:'))) return ''
+  if (u.username || u.password || u.search || u.hash || (u.pathname !== '/' && u.pathname !== '')) return ''
+  const h = u.hostname.toLowerCase()
+  const ok = own.some((d) => h === d || h.endsWith('.' + d)) || (relayTests && typeof location !== 'undefined' && h === location.hostname.toLowerCase())
+  return ok ? `${u.protocol}//${u.host.toLowerCase()}` : ''
+}
+const relayFallback = () => (domains && domains.primary !== pageDomain ? `wss://relay.${DOMAIN}` : `wss://relay.members.${DOMAIN}`)
+function storedRelay(): string {
+  if (!relayFromDiscovery) return ''
+  try { return cleanRelay(localStorage.getItem(RELAY_KEY) ?? '') } catch { return '' }
+}
+const cachedRelay = storedRelay()
+const communityRelay = env.VITE_MAIN_RELAY || cachedRelay || relayFallback()
+/** belfry.json's relays (read by access.ts after setDomains): the community relay in use changes only by
+ *  a reload, once; an unreadable belfry.json never calls this. */
+export function setCommunityRelay(relays: unknown) {
+  if (!relayFromDiscovery) return
+  const v = cleanRelay(relays && typeof relays === 'object' ? (relays as { community?: unknown }).community : undefined)
+  try { if (v) localStorage.setItem(RELAY_KEY, v); else localStorage.removeItem(RELAY_KEY) } catch { return /* private mode: stay */ }
+  const next = v || relayFallback()
+  if (next === communityRelay) return
+  // the first answer this device keeps is used from the next load, quietly (both names are one store,
+  // the lead): no reload, except on an older name, whose fallback before its domains were known
+  // (relay.members.<older name>) isn't served
+  if (!cachedRelay && !(domains && domains.primary !== pageDomain)) return
+  // once per value in this tab: a belfry.json that keeps changing never loops
+  const once = 'belfry-relay-reloaded:' + next
+  try { if (sessionStorage.getItem(once)) return; sessionStorage.setItem(once, '1') } catch { return }
+  location.reload()
+}
+
 export const BELFRY = {
   domain: DOMAIN,
   apps: `https://apps.${DOMAIN}`, // Keycast: sign-in, bunker
@@ -79,7 +125,7 @@ export const BELFRY = {
   api: THEME_IS_BELFRY ? `https://belfry.${DOMAIN}/api/v1` : `https://pass.${DOMAIN}/api`,
   shop: `https://shop.${DOMAIN}`, // invite pages and payment
   groupsRelay: env.VITE_GROUPS_RELAY || `wss://groups-relay.${DOMAIN}`, // NIP-29 (zooid)
-  mainRelay: env.VITE_MAIN_RELAY || `wss://relay.${DOMAIN}`, // profiles, calendar (rnostr)
+  mainRelay: communityRelay, // the members-only relay: profiles, calendar, DMs (rnostr; above)
   blossom: env.VITE_BLOSSOM || `https://blossom.${DOMAIN}`, // VITE_BLOSSOM: tests only (a local stub)
   bunkerRelay: `wss://bunker.${DOMAIN}`,
 }
