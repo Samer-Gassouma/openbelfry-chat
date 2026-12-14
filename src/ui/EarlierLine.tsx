@@ -3,7 +3,7 @@
 // an encrypted conversation. It can't know which conversation a message it can't open belongs to
 // (the alias hides it: the lead's ruling), so it speaks generally.
 import { useEffect, useState } from 'react'
-import { addedDevices, answerDevice, goneOk, listWarnings, askForEarlier, askedNow, olderDevices, sharedByNow, shareWith, unresolvedCount, type AddedDevice } from '../core/enc/runtime'
+import { addedDevices, answerDevice, goneOk, listWarnings, askForEarlier, askedNow, canAskForEarlier, olderDevices, sharedByNow, shareWith, unresolvedCount, type AddedDevice } from '../core/enc/runtime'
 import { displayName } from '../core/model'
 import { RemoveSheet } from './WhoCanRead'
 import { missingLetterboxes, mySessions, type SessionRow } from '../core/sealedrt'
@@ -37,7 +37,7 @@ export function EarlierLine({ where }: { where: 'list' | 'thread' }) {
   const names = [...new Set(older.map(name).filter(Boolean))]
   const unnamed = names.length < older.length
   const asked = askedNow()
-  if (asked) return (
+  if (asked && !canAskForEarlier()) return (
     <div className="enc-line" role="status">
       <b>Asked your other devices</b>
       <span>Earlier messages arrive here when {names.length && !unnamed ? listOf(names, 'or') : 'one of your other devices'} is next open.</span>

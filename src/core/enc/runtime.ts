@@ -18,7 +18,7 @@ import { belfryGroupsKey, belfryNostrKey, encryptedFormat, loadAccessInfo, onAcc
 import { kvGet, kvSet } from '../db'
 import { addEvents, all, latestCreatedAt, outboxItems, recheck, setRefuse, subscribe } from '../store'
 import { allGroups, group as groupOf, setEncryptedHere } from '../model'
-import { connectionOf, enqueueSigned, me, onOutbox, queryPaged, setEncryptsFiles, setExtraGroupsFilters, setExtraMainFilters, setGroupWrap, setPagedMainFilters } from '../sync'
+import { connectionOf, enqueueSigned, me, onOutbox, queryPaged, setEncryptsFiles, setExtraGroupsFilters, setExtraMainFilters, setGroupWrap, setPagedMainFilters, syncMark } from '../sync'
 import * as E from './core'
 
 let device: { secret: Uint8Array; pub: string } | null = null
@@ -69,9 +69,14 @@ function noteConv(conv: string, at: number) {
 }
 function holdKey(r: KeyRec) {
   const had = keys.get(r.K)
-  if (had) { // §17.12: the first valid declaration of a K fixes its people; only "unconfirmed" may clear
-    if (had.unconfirmed && !r.unconfirmed) delete had.unconfirmed
-    return false
+  if (had) { // §17.12: the first valid declaration of a K fixes its people; unconfirmed may clear or live envelope upgrade pack metadata
+    let updated = false
+    if (had.unconfirmed && !r.unconfirmed) { delete had.unconfirmed; updated = true }
+    if (had.unconfirmedGroup && !r.unconfirmedGroup) { delete had.unconfirmedGroup; updated = true }
+    if (!had.mine && r.mine) { had.mine = true; updated = true }
+    if (!had.lists && r.lists) { had.lists = r.lists; updated = true }
+    if (!had.claimed && r.claimed) { had.claimed = r.claimed; updated = true }
+    return updated
   }
   keys.set(r.K, r)
   byAlias.set(E.alias(r.K, me()), r.K)
@@ -106,16 +111,21 @@ function want(accounts: string[]) {
 const belfry = () => belfryNostrKey()
 
 // the review's P2.5: what is known of a list counts only after one complete read of it on this connection
-const listsRead = new Map<string, number>() // account → the connection it was last read whole on
-const readOnThisConnection = (a: string) => listsRead.get(a) === connectionOf('main')
+const listsRead = new Map<string, { conn: number; at: number }>() // account → connection + read timestamp (s)
+const readOnThisConnection = (a: string, afterEventAt?: number) => {
+  const r = listsRead.get(a)
+  if (!r || r.conn !== connectionOf('main')) return false
+  return afterEventAt === undefined ? true : r.at > afterEventAt + E.SKEW
+}
 /** Read ACCOUNTS' lists whole; true when the read completed (they count as known on this connection). */
 async function readLists(accounts: string[], ms: number): Promise<boolean> {
   if (!belfry() || !accounts.length) return false
   const conn = connectionOf('main')
   const got = await queryPaged('main', [{ kinds: [E.LIST], authors: [belfry()], '#p': accounts }], ms, 20, ms).catch(() => null)
-  if (!got) return false
+  if (!got || connectionOf('main') !== conn) return false
   addEvents(got)
-  for (const a of accounts) listsRead.set(a, conn)
+  const at = Math.floor(Date.now() / 1000)
+  for (const a of accounts) listsRead.set(a, { conn, at })
   return true
 }
 
@@ -144,12 +154,23 @@ export function listedHere(): 'yes' | 'not_yet' | 'held' | 'full' {
   return Date.now() - startedAt < 60_000 ? 'not_yet' : 'held' // §3: "isn't set up for encrypted messages yet" after 60 s
 }
 
+function encSince(m: string): number {
+  // Never advance since from an incomplete pre-EOSE flush (avoids mid-sync resubscribe truncating history)
+  if (!syncMark('main')) return 0
+  const nowS = Math.floor(Date.now() / 1000)
+  const latest = latestCreatedAt((e) => e.kind >= E.KEY && e.kind <= E.PACK && !e.tags.some((t) => t[0] === 'h') && e.tags.some((t) => t[0] === 'p' && t[1] === m))
+  return Math.max(0, Math.min(latest, nowS) - 3600)
+}
+function listAccounts(m: string): string[] {
+  const others = [...new Set([...partners, ...wanted])].filter((a) => a !== m).slice(0, 200)
+  return [m, ...others]
+}
 function filters(): Filter[] {
   if (!device || !belfry()) return []
   const m = me()
-  const since = Math.max(0, latestCreatedAt((e) => e.kind >= E.KEY && e.kind <= E.PACK && !e.tags.some((t) => t[0] === 'h') && e.tags.some((t) => t[0] === 'p' && t[1] === m)) - 3600) // §17.11: ordinary catch-up (people only, excludes private-group #h)
+  const since = encSince(m) // §17.11: ordinary catch-up (people only, excludes private-group #h)
   return [
-    { kinds: [E.LIST], authors: [belfry()], '#p': [...new Set([m, ...partners, ...wanted])] },
+    { kinds: [E.LIST], authors: [belfry()], '#p': listAccounts(m) },
     { kinds: [E.KEY, E.MSG, E.PACK], '#p': [m], since },
     { kinds: [E.ASK, E.ANSWER], '#p': [m] },
   ]
@@ -207,14 +228,18 @@ async function startEncNow(clientSecret: string) {
   sharedBy = (await kvGet<{ device: string; at: number }>(KV_SHARED).catch(() => undefined)) ?? null
   setExtraMainFilters(filters, 'enc')
   // belfry.json: the belfry key (who signs lists) and the format; its filters again once known
-  onAccessInfo(() => { setExtraMainFilters(filters, 'enc'); void checkRemoved() })
+  onAccessInfo(() => { setExtraMainFilters(filters, 'enc'); recheck(); void checkRemoved() })
   void loadAccessInfo()
-  // read whole after each EOSE: the lists, and keys, messages and packs for me (the review's P2.6)
+  // read whole after each EOSE: the lists, and keys, messages, packs, asks and answers for me (the review's P2.6)
   setPagedMainFilters(() => {
     if (!device || !belfry()) return []
     const m = me()
-    const since = Math.max(0, latestCreatedAt((e) => e.kind >= E.KEY && e.kind <= E.PACK && !e.tags.some((t) => t[0] === 'h') && e.tags.some((t) => t[0] === 'p' && t[1] === m)) - 3600)
-    return [{ kinds: [E.LIST], authors: [belfry()], '#p': [...new Set([m, ...partners])] }, { kinds: [E.KEY, E.MSG, E.PACK], '#p': [m], since }]
+    const since = encSince(m)
+    return [
+      { kinds: [E.LIST], authors: [belfry()], '#p': listAccounts(m) },
+      { kinds: [E.KEY, E.MSG, E.PACK], '#p': [m], since },
+      { kinds: [E.ASK, E.ANSWER], '#p': [m] },
+    ]
   }, 'enc')
   // my new key's envelopes: confirmed once the outbox says they are out (P2.1)
   onOutbox((_item, ev) => {
@@ -298,15 +323,17 @@ export async function openEnc(e: NostrEvent): Promise<Opened> {
   if (!K) {
     // its envelopes, asked by #d once a minute whatever came live (a forged empty one never stops it)
     const r = dRead.get(d)
-    if (!r || Date.now() - r.at > 60_000) {
+    const cooldown = r?.found ? 60_000 : 5_000
+    if (!r || Date.now() - r.at > cooldown) {
       dRead.set(d, { at: Date.now(), found: r?.found ?? false })
       void queryPaged('main', [{ kinds: [E.KEY], '#p': [me()], '#d': [d] }], 5000).then((got) => {
-        if (!got) return
+        if (!got) { dRead.delete(d); return } // transient timeout / pre-AUTH: do not throttle for 60s
         addEvents(got)
         // N5: "unreadable" only when envelopes were found and none has an entry for this device (an
         // entry whose key waits for lists is "opening", not unreadable)
         const mineIn = got.some((env) => { try { return !!E.openPeopleEnvelope(device!.secret, env) } catch { return false } })
         dRead.set(d, { at: Date.now(), found: got.length > 0 && !mineIn })
+        void takeEnvelopes()
       })
     }
     // "can't be read on this device" only after a complete #d read found envelopes, none with my entry
@@ -317,10 +344,10 @@ export async function openEnc(e: NostrEvent): Promise<Opened> {
   try { o = E.openPeopleMessage(key.k, e) } catch { return { ok: false, retry: false } } // a copy that doesn't open with the right k: dropped
   const v = E.acceptPeopleMessage(e, o.seal, o.rumor, key.conv, chainFor(o.rumor.pubkey))
   if (v === 'wait') {
-    // P2.3: the author's list may be behind: dropped only once a complete read of it on this
-    // connection, with no gap, still has the signer on no list
+    // P2.3: only drop if lists were fetched AFTER this message could have been created on this connection;
+    // otherwise a newly added device whose 8572 arrived before its 8570 would be permanently dropped.
     const c = chainOnly(o.rumor.pubkey)
-    if (readOnThisConnection(o.rumor.pubkey) && c && !c.gaps && !c.lists.some((l) => l.devices.includes(o.seal.pubkey))) return { ok: false, retry: false }
+    if (readOnThisConnection(o.rumor.pubkey, e.created_at) && c && !c.gaps && !c.lists.some((l) => l.devices.includes(o.seal.pubkey))) return { ok: false, retry: false }
     want([o.rumor.pubkey])
     return { ok: false, retry: true, state: 'opening', conv: key.conv }
   }
@@ -413,6 +440,7 @@ export async function encryptFor(rumor: E.Rumor, people: string[], opts: { recei
   const out: NostrEvent[] = []
   let key = E.pickKey([...keys.values()], conv, lists) as KeyRec | undefined
   if (opts.receipt && (!key || key.unconfirmed?.length)) throw new NoReceiptKey()
+  let freshKey = false
   if (!key) {
     const { k, K } = E.newKey()
     const r = E.keyRumor(device.pub, k, per.map((p) => ({ account: p.account, ...(p.list ? { list: p.list } : {}) })))
@@ -421,19 +449,23 @@ export async function encryptFor(rumor: E.Rumor, people: string[], opts: { recei
     const rec: KeyRec = { K, k, conv, people: all, mine: true, lists, at: r.created_at, unconfirmed: envs, made }
     holdKey(rec)
     key = rec
+    freshKey = true
+    out.push(...envs)
     await saveKeys()
   }
   // its envelopes not confirmed out yet: still live in the outbox (status queued) → nothing to do;
   // refused or lost (a failed item, a closed tab) → the SAME key's envelopes rebuilt with fresh dates,
   // never a dropped key (messages under it may be out already: N1)
-  const live = new Set(outboxItems().filter((o) => o.status === 'queued').map((o) => o.signed?.id).filter(Boolean))
-  if (key.unconfirmed?.some((env) => !live.has(env.id))) {
-    if (key.made) {
-      const fresh = E.peopleEnvelopes(device.secret, key.made.rumor, key.made.per)
-      key.unconfirmed = fresh
-      await saveKeys()
-      out.push(...fresh)
-    } else out.push(...key.unconfirmed) // (an earlier build's record: sent as it was)
+  if (!freshKey && key.unconfirmed?.length) {
+    const live = new Set(outboxItems().filter((o) => o.status === 'queued').map((o) => o.signed?.id).filter(Boolean))
+    if (key.unconfirmed.some((env) => !live.has(env.id))) {
+      if (key.made) {
+        const fresh = E.peopleEnvelopes(device.secret, key.made.rumor, key.made.per)
+        key.unconfirmed = fresh
+        await saveKeys()
+        out.push(...fresh)
+      } else out.push(...key.unconfirmed) // (an earlier build's record: sent as it was)
+    }
   }
   const to = all.filter((a) => !missing.includes(a))
   out.push(...E.peopleMessage(device.secret, rumor, key.K, to, m, undefined, !!opts.receipt))
@@ -458,11 +490,20 @@ export async function repairKey(envId: string): Promise<NostrEvent[]> {
 
 // ---- §7 a new device: earlier messages (part 6) --------------------------------------------
 
-/** How many messages for me this device can't open: format-3 copies whose key it has no copy of. */
+/** How many messages for me this device can't open: format-3 copies whose key it has no copy of,
+ *  excluding private-group @mention #h events from the DM count and separately counting unreadable group messages. */
 export function unresolvedCount(): number {
   const m = me()
   let n = 0
-  for (const e of all(m)) if (e.kind === E.MSG && e.tags.some((t) => t[0] === 'p' && t[1] === m) && !hideWaitingCopy(e.tags)) { const d = E.named(e); if (d && !byAlias.has(d)) n++ }
+  for (const e of all(m)) {
+    if (e.kind !== E.MSG || hideWaitingCopy(e.tags)) continue
+    const h = hOf(e)
+    if (h) {
+      if (privateHere(h)) { const K = E.named(e); if (K && !keys.has(K)) n++ }
+      continue
+    }
+    if (e.tags.some((t) => t[0] === 'p' && t[1] === m)) { const d = E.named(e); if (d && !byAlias.has(d)) n++ }
+  }
   return n
 }
 /** My devices listed before this one (they hold what this device misses; §17.6). */
@@ -476,6 +517,12 @@ let asked: Asked | null = null
 let sharedBy: { device: string; at: number } | null = null
 const KV_ASKED = 'enc-asked', KV_SHARED = 'enc-shared-by'
 export const askedNow = () => asked
+export const canAskForEarlier = (): boolean => {
+  if (!asked) return true
+  const now = Math.floor(Date.now() / 1000)
+  const mineNow = chainOnly(me()) ? E.current(chainOnly(me())!).devices : []
+  return now - asked.at >= 86400 || !mineNow.every((d) => asked!.devices.includes(d))
+}
 export const sharedByNow = () => sharedBy
 /** §7.3: ask my other devices for earlier messages (an 8574 signed by this device). Again only after
  *  24 hours, or when another device of mine appeared on the list since (§16.12). */
@@ -501,13 +548,20 @@ async function takePacks(): Promise<boolean> {
   if (!device) return false
   const m = me()
   let changed = false
+  let gotGroupKeys = false
   for (const e of all(m)) {
     if (e.kind !== E.PACK || packSeen.has(e.id) || !e.tags.some((t) => t[0] === 'd' && t[1] === device!.pub)) continue
     const c = chainOnly(m)
-    if (!c || c.gaps) continue // judged once my lists are whole (§18.3)
-    packSeen.add(e.id)
+    if (!c || c.gaps) { want([m]); continue } // judged once my lists are whole (§18.3)
     const o = E.openPack(device.secret, m, e, c)
-    if (!o) continue
+    if (!o) {
+      // Only permanently mark seen when our own list chain was fetched fresh after this pack;
+      // otherwise fetch the latest 8570 chain so we don't drop a valid pack forever.
+      if (readOnThisConnection(m, e.created_at)) packSeen.add(e.id)
+      else want([m])
+      continue
+    }
+    packSeen.add(e.id)
     const v1: { lb: string; secret: string }[] = []
     for (const k of o.keys) {
       if (k.kind === 'people') {
@@ -515,7 +569,7 @@ async function takePacks(): Promise<boolean> {
         const K = k.rumor.tags.find((t) => t[0] === 'K')![1]
         if (holdKey({ K, k: k.rumor.content, rumor: k.rumor, conv: E.peopleId(people), people, mine: false, lists: E.peopleLists(k.rumor.tags.filter((t) => t[0] === 'list').map((t) => ({ account: t[1], id: t[2] }))), at: k.rumor.created_at })) changed = true
       } else if (k.kind === 'group') {
-        if (holdKey({ K: k.K, k: k.k, conv: 'g:' + k.group, group: true, mine: false, lists: '', at: e.created_at })) changed = true
+        if (holdKey({ K: k.K, k: k.k, conv: 'g:' + k.group, group: true, mine: false, lists: '', at: e.created_at })) { changed = true; gotGroupKeys = true }
       } else v1.push({ lb: k.lb, secret: k.secret })
     }
     if (v1.length) v1Listeners.forEach((l) => l(v1))
@@ -523,6 +577,7 @@ async function takePacks(): Promise<boolean> {
     await kvSet(KV_SHARED, sharedBy).catch(() => {})
     changed = true
   }
+  if (gotGroupKeys) void openGroupMessages()
   return changed
 }
 
@@ -542,24 +597,49 @@ export function addedDevices(): AddedDevice[] {
   if (!c || !device || !firstN) return []
   const cur = E.current(c)
   if (!cur.devices.includes(device.pub)) return []
-  const asks = new Map<string, string>()
-  for (const e of all(me())) { const a = E.readAsk(e, me(), c); if (a) asks.set(a.device, a.id) }
+  const asksById = new Map<string, string>()
+  const latestAsk = new Map<string, { id: string; at: number }>()
+  for (const e of all(me())) {
+    const a = E.readAsk(e, me(), c)
+    if (!a) continue
+    asksById.set(a.id, a.device)
+    const prev = latestAsk.get(a.device)
+    if (!prev || e.created_at >= prev.at) latestAsk.set(a.device, { id: a.id, at: e.created_at })
+  }
+  const latestAnswerAt = new Map<string, number>()
   for (const e of all(me())) {
     if (e.kind !== E.ANSWER) continue
     const askId = e.tags.find((t) => t[0] === 'e')?.[1]
-    const about = askId ? [...asks.entries()].find(([, id]) => id === askId)?.[0] : undefined
+    const about = askId ? asksById.get(askId) : undefined
     const a = E.readAnswer(e, me(), c, about)
     const d = a?.device ?? about
-    if (a && d && !answeredHere.has(d)) answeredHere.set(d, { by: a.by, answer: a.answer })
+    if (a && d) {
+      if ((latestAnswerAt.get(d) ?? -1) < e.created_at) latestAnswerAt.set(d, e.created_at)
+      if (!answeredHere.has(d)) answeredHere.set(d, { by: a.by, answer: a.answer })
+    }
   }
+  const seenDevs = new Set<string>()
   const out: AddedDevice[] = []
   for (const ch of E.changes(c)) {
     if (ch.n <= firstN) continue
     const l = c.lists.find((x) => x.id === ch.list)!
-    for (const d of ch.added) if (d !== device.pub && cur.devices.includes(d) && E.listedBefore(c, device.pub, d) && !answeredHere.has(d)) out.push({ device: d, at: l.created_at, reader: false, ask: asks.get(d) })
-    for (const d of ch.readersAdded) if (cur.readers.includes(d) && !answeredHere.has(d)) out.push({ device: d, at: l.created_at, reader: true })
-    // §17.7: added and removed while this device was away (not on the current list any more)
-    for (const d of ch.added) if (d !== device.pub && !cur.devices.includes(d) && !answeredHere.has(d) && !goneSeen.has(d)) out.push({ device: d, at: l.created_at, reader: false, gone: true })
+    for (const d of ch.added) {
+      if (d === device.pub || seenDevs.has(d)) continue
+      if (cur.devices.includes(d) && E.listedBefore(c, device.pub, d)) {
+        const ask = latestAsk.get(d)
+        const reasked = !!ask && ask.at > (latestAnswerAt.get(d) ?? 0) && answeredHere.get(d)?.answer !== 'removed'
+        if (!answeredHere.has(d) || reasked) { seenDevs.add(d); out.push({ device: d, at: l.created_at, reader: false, ask: ask?.id }) }
+      } else if (!cur.devices.includes(d) && !answeredHere.has(d) && !goneSeen.has(d)) {
+        seenDevs.add(d); out.push({ device: d, at: l.created_at, reader: false, gone: true })
+      }
+    }
+    for (const d of ch.readersAdded) if (!seenDevs.has(d) && cur.readers.includes(d) && !answeredHere.has(d)) { seenDevs.add(d); out.push({ device: d, at: l.created_at, reader: true }) }
+  }
+  // Surface explicit 8574 asks from newer devices even if they appeared before firstN
+  for (const [d, ask] of latestAsk) {
+    if (d === device.pub || seenDevs.has(d) || !cur.devices.includes(d) || !E.listedBefore(c, device.pub, d)) continue
+    const reasked = ask.at > (latestAnswerAt.get(d) ?? 0) && answeredHere.get(d)?.answer !== 'removed'
+    if (!answeredHere.has(d) || reasked) { seenDevs.add(d); out.push({ device: d, at: ask.at, reader: false, ask: ask.id }) }
   }
   return out
 }
@@ -604,8 +684,20 @@ export const answerFor = (d: string) => answeredHere.get(d)
  *  and its version-1 secrets, in key packs to DEVICE; then the answer (8575). PROGRESS: packs sent. */
 export async function shareWith(to: AddedDevice, progress: (done: number, total: number) => void): Promise<void> {
   if (!device) throw new Error('not set up')
+  if (!(await readLists([me()], 5000))) throw new Error('offline')
+  const c = chainOnly(me())
+  if (!c || to.reader || !E.current(c).devices.includes(to.device) || E.current(c).readers.includes(to.device)) throw new Error('not listed')
   const got = await queryPaged('main', [{ kinds: [E.KEY], '#p': [me()] }], 8000, 1000, 60000).catch(() => null)
-  if (got) { addEvents(got); await takeEnvelopes() }
+  if (!got) throw new Error('offline')
+  addEvents(got); await takeEnvelopes()
+  const pgroups = myPrivateGroups()
+  if (pgroups.length) {
+    const ggot = await queryPaged('groups', [{ kinds: [E.KEY], '#h': pgroups }], 8000, 50, 15000).catch(() => null)
+    if (ggot) {
+      addEvents(ggot)
+      for (const e of ggot) if (e.kind === E.KEY) { const h = hOf(e), K = E.named(e); if (h && K) groupKeyFor(h, K) }
+    }
+  }
   const list: E.PackKey[] = []
   for (const k of keys.values()) {
     if (k.group) list.push({ kind: 'group', k: k.k, K: k.K, group: k.conv.replace(/^g:/, '') })
@@ -657,16 +749,28 @@ function refuseClear(e: NostrEvent): boolean {
 /** The group key named by a group 8572/8571 (d = K): held, or opened from the group's envelopes
  *  in the store (all events of that d: the entry set is checked against `set`, §18.4). */
 const cantCheck = new Set<string>() // groups whose newest key's entry set doesn't add up here
+const groupKeyRead = new Map<string, number>()
 function groupKeyFor(h: string, K: string): KeyRec | undefined | 'wait' {
   const envs = all(me()).filter((e) => e.kind === E.KEY && hOf(e) === h && e.tags.some((t) => t[0] === 'd' && t[1] === K))
   const held = keys.get(K)
   if (held) {
     if (held.conv !== 'g:' + h) return undefined // the review's P1.5: a key opens only its own group's messages
     // P1.3 / P2.3: more events of this d arrived: the entries judged again against the claimed set
-    if (held.group && held.claimed && envCount.get(K) !== envs.length) judgeSet(h, held, envs)
+    if (held.group && held.claimed && !held.unconfirmedGroup?.length && envCount.get(K) !== envs.length) judgeSet(h, held, envs)
     return held
   }
   if (!device) return undefined
+  if (!envs.length) {
+    const keyId = h + ':' + K
+    if (Date.now() - (groupKeyRead.get(keyId) ?? 0) > 30_000) {
+      groupKeyRead.set(keyId, Date.now())
+      void queryPaged('groups', [{ kinds: [E.KEY], '#h': [h], '#d': [K] }], 5000).then((got) => {
+        if (!got) { groupKeyRead.delete(keyId); return }
+        if (got.length) { addEvents(got); void openGroupMessages() }
+      })
+    }
+    return undefined
+  }
   // §17.12 (the iOS review): keep looking until an envelope is ACCEPTED, never stop at the first that opens
   const dev = device
   const pick = E.pickGroupEnvelope(envs, (env) => E.openGroupEnvelope(dev.secret, env, h), (k) => E.acceptGroupKey(k, chainFor(k.account)))
@@ -722,6 +826,7 @@ async function openGroupMessages() {
     try { o = E.openGroupMessage(key.k, e) } catch { opened.add(e.id); continue }
     const v = E.acceptGroupMessage(e, o.seal, o.rumor, h, chainFor(o.rumor.pubkey))
     if (v === 'wait') { want([o.rumor.pubkey]); continue }
+    if (v === 'ok' && o.rumor.kind === PRIV_RECEIPT_KIND && !groupOf(h)) continue // wait for 39002 members before deciding receipt
     opened.add(e.id)
     if (v !== 'ok') continue
     // P1.1: what the relay or the belfry decides never comes from inside an 8572: its clear-list kinds

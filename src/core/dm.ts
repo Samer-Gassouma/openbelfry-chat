@@ -277,10 +277,10 @@ function convOf(rumor: NostrEvent, bridgePk?: string): Conv {
     // §3: a message from outside is a copy by the belfry key, sealed by it (the open checked seal = author):
     // from anyone else, outside-from is a forgery and the message is dropped ('')
     const from = tag(rumor, 'outside-from')
-    if (from !== undefined) return rumor.kind === 14 && rumor.pubkey === belfryNostrKey() && !!belfryNostrKey() && HEX64.test(from) ? 'x:' + from : ''
+    if (from !== undefined) return rumor.kind === 14 && rumor.pubkey === belfryNostrKey() && !!belfryNostrKey() && HEX64.test(from) && from !== self ? 'x:' + from : ''
     // §4: my answer, sent to the belfry key with outside-to: in the conversation with that person
     const to = tag(rumor, 'outside-to')
-    if (to !== undefined) return rumor.kind === 14 && rumor.pubkey === self && HEX64.test(to) ? 'x:' + to : ''
+    if (to !== undefined) return rumor.kind === 14 && rumor.pubkey === self && HEX64.test(to) && to !== self ? 'x:' + to : ''
   }
   if (rumor.kind === 1301) {
     const from = tag(rumor, 'mail-from')
@@ -386,7 +386,7 @@ async function process() {
     const actsWait = waitOn
     const self = me()
     const todo = all(self).filter((e) => !e.pending && !wasSeen(e) && (
-      ((e.kind === 1059 || e.kind === ENC_MSG) && e.tags.some((t) => t[0] === 'p' && t[1] === self)) || e.kind === 4))
+      ((e.kind === 1059 || (e.kind === ENC_MSG && !e.tags.some((t) => t[0] === 'h'))) && e.tags.some((t) => t[0] === 'p' && t[1] === self)) || e.kind === 4))
       .sort((a, b) => b.created_at - a.created_at)
     let processed = 0
     for (const e of todo) {
@@ -434,7 +434,7 @@ async function process() {
             const after = isSealedConv(c) && rumor.created_at * 1000 >= (firstSeenOf(c) ?? Infinity)
             // format 3 (§17.2, the review's P1.4): after the conversation's first key, a clear event
             // never acts (no reaction, no take-back) and a clear message shows marked
-            const people = [rumor.pubkey, ...rumor.tags.filter((t) => t[0] === 'p').map((t) => t[1])]
+            const people = [rumor.pubkey, ...rumor.tags.filter((t) => t[0] === 'p' && HEX64.test(t[1] ?? '')).map((t) => t[1])]
             const first = isEncConv(people) ? encFirstAt(people) : undefined
             const late = first !== undefined && rumor.created_at > first
             if (rumor.kind === PRIV_RECEIPT_KIND) { if (!after && !late) privReceipt(rumor) } // after a key / sealing: a clear receipt never acts (as a reaction)
@@ -443,14 +443,22 @@ async function process() {
           }
         } else if (e.pubkey === self || e.tags.some((t) => t[0] === 'p' && t[1] === self)) {
           const peer = e.pubkey === self ? tag(e, 'p') ?? self : e.pubkey
-          const s = currentSigner()
-          const text = s?.decrypt04 ? await s.decrypt04(peer, e.content) : '(an old-style message this app cannot read)'
-          d = { rid: e.id, conv: 'n:' + peer, from: e.pubkey, mine: e.pubkey === self, at: e.created_at, kind: 4, text }
+          if (HEX64.test(peer)) {
+            const s = currentSigner()
+            const text = s?.decrypt04 ? await s.decrypt04(peer, e.content) : '(an old-style message this app cannot read)'
+            const people = [self, peer]
+            const first = isEncConv(people) ? encFirstAt(people) : undefined
+            d = { rid: e.id, conv: 'n:' + peer, from: e.pubkey, mine: e.pubkey === self, at: e.created_at, kind: 4, text, ...(first !== undefined && e.created_at > first ? { clear: true } : {}) }
+          }
         }
-        if (d) { const old = items.get(d.rid); items.set(d.rid, { ...d, mine: d.mine || !!old?.mine, sealed: d.sealed || old?.sealed, dev: d.dev || old?.dev }) }
+        if (d) {
+          const old = items.get(d.rid)
+          items.set(d.rid, { ...d, mine: d.mine || !!old?.mine, sealed: d.sealed || old?.sealed, dev: d.dev || old?.dev, pending: old?.pending, failed: old?.failed, notTo: old?.notTo })
+        }
         markSeen(e)
       } catch (x) {
-        if (String(x).includes('timeout')) break // the signer is away: next time
+        const msg = String(x).toLowerCase()
+        if (msg.includes('timeout') || msg.includes('connection closed') || msg.includes('not connected') || msg.includes('offline')) break // the signer is away: next time
         markSeen(e) // not for me, or broken
       }
       if (d || seen.has(e.id) || seenSealed.has(e.id)) processed++
@@ -486,7 +494,13 @@ export function startDms() {
         return
       }
       if (!dateRefused(item.error)) return
-      if (item.kind === ENC_KEY && item.signed && !(item.dm && encOut.has(item.dm))) { void dropOutbox(item.localId).then(() => repairEnvelopes(item.signed!.id)); return }
+      if (item.kind === ENC_KEY && item.signed && !(item.dm && encOut.has(item.dm))) {
+        const keyId = 'env:' + item.signed.id
+        const tries = (remakes.get(keyId) ?? 0) + 1
+        remakes.set(keyId, tries)
+        if (tries > 3) return
+        void dropOutbox(item.localId).then(() => repairEnvelopes(item.signed!.id)); return
+      }
       if (!item.dm || (item.kind !== ENC_MSG && item.kind !== ENC_KEY)) return
       if (!carry(item)) return // this round is handled already
       // a device whose clock is off makes events the relay refuses again and again: after three, Not sent (Why? says it)
@@ -608,8 +622,10 @@ function threadsAll(): Thread[] {
 
 export function unreadTotal(): number {
   let n = 0
-  for (const [conv, list] of dmIndex().byConv) {
-    if (isNotes(conv)) continue
+  for (const [conv, raw] of dmIndex().byConv) {
+    if (isNotes(conv) || isRequest(conv)) continue
+    const list = visible(conv, raw)
+    if (!list.length) continue
     const cut = readUpTo('d', conv)
     for (let i = list.length - 1; i >= 0; i--) {
       if (list[i].at <= cut) break
@@ -721,8 +737,8 @@ async function deliver(rumor: NostrEvent, to: string[], self = true, conv?: Conv
   // §25 (the lead, from the iOS review): a guest's session is out of encryption: it sends the old way (plain
   // NIP-17, as on format 1), never held for the format; members' conversations with a guest stay unencrypted
   const guestSession = !!guestInfo() || isGuest(me())
-  // (unknown and never seen an encrypted object here: format 1 at once, no delay: the review's P3)
-  if (!guestSession && !isLocalOnly() && (encryptedFormat() === 3 || encSeen())) { await formatReady(); f = await freshFormat() }
+  // Always await format when unknown (fresh browser before belfry.json resolves) so we never send plain NIP-17 on a format-3 belfry
+  if (!guestSession && !isLocalOnly() && (encryptedFormat() !== 1 || encSeen())) { await formatReady(); f = await freshFormat() }
   const encConv = !guestSession && !!conv && conv.startsWith('n:') && isEncConv([...to, me()])
   if (f === undefined && !encConv && conv && (conv.startsWith('n:') || viaBelfry(conv))) return hold({ rumor: rumor as unknown as Rumor, to, self, conv, enc: heldText(new EncHeld('format'), displayName), upload })
   if (conv && isOutside(conv) && f !== 3) { if (isLocalOnly()) return; throw new Error('Messages to people outside need encryption on this belfry.') }
@@ -1136,8 +1152,9 @@ function watchOutbox() {
       const d = items.get(item.dm)
       if (!d) return
       if (d.kind === 1301 && item.signed && item.tags.some((t) => t[0] === 'p' && t[1] !== me())) keepMailEvent(d.rid, item.signed)
-      // out once no wrap for someone else waits any more (my own copy may follow later)
-      const left = outboxItems().filter((o) => o.dm === item.dm && o.tags.some((t) => t[0] === 'p' && t[1] !== me()))
+      // out once no wrap for someone else waits any more (for Notes, wait for all items including 8571 + 8572)
+      const note = isNotes(d.conv)
+      const left = outboxItems().filter((o) => o.dm === item.dm && (note || o.tags.some((t) => t[0] === 'p' && t[1] !== me())))
       if (left.length) return
       d.pending = false
       d.failed = undefined
@@ -1155,7 +1172,7 @@ function watchOutbox() {
     (item) => {
       if (!item.dm) return
       const d = items.get(item.dm)
-      if (!d || !item.tags.some((t) => t[0] === 'p' && t[1] !== me())) return
+      if (!d || (!isNotes(d.conv) && !item.tags.some((t) => t[0] === 'p' && t[1] !== me()))) return
       d.failed = item.error || 'The relay refused it.'
       if (d.emailId) reports.set(d.emailId, { status: 'failed', details: d.failed })
       save()
@@ -1204,6 +1221,7 @@ export function dmReactions(rid: string): { emoji: string; who: Map<string, numb
 
 /** React to D with EMOJI, or take my reaction back (MINE): sealed to the same people. */
 export async function reactDm(d: Dm, emoji: string, mine?: DmReaction) {
+  if (isOutside(d.conv)) return
   await load()
   const to = peers(d.conv)
   if (mine) {
@@ -1404,8 +1422,8 @@ export async function checkReports() {
   const s = currentSigner()
   const open = [...[...items.values()].filter((d) => d.mine && d.emailId && ['queued', undefined].includes(reports.get(d.emailId)?.status)).map((d) => d.emailId!), ...channelSends,
     ...[...items.values()].filter((d) => d.mine && isOutside(d.conv) && !d.pending && !reports.get(d.rid)).map((d) => d.rid)]
-  if (!b || !s || !open.length || isLocalOnly()) return
-  const authors = [...new Set([b, belfryNostrKey()].filter(Boolean))] // format 3: belfry.json's key (the same one on a belfry)
+  const authors = [...new Set([b, belfryNostrKey()].filter((x): x is string => Boolean(x)))] // format 3: belfry.json's key (the same one on a belfry)
+  if (!authors.length || !s || !open.length || isLocalOnly()) return
   for (const e of await queryAuthed('main', { kinds: [7679], authors, '#r': open.slice(-50) })) {
     try {
       // §7 (sealedcore.openReport): with an lb, opened with that letterbox's secret only; without,

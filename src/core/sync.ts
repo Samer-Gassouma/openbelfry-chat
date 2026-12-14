@@ -206,6 +206,10 @@ export async function flush() {
       if (q) q.push(item)
       else queues.set(k, [item])
     }
+    const kindOrder = (kind: number) => (kind === 8571 ? 0 : kind === 8572 ? 1 : kind === 8573 ? 2 : kind === 8575 ? 3 : 1)
+    for (const q of queues.values()) {
+      q.sort((a, b) => (a.created_at !== b.created_at ? a.created_at - b.created_at : kindOrder(a.kind) - kindOrder(b.kind)))
+    }
     await Promise.all([...queues].map(([k, items]) => runQueue(k, items)))
   } finally {
     flushing = false
@@ -239,7 +243,8 @@ async function runQueue(k: string, items: OutboxItem[]) {
     if (r === 'retry') {
       waits = true
       const tries = (outboxItems().find((o) => o.localId === item.localId)?.tries ?? item.tries + 1)
-      if (k.startsWith('t:') && tries >= 3) continue // stops holding back the rest of its queue
+      // Never let a later 8575 answer overtake a retrying 8573 key pack on the shared t:main queue
+      if (k.startsWith('t:') && tries >= 3 && item.kind !== 8573) continue // stops holding back the rest of its queue
       break
     }
   }
@@ -918,7 +923,7 @@ export const relayAuthed = (target: Target) => !!authed[target] && !!socks[targe
 // only, and its newer events must not hide the rest at the next reconnect or start). Per account
 // (a belfry- key: accounts.ts keeps one copy per account).
 const MARK = (t: Target) => 'belfry-sync-mark:' + t
-const syncMark = (t: Target): number => { try { return Number(localStorage.getItem(MARK(t)) || 0) } catch { return 0 } }
+export const syncMark = (t: Target): number => { try { return Number(localStorage.getItem(MARK(t)) || 0) } catch { return 0 } }
 function moveMark(t: Target) {
   const kinds = t === 'groups' ? KINDS_GROUPS : KINDS_MAIN
   const at = latestCreatedAt((e) => kinds.includes(e.kind)) // relay events only (store.ts: not the outbox)
@@ -983,11 +988,12 @@ function filters(target: Target): Filter[] {
   // direct messages and e-mail (dm.ts) on the community relay, my DM relay (10050): gift wraps
   // are back-dated up to two days (NIP-59), so they overlap by three
   const p = signer.pubkey
-  const wrapsSince = Math.max(0, latestCreatedAt((e) => e.kind === 1059 && e.tags.some((t) => t[0] === 'p' && t[1] === p)) - 3 * 86400)
+  const nowS = Math.floor(Date.now() / 1000)
+  const wrapsSince = !m ? 0 : Math.max(0, Math.min(latestCreatedAt((e) => e.kind === 1059 && e.tags.some((t) => t[0] === 'p' && t[1] === p)), nowS) - 3 * 86400)
   lastWrapsSince = wrapsSince
-  const oldSince = Math.max(0, latestCreatedAt((e) => e.kind === 4) - 3600)
+  const oldSince = !m ? 0 : Math.max(0, Math.min(latestCreatedAt((e) => e.kind === 4), nowS) - 3600)
   // members' tags and places (people.ts): one replaceable event each, members-only relay
-  const extrasSince = Math.max(0, latestCreatedAt((e) => e.kind === 30078 && e.tags.some((t) => t[0] === 'd' && t[1] === 'belfry:profile')) - 3600)
+  const extrasSince = !m ? 0 : Math.max(0, Math.min(latestCreatedAt((e) => e.kind === 30078 && e.tags.some((t) => t[0] === 'd' && t[1] === 'belfry:profile')), nowS) - 3600)
   return [
     { kinds, since, limit: 2000 },
     { kinds: [30078], '#d': ['belfry:profile', 'belfry:channel-order'], since: extrasSince, limit: 2000 },
