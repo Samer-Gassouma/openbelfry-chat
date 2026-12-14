@@ -9,7 +9,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { FORWARD_ERRORS, ForwardFailed, loadForward, onDemoForward, resendForward, setForward, type Forward } from '../core/mailforward'
 import { extras, placeLabel } from '../core/people'
 import { Linkify, Markdown } from './markdown'
-import { Composer } from './Chat'
+import { Composer, eventTags } from './Chat'
 import { RichText } from './Topics'
 import { OgCard } from './LinkPreview'
 import { shownFor } from '../core/linkpreview'
@@ -867,7 +867,7 @@ function TodoComment({ c, groupId }: { c: Task['comments'][number]; groupId: str
 function TodoCommentBox({ groupId, taskId }: { groupId: string; taskId: string }) {
   return (
     <div className="todo-cbar">
-      <Composer groupId={groupId} draft={'todo:' + taskId} placeholder="Write a comment…" onSend={(text, files, _a, pv) => commentTask(groupId, taskId, text, files, pv)} />
+      <Composer groupId={groupId} draft={'todo:' + taskId} placeholder="Write a comment…" onSend={(text, files, _a, pv) => commentTask(groupId, taskId, text, files, [...eventTags(text), ...pv])} />
     </div>
   )
 }

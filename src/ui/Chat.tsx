@@ -82,7 +82,7 @@ function guestLine() {
 
 /** The `a` tags of the events a message's text links to (https://<domain>/events/<link>): the
  *  ones this device knows, or the belfry told it about. Receivers resolve the rest themselves. */
-function eventTags(text: string): string[][] {
+export function eventTags(text: string): string[][] {
   // and every event or proposal coordinate its references name (SPEC 19.44; readers parse the text)
   const coords = new Set([...eventLinksIn(text).map((l) => eventByLinkAny(l).e?.coord).filter((c): c is string => !!c), ...refCoords(text)])
   return [...coords].map((c) => ['a', c, BELFRY.mainRelay])
