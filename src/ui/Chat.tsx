@@ -41,7 +41,7 @@ import { markRead } from '../core/readstate'
 import { everWrote, receiptsGroup, receiptsIn, watchReceipts, whenReached } from '../core/receipts'
 import { RECEIPTS_MAX_MEMBERS, markFor } from '../core/receiptscore'
 import { channelNewest, channelUnread, threadNewest, threadUnread, useVisible } from '../core/unread'
-import { BELFRY, NAME, THEME, PRIMARY, ownOrigin } from '../config'
+import { BELFRY, NAME, THEME, PRIMARY, OWN, ownOrigin } from '../config'
 
 /** The groups relay is connected: a send that is retried says so, not "waiting for connection". */
 import { ArchiveIcon, AtIcon, MicIcon, CalendarIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, DocIcon, HexIcon, ImageIcon, MegaphoneIcon, CopyIcon, GearIcon, GlobeIcon, LinkIcon, MailIcon, MenuIcon, MoreIcon, PencilIcon, PeopleIcon, PushPinIcon, PodShape, TodoIcon, InboxIcon, ReplyIcon, SearchIcon, SmilePlusIcon, ThreadIcon, TrashIcon, PlusIcon } from './icons'
@@ -1900,10 +1900,18 @@ function ReplyQuote({ root, open, onOpen }: { root: Message; open: boolean; onOp
   )
 }
 
-/** The nsite a message shares (nsite:<npub>[/<name>], a preview or gateway link), as text. */
+/** The nsite a message shares (nsite:<npub>[/<name>], a preview or gateway link), as text. A
+ *  preview of this belfry by its code (https://<code>.preview.<domain>/[path] or the older
+ *  preview.<domain>/v/<code>[/path], SRV-88) is given as https://<code>.preview.<domain>/. */
 export function nsiteRef(text: string): string | null {
-  const m = /nsite:npub1[02-9ac-hj-np-z]{58}(?:\/[a-z0-9-]{1,13})?|https:\/\/preview\.[^/\s]+\/p\/npub1[02-9ac-hj-np-z]{58}(?:@[a-z0-9-]{1,13})?|https:\/\/npub1[02-9ac-hj-np-z]{58}\.[a-z0-9.-]+/.exec(text || '')
-  return m ? m[0] : null
+  const t = text || ''
+  const m = /nsite:npub1[02-9ac-hj-np-z]{58}(?:\/[a-z0-9-]{1,13})?|https:\/\/preview\.[^/\s]+\/p\/npub1[02-9ac-hj-np-z]{58}(?:@[a-z0-9-]{1,13})?|https:\/\/npub1[02-9ac-hj-np-z]{58}\.[a-z0-9.-]+/.exec(t)
+  if (m) return m[0]
+  for (const c of t.matchAll(/https:\/\/(?:([a-z2-7]{8})\.preview\.([a-z0-9.-]+)(?![a-z0-9.-])|preview\.([a-z0-9.-]+)\/v\/([a-z2-7]{8})(?![a-z0-9]))/gi)) {
+    const code = (c[1] || c[4]).toLowerCase(), d = (c[2] || c[3]).toLowerCase()
+    if (OWN.some((o) => o.toLowerCase() === d)) return `https://${code}.preview.${d}/`
+  }
+  return null
 }
 
 /** A guest who joined with a name only (an event's guest, an older link), once they did
