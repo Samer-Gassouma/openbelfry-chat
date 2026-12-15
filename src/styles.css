@@ -40,6 +40,10 @@ a { color: var(--accent); }
 /* …and the document is what scrolls (body would otherwise be its own scroll box: overflow-x hidden at height 100%) */
 body:has(.screen.login), #root:has(.screen.login) { height: auto; min-height: 100%; }
 html.kb-doc .screen.login { padding-bottom: calc(var(--bottom) + 96px); }
+/* a field has the focus: room under the form whatever the browser says of its keyboard (Android Chrome
+   resizing the page, a bottom address bar or a suggestion strip it doesn't count), so the button can
+   always be scrolled above the keyboard (Xavier on votc, the name step, 15 Dec) */
+.screen.login:focus-within { margin-bottom: 45vh; } /* a margin: the centred content doesn't move */
 .scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; min-height: 0; }
 .pad { padding: 16px; }
 .topbar {

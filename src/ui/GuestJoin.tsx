@@ -49,7 +49,7 @@ export function MemberInviteScreen() {
       <Form className="join-sheet start-form" enterAnywhere onSubmit={async () => {
         setError('')
         if (!/^\S+@\S+\.\S+$/.test(email.trim())) return
-        try { await sendJoinCode(email); handOff.email = email.trim(); askToJoin() } catch (e) { setError(joinErrorText(e instanceof JoinFailed ? e : new JoinFailed('failed'))) }
+        try { await sendJoinCode(email); handOff.email = email.trim(); handOff.fromScreen = true; closeJoin(); askToJoin() } catch (e) { setError(joinErrorText(e instanceof JoinFailed ? e : new JoinFailed('failed'))) }
       }}>{(sending) => <>
         <label className="field"><span>E-mail</span>
           <input className="input" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required autoFocus
@@ -62,8 +62,9 @@ export function MemberInviteScreen() {
   )
 }
 
-/** The member link screen sent the code already: the Join sheet opens on the six boxes. */
-const handOff: { email: string } = { email: '' }
+/** The member link screen sent the code already: the Join sheet opens on the six boxes. While
+ *  that screen shows, it is the only e-mail field: the sheet opens only for its code (fromScreen). */
+const handOff: { email: string; fromScreen: boolean } = { email: '', fromScreen: false }
 
 /** Where the composer would be: you are reading; Join opens the sheet. */
 export function GuestBar({ groupId }: { groupId: string }) {
@@ -86,7 +87,10 @@ export function GuestBar({ groupId }: { groupId: string }) {
 export function GuestJoinHost({ onSignIn }: { onSignIn: (channel: string, moved: boolean) => Promise<void> | void }) {
   useGuestMode()
   if (!joinAsked() || !guestInfo()) return null
-  return <JoinSheet onClose={closeJoin} onSignIn={onSignIn} />
+  // a member link not used yet: its own screen asks the e-mail (MemberInviteScreen); a write
+  // tried meanwhile never opens a second e-mail field over it (Xavier on votc, 15 Dec)
+  if (reading() && guestInfo()?.member && !handOff.fromScreen) return null
+  return <JoinSheet onClose={() => { handOff.fromScreen = false; closeJoin() }} onSignIn={onSignIn} />
 }
 
 /** What the six boxes hold after a change: the digits, at most six; a whole code pasted over a

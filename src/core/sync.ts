@@ -632,8 +632,10 @@ export { belfryFetch } from './net'
 /** fetch() with a NIP-98 Authorization signed by the member's key (through the session). */
 export async function signedFetch(url: string, method = 'GET', body?: unknown): Promise<Response> {
   if (!signer) throw new Error('Not signed in.')
-  // guest mode: only joining itself (and ending the session, using a link) is asked of the belfry
-  if (method !== 'GET' && reading() && !/\/(guest\/save(\/verify)?|me\/sessions\/revoke|channel-invites\/[^/]+\/join)$/.test(url)) { askToJoin(); throw new Error(GUEST_MODE) }
+  // guest mode: only joining itself (and ending the session, using a link) is asked of the belfry,
+  // and /whois, a read sent as POST (myrole.ts asks it at start: it opened the Join sheet over every
+  // guest link 1.5 s in, Xavier on votc, 15 Dec)
+  if (method !== 'GET' && reading() && !/\/(guest\/save(\/verify)?|me\/sessions\/revoke|channel-invites\/[^/]+\/join|whois)$/.test(url)) { askToJoin(); throw new Error(GUEST_MODE) }
   const text = body === undefined ? '' : JSON.stringify(body)
   const tags = [['u', url], ['method', method]]
   if (text) tags.push(['payload', bytesToHex(sha256(new TextEncoder().encode(text)))])

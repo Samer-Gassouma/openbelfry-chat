@@ -71,6 +71,29 @@ if (vv) {
     }, 120)
   }
   const later = () => { if (!frame) frame = requestAnimationFrame(fit) }
+  // a page in document flow (.screen.login): once the keyboard has settled, its form's button is
+  // scrolled up above the keyboard when the field still shows too (one scroll per focus and size,
+  // never a loop: Safari's own scroll-into-view runs first). Xavier on votc, 15 Dec: "Go to the
+  // chat" stayed under the keyboard on the name step.
+  let shown = 0, shownFor = ''
+  const showButton = () => {
+    clearTimeout(shown)
+    shown = window.setTimeout(() => {
+      const el = document.activeElement as HTMLElement | null
+      const form = el?.matches?.('input, textarea') ? el.closest('.screen.login form') : null
+      const btn = form?.querySelector<HTMLElement>('button.btn:not(.link):not([type=button])')
+      if (!el || !btn) return
+      const key = `${Math.round(vv.height)}:${(el as HTMLInputElement).name || el.className}`
+      if (key === shownFor) return
+      shownFor = key
+      const bottom = vv.offsetTop + vv.height - 12 // the visible part's bottom (layout viewport coordinates)
+      const f = el.getBoundingClientRect(), b = btn.getBoundingClientRect()
+      const by = b.bottom - bottom
+      if (by > 0 && f.top - by >= vv.offsetTop) window.scrollBy(0, by)
+    }, 350)
+  }
+  document.addEventListener('focusin', showButton)
+  vv.addEventListener('resize', () => { shownFor = ''; showButton() })
   vv.addEventListener('resize', later)
   vv.addEventListener('scroll', later)
   document.addEventListener('focusin', later)
