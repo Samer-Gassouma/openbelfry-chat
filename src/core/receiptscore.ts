@@ -105,9 +105,11 @@ export function markFor(m: MarkInput): Mark {
  *  private conversation where every other person is an agent (MSG-109: "Agents in DM should always send
  *  delivered and read receipt and writing status"). Groups and channels: agents never count. */
 export function countedPeople(m: { where: MarkInput['where']; others: string[]; agents?: string[]; reading?: string[] }): string[] {
-  const agents = new Set(m.agents ?? [])
-  const onlyAgents = m.where === 'people' && m.others.length > 0 && m.others.every((p) => agents.has(p))
-  const skip = new Set([...(onlyAgents ? [] : agents), ...(m.reading ?? [])])
+  const agents = new Set(m.agents ?? []), reading = new Set(m.reading ?? [])
+  // every other person who isn't a reading guest is an agent (a reading guest never counts, so it doesn't make it mixed)
+  const rest = m.others.filter((p) => !reading.has(p))
+  const onlyAgents = m.where === 'people' && rest.length > 0 && rest.every((p) => agents.has(p))
+  const skip = new Set([...(onlyAgents ? [] : agents), ...reading])
   return m.others.filter((p) => !skip.has(p))
 }
 
