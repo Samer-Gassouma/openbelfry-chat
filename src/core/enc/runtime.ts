@@ -20,6 +20,7 @@ import { addEvents, all, latestCreatedAt, outboxItems, recheck, setRefuse, subsc
 import { allGroups, group as groupOf, setEncryptedHere } from '../model'
 import { connectionOf, enqueueSigned, me, onOutbox, queryPaged, setEncryptsFiles, setExtraGroupsFilters, setExtraMainFilters, setGroupWrap, setPagedMainFilters, syncMark } from '../sync'
 import * as E from './core'
+import { isKeyedGroup, openKeyed, startThreads, threadsMaybeChanged, wrapKeyed } from './threads'
 
 let device: { secret: Uint8Array; pub: string } | null = null
 let startedAt = 0
@@ -218,6 +219,8 @@ async function startEncNow(clientSecret: string) {
   const secret = hexToBytes(clientSecret)
   device = { secret, pub: getPublicKey(secret) }
   startedAt = Date.now()
+  // ENC-63/64: the hosts' group keys and the event threads (pod-hosts- / pod-apply-)
+  startThreads(device, { chainFor, readLists })
   for (const r of (await kvGet<KeyRec[]>(KV_KEYS).catch(() => undefined)) ?? []) if (r && E.isKey(r.K) && E.isKey(r.k)) holdKey(r)
   const convs = (await kvGet<[string, number][]>(KV_CONVS).catch(() => undefined)) ?? []
   for (const [c, at] of Array.isArray(convs) ? convs : []) if (typeof c === 'string' && typeof at === 'number') noteConv(c, at)
@@ -263,6 +266,7 @@ async function startEncNow(clientSecret: string) {
     gt = null
     const ids = myPrivateGroups().sort().join(); if (ids !== groupIds) { groupIds = ids; setExtraGroupsFilters(() => { const l = myPrivateGroups(); return device && l.length ? [{ kinds: [E.KEY, E.MSG], '#h': l }] : [] }, 'enc') }
     void openGroupMessages()
+    threadsMaybeChanged()
   }, 200) })
   // removed by another device? at start, every 5 minutes, and back in the foreground (§16.6)
   void checkRemoved()
@@ -698,7 +702,7 @@ export async function shareWith(to: AddedDevice, progress: (done: number, total:
   const got = await queryPaged('main', [{ kinds: [E.KEY], '#p': [me()] }], 8000, 1000, 60000).catch(() => null)
   if (!got) throw new Error('offline')
   addEvents(got); await takeEnvelopes()
-  const pgroups = myPrivateGroups()
+  const pgroups = myPrivateGroups().filter((h) => !isKeyedGroup(h)) // (keyed groups: a new device gets its entry from the next rotation)
   if (pgroups.length) {
     const ggot = await queryPaged('groups', [{ kinds: [E.KEY], '#h': pgroups }], 8000, 50, 15000).catch(() => null)
     if (ggot) {
@@ -730,10 +734,10 @@ export async function answerDevice(to: AddedDevice, what: 'shared' | 'removed') 
 /** A private group (docs/one-shape.md: closed + private): always encrypted, up to 1000 devices. */
 export const isPrivateGroup = (h?: string) => { const g = h ? groupOf(h) : undefined; return !!g && g.isPod && g.closed && g.inviteOnly }
 /** P1.2: private here: its metadata says so, or a key of it was seen (once encrypted, never clear). */
-export const privateHere = (h: string) => isPrivateGroup(h) || encConvs.has('g:' + h)
+export const privateHere = (h: string) => isKeyedGroup(h) || isPrivateGroup(h) || encConvs.has('g:' + h)
 /** P2-1 + re-read P1-a: encrypted when a key of it was seen (any format), or private on format 3. */
-export const groupEncrypts = (h: string) => encConvs.has('g:' + h) || (writesFormat3() && isPrivateGroup(h))
-const myPrivateGroups = () => allGroups().filter((g) => g.isPod && g.closed && g.inviteOnly && g.members.has(me())).map((g) => g.id)
+export const groupEncrypts = (h: string) => isKeyedGroup(h) || encConvs.has('g:' + h) || (writesFormat3() && isPrivateGroup(h))
+const myPrivateGroups = () => allGroups().filter((g) => (isKeyedGroup(g.id) || (g.isPod && g.closed && g.inviteOnly)) && g.members.has(me())).map((g) => g.id)
 /** §16.9: what stays in clear in a private group (core.clearInGroup with this belfry's groups key). */
 export const clearInGroup = (e: { kind: number; pubkey: string; tags: string[][] }) => E.clearInGroup(e, belfryGroupsKey())
 const hOf = (e: { tags: string[][] }) => e.tags.find((t) => t[0] === 'h')?.[1]
@@ -750,6 +754,7 @@ function refuseClear(e: NostrEvent): boolean {
   if (e.kind === E.KEY || e.kind === E.MSG || !('sig' in e) || !e.sig) return false // (opened rumors carry no signature)
   const h = hOf(e)
   if (!h || !privateHere(h) || clearInGroup(e)) return false // §26: private OR ever encrypted here
+  if (isKeyedGroup(h)) return true // an event thread or a hosts group: encrypted from its first event, on any format
   const f = groupFirstAt(h)
   return f !== undefined && e.created_at >= f // (the key's own second too: a same-second clear event never counts)
 }
@@ -828,15 +833,26 @@ async function openGroupMessages() {
     if (e.kind !== E.MSG || opened.has(e.id) || !('sig' in e) || !e.sig) continue
     const h = hOf(e), K = E.named(e)
     if (!h || !K || !privateHere(h)) continue // §26: private OR ever encrypted (a group's metadata changed later doesn't stop it)
-    const key = groupKeyFor(h, K)
-    if (key === 'wait' || !key) continue // its key not here (no entry for this device: from when it joined, §8) or lists coming
     let o: { seal: NostrEvent; rumor: E.Rumor }
-    try { o = E.openGroupMessage(key.k, e) } catch { opened.add(e.id); continue }
-    const v = E.acceptGroupMessage(e, o.seal, o.rumor, h, chainFor(o.rumor.pubkey))
-    if (v === 'wait') { want([o.rumor.pubkey]); continue }
-    if (v === 'ok' && o.rumor.kind === PRIV_RECEIPT_KIND && !groupOf(h)) continue // wait for 39002 members before deciding receipt
-    opened.add(e.id)
-    if (v !== 'ok') continue
+    let keyAt: number | undefined
+    if (isKeyedGroup(h)) {
+      // ENC-63/64: the thread's (or the hosts') key, the writer's device checked by its belfry label
+      const k = openKeyed(e)
+      if (k === 'wait') continue
+      opened.add(e.id)
+      if (k === 'no') continue
+      o = { seal: k.seal, rumor: k.rumor as unknown as E.Rumor }
+    } else {
+      const key = groupKeyFor(h, K)
+      if (key === 'wait' || !key) continue // its key not here (no entry for this device: from when it joined, §8) or lists coming
+      try { o = E.openGroupMessage(key.k, e) } catch { opened.add(e.id); continue }
+      const v = E.acceptGroupMessage(e, o.seal, o.rumor, h, chainFor(o.rumor.pubkey))
+      if (v === 'wait') { want([o.rumor.pubkey]); continue }
+      if (v === 'ok' && o.rumor.kind === PRIV_RECEIPT_KIND && !groupOf(h)) continue // wait for 39002 members before deciding receipt
+      opened.add(e.id)
+      if (v !== 'ok') continue
+      keyAt = key.at
+    }
     // P1.1: what the relay or the belfry decides never comes from inside an 8572: its clear-list kinds
     // (metadata, members, roles…) and 1985s in belfry/* label spaces are dropped; a press (belfry/action)
     // and the groups key's own answers (belfry/action-result) are what buttons are made of
@@ -848,7 +864,7 @@ async function openGroupMessages() {
       continue
     }
     outerToRumor.set(e.id, o.rumor.id)
-    noteConv('g:' + h, key.at)
+    if (keyAt !== undefined) noteConv('g:' + h, keyAt)
     add.push({ ...o.rumor, sig: '' } as NostrEvent) // into the store as the group's event (mentions from the rumor only, §18.8)
   }
   if (add.length) addEvents(add)
@@ -863,6 +879,8 @@ export const encryptGroupEvent = (tpl: { kind: number; content: string; tags: st
 const membersReadOn = new Map<string, number>() // group → the groups-relay connection its 39002 was read on
 async function wrapForGroup(tpl: { kind: number; content: string; tags: string[][]; created_at: number }) {
   const h = hOf(tpl)
+  // ENC-63/64: an event thread or a hosts group: by its id alone, never in clear (even before its metadata arrives)
+  if (h && isKeyedGroup(h) && !clearInGroup({ ...tpl, pubkey: me() }) && tpl.kind !== E.KEY && tpl.kind !== E.MSG) return { before: [], beforeOut: () => {}, event: await wrapKeyed(tpl) }
   if (!h || !groupEncrypts(h) || clearInGroup({ ...tpl, pubkey: me() }) || tpl.kind === E.KEY || tpl.kind === E.MSG) return null
   if (!device) throw new Error('timeout: this device isn’t set up for encrypted messages yet')
   if (!metadataPinned()) throw new Error('timeout: couldn’t check who can read this group') // (the member list only from the relay's own key)

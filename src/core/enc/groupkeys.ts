@@ -65,8 +65,10 @@ export function membersOf(ev: unknown, relay: string, group: string): Set<string
 export interface Trust {
   belfry: string // the belfry key (belfry.json), which signs the 8570s and the labels
   members: Set<string> // the group's members, from membersOf
-  /** the newest n this reader knows of an account's 8570 (a label naming an older list is behind) */
-  knownListN?: (account: string) => number | undefined
+  /** the newest n this reader knows of an account's 8570 dated at or before AT (the date of what the
+   *  label proves): a label naming an older list is behind. A list made later never makes an earlier
+   *  message unreadable. */
+  knownListN?: (account: string, at: number) => number | undefined
 }
 /** §5 check 3–4, for one signing DEVICE writing as ACCOUNT in GROUP at time AT (the event's date). */
 export function checkProof(label: unknown, device: string, account: string, group: string, at: number, t: Trust): Proof | Why {
@@ -76,7 +78,7 @@ export function checkProof(label: unknown, device: string, account: string, grou
   if (p.account !== account) return 'proof_account'
   if (p.group !== group) return 'proof_group'
   if (p.at > at + FUTURE || at - p.at > STALE) return 'proof_old'
-  const known = t.knownListN?.(account)
+  const known = t.knownListN?.(account, at)
   if (known !== undefined && p.listN < known) return 'proof_behind'
   if (!t.members.has(account)) return 'not_member'
   return p

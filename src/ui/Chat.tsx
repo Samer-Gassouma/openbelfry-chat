@@ -99,6 +99,7 @@ import { privEverWrote, privReceiptsIn, privWhenReached } from '../core/privrece
 import { manualTries } from '../core/sync'
 import { ActivityLine, ActivityRun, JoinRun } from './Activity'
 import { activities, actKey, JOIN_KEY, runsOf, type Activity } from '../core/activity'
+import { isKeyedGroup } from '../core/enc/threadengine'
 export { useCommunityName }
 
 /** Who is signed in, at the bottom of the Town drawer (and bottom left on a laptop): opens
@@ -832,7 +833,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
   const guestReading = reading()
   if (guestReading) readOnly = true
   // a private group on format 3: a guest's session can't take part yet (the lead, 2026-11-23): no composer, no writes
-  const privateGuest = privateNow(id) && isGuest(me()) && !guestReading
+  const privateGuest = privateNow(id) && isGuest(me()) && !guestReading && !isKeyedGroup(id) // ENC-61: guests write in event threads
   if (privateGuest) readOnly = true
   const g = group(id)
   // a guest who opens a channel the relay doesn't show them: say so, no composer; the empty channel's

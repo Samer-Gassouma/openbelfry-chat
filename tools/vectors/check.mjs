@@ -503,13 +503,15 @@ console.log(bad ? `vectors: ${bad} failed` : 'vectors: all ok')
   if (G) {
     const gf = path.join(root, 'vectors/groupkeys.json'), v = JSON.parse(readFileSync(gf, 'utf8'))
     const v2 = (x) => (typeof x === 'string' ? x : 'ok')
-    const tHosts = (known) => ({ belfry: v.belfry, members: G.membersOf(v.members.hosts, v.relay, v.hosts_group), ...(known ? { knownListN: (a) => known[a] } : {}) })
+    const tHosts = (known, dated) => ({ belfry: v.belfry, members: G.membersOf(v.members.hosts, v.relay, v.hosts_group),
+      ...(known ? { knownListN: (a) => known[a] } : {}), // (a list known at every date)
+      ...(dated ? { knownListN: (a, at) => { const l = (dated[a] ?? []).filter(([, d]) => d <= at); return l.length ? l[l.length - 1][0] : undefined } } : {}) })
     const tThread = { belfry: v.belfry, members: G.membersOf(v.members.thread, v.relay, v.thread_group) }
     check('groupkeys: the relay-signed members read', tHosts().members?.size === 2 && tThread.members?.size === 3)
     check('groupkeys: members signed by another key are refused', G.membersOf(v.members.hosts, v.belfry, v.hosts_group) === null)
     const parsed = {}
     for (const c of v.announcement_checks) {
-      const got = G.checkAnnouncement(v.announcements[c.announcement], v.hosts_group, tHosts(c.known_list_n), v.now)
+      const got = G.checkAnnouncement(v.announcements[c.announcement], v.hosts_group, tHosts(c.known_list_n, c.known_lists), v.now)
       if (typeof got !== 'string') parsed[c.announcement] = got
       const okp = !c.parsed || (typeof got !== 'string' && got.Gp === c.parsed.Gp && got.n === c.parsed.n && (got.prev ?? null) === c.parsed.prev && got.maker === c.parsed.maker && got.account === c.parsed.account && eq(got.devices, c.parsed.devices))
       check(`groupkeys announcement: ${c.name} → ${c.expect}`, v2(got) === c.expect && okp, got)

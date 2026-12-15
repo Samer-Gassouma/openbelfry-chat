@@ -11,6 +11,7 @@ import { isLocalOnly, me, queryComplete, setWriteGuard, groupWrapReady, setPriva
 import { plainName, plainOf } from './refs'
 import { agentOwner, belfryAdminKeys, belfryGroupsKey, isAdmin as isAdminNow, encryptedFormat, encSeen, agentGivenName } from './access'
 import { NOT_CHANNELS, placeName } from './places'
+import { isKeyedGroup } from './enc/threadengine'
 
 // Derived views over the event log, backed by a single-pass per-log index so every view lookup is O(1) amortized.
 
@@ -613,7 +614,8 @@ setWriteGuard((t) => {
   // a private group on format 3 (docs/encrypted.md): nothing goes there unencrypted. A guest's
   // session can't take part yet (the lead, 2026-11-23); a session where encryption doesn't run can't post
   if (h && privateNow(h) && ![9021, 9022].includes(t.kind) && !(t.kind === 30078 && (of('d') ?? '').startsWith('seen:'))) {
-    if (allGroups().some((x) => guestJoins(x.id).some((j) => j.pubkey === me() && !j.member))) return 'Guests can’t take part in private groups yet.'
+    // ENC-61: guests take part in event threads and hosts groups (their own keys, no device lists)
+    if (!isKeyedGroup(h) && allGroups().some((x) => guestJoins(x.id).some((j) => j.pubkey === me() && !j.member))) return 'Guests can’t take part in private groups yet.'
     if (!groupWrapReady()) return 'This device can’t post in private groups yet.'
   }
   if (!h || !group(h)?.archived) return undefined
