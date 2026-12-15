@@ -35,6 +35,24 @@ export function tzNote(e: CalEvent): string {
   } catch { return e.tz }
 }
 
+/** Ends on another day than it starts. */
+export const severalDays = (e: CalEvent) => !!e.end && e.end.toDateString() !== e.start.toDateString()
+/** Several days, start → end, day and time each ("5 July 14:00 → 11 July 12:00, 2027"), never a line that
+ *  reads as if it ends before it starts (Xavier on votc, 15 Dec); the year once, only when not this one. */
+export function spanWords(e: CalEvent): string {
+  const end = e.end ?? e.start
+  const tz = tzNote(e) ? e.tz : undefined
+  const sameYear = e.start.getFullYear() === end.getFullYear()
+  const day = (d: Date, year: boolean) => {
+    const o: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}) }
+    try { return d.toLocaleDateString([], { ...o, ...(tz ? { timeZone: tz } : {}) }) } catch { return d.toLocaleDateString([], o) }
+  }
+  const part = (d: Date) => day(d, !sameYear) + (e.allDay ? '' : ' ' + timeIn(d, tz))
+  const year = sameYear && e.start.getFullYear() !== new Date().getFullYear() ? ', ' + e.start.getFullYear() : ''
+  const note = tzNote(e)
+  return `${part(e.start)} → ${part(end)}${year}${note ? ' ' + note : ''}`
+}
+
 export const when = (e: CalEvent) => {
   if (e.allDay) return allDayWord(e) // several days: their days (SPEC 19.65)
   const tz = tzNote(e) ? e.tz : undefined

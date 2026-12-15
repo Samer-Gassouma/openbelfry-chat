@@ -29,7 +29,7 @@ import { Conversation, useCommunityName } from './Chat'
 import { FollowButton } from './Follow'
 import { Markdown } from './markdown'
 import { CalendarIcon, CheckCircleIcon, ExternalIcon, CloseIcon, CopyIcon, QrIcon, DocIcon, GlobeIcon, LinkIcon, MoreIcon, PencilIcon, PeopleIcon, TrashIcon, ChevronDownIcon, ChevronUpIcon, ChevronRightIcon, ImageIcon, MessageIcon, PersonPlusIcon, PinIcon, ScanIcon, TicketIcon } from './icons'
-import { EventFormSheet, DateChip, when, LABEL } from './Calendar'
+import { EventFormSheet, DateChip, when, LABEL, severalDays, spanWords } from './Calendar'
 import { addByName, attendance, checkIn, handOver, mayRemove, removeFromMeeting, removedFromMeeting } from '../core/meetings'
 import { guestJoins } from '../core/model'
 import { Logo } from './Login'
@@ -101,7 +101,8 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
     addEventListener('focus', again); document.addEventListener('visibilitychange', again)
     return () => { removeEventListener('focus', again); document.removeEventListener('visibilitychange', again) }
   }, [link])
-  const host = v ? v.host : isHost(e) // the belfry's me.host when it answered (EV-14: creator and co-hosts only)
+  // the belfry's me.host when it answered (EV-14: creator and co-hosts only); accepted here = a host at once
+  const host = answeredHere(e.d) === 'accepted' || (v ? v.host : isHost(e))
   const [copied, setCopied] = useState(false)
   const nowS = useNow(30_000)
   const g = group(e.groupId)
@@ -203,8 +204,10 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
   const hostKeys = [e.creator, ...[...e.hosts].filter((k) => k !== e.creator && eventRoles(e, k)[0] === 'cohost')]
   // the hosts line (canvas events/chat-*, 26 Nov): "Hosted by you and Ana Silva", you first; three names at most
   // ("you, Ana Silva and Ben Okafor"), else the first and "N others" ("you and 3 others"); no "You're hosting" line
-  const hostOrder = hostKeys.includes(me()) ? [me(), ...hostKeys.filter((k) => k !== me())] : hostKeys
-  const nameOfHost = (k: string) => (k === me() ? 'you' : api?.hosts?.find((x) => x.pubkey === k)?.name || displayName(k))
+  // EV-15: the belfry's hosted_by when it answered (co-hosts, else an agent's owner; never an agent), not the creator
+  const shownHosts = api?.hosted_by?.length ? api.hosted_by.map((h) => h.pubkey) : hostKeys
+  const hostOrder = shownHosts.includes(me()) ? [me(), ...shownHosts.filter((k) => k !== me())] : shownHosts
+  const nameOfHost = (k: string) => (k === me() ? 'you' : api?.hosted_by?.find((x) => x.pubkey === k)?.name || api?.hosts?.find((x) => x.pubkey === k)?.name || displayName(k))
   const hostLine = hostOrder.length <= 3
     ? hostOrder.map((k, i) => <Fragment key={k}>{i === 0 ? '' : i === hostOrder.length - 1 ? ' and ' : ', '}<b>{nameOfHost(k)}</b></Fragment>)
     : <><b>{nameOfHost(hostOrder[0])}</b> and <b>{hostOrder.length - 1} others</b></>
@@ -212,9 +215,9 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
   const othersGoing = going.filter((k) => !hostKeys.includes(k)).length
   const emptyChat = host && othersGoing === 0
     ? <EventEmpty line="Nobody is going yet. Invite people: they'll talk here." button="Invite people" icon={<PersonPlusIcon />} onClick={() => setSheet('qr')} />
-    : host || holds
+    : host || holds || !!g?.members.has(me()) || !!g?.admins.has(me())
       ? <EventEmpty line={`${going.length || 1} ${(going.length || 1) === 1 ? 'person is' : 'people are'} going. Nobody has written yet.`} button="Say hello" icon={<MessageIcon />} hello />
-      : <EventEmpty line={`Join the event to start chatting with ${hostKeys.length === 1 ? 'the host' : 'the hosts'} and other participants.`} />
+      : <EventEmpty line={`Join the event to start chatting with ${hostOrder.length === 1 ? 'the host' : 'the hosts'} and other participants.`} />
   // Join online (evview-mid, -join-now, -not-going): for people going, from 1 hour before (the lead, canvas v16)
   const online = e.links.length > 0 || !!api?.online
   const startMs = eventStart(e), endMs = eventEnd(e), nowMs = nowS * 1000
@@ -238,13 +241,13 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
         <div className={'evh-body' + (level === 2 ? ' full' : '')}>
           {e.cover && <Cover url={e.cover} />}
           <div className="evh-main">
-            <p className="evh-when"><b>{fmtDay(e.start)}</b>{e.allDay ? '' : ' · ' + when(e)}{tz}{e.end && e.end.toDateString() !== e.start.toDateString() ? ` → ${fmtDay(e.end)}` : ''}</p>
+            <p className="evh-when">{severalDays(e) ? <b>{spanWords(e)}</b> : <><b>{fmtDay(e.start)}</b>{e.allDay ? '' : ' · ' + when(e)}</>}{tz}</p>
             {e.location && <a className="evh-where" href={mapsUrl} target="_blank" rel="noreferrer"><PinIcon /> {e.location}{online ? ' · and online' : ''}</a>}
             {!e.location && online && <p className="evh-where"><LinkIcon /> Online</p>}
             <CohostBanner e={e} invite={v?.cohost_invite ?? null} />
             {/* Event form canvas (evview-*): hosts and people going in one line under the place; fully open, › → People */}
             <button className="evh-going" onClick={() => (level === 2 ? setSheet('people') : setLevel(2))} aria-label={level === 2 ? 'See everyone going' : undefined}>
-              {faces([...hostOrder, ...going.filter((k) => !hostKeys.includes(k))])}
+              {faces([...hostOrder, ...going.filter((k) => !hostKeys.includes(k) && !hostOrder.includes(k))])}
               <span>Hosted by {hostLine}{going.length ? <span className="nowrap"> · {going.length} going</span> : ''}</span>{level === 2 && <span className="evh-more" aria-hidden="true">›</span>}
             </button>
             {control}
@@ -960,7 +963,7 @@ export function EventJoinScreen({ link, backend, onJoined, onSignIn, onApply, on
       {ev.cover && <img className="ev-cover" src={ev.cover} alt="" />}
       <h2>{ev.title}</h2>
       {start && <p className="ev-when"><b>{fmtDay(start)}</b>{ev.all_day ? '' : ' · ' + start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}{ev.location ? ' · ' + ev.location : ev.online ? ' · online' : ''}</p>}
-      <p className="hint">Hosted by {(ev.hosts ?? []).map((h) => h.name || 'a member').join(', ')} · {ev.going} going</p>
+      <p className="hint">Hosted by {(ev.hosted_by?.length ? ev.hosted_by : ev.hosts ?? []).map((h) => h.name || 'a member').join(', ')} · {ev.going} going</p>
       {ev.status === 'cancelled' && <p className="error">This event is cancelled.</p>}
       {open && !t && (
         <div className="ev-tickets">
@@ -1020,7 +1023,7 @@ function CohostBanner({ e, invite }: { e: CalEvent; invite: NonNullable<ApiEvent
   const [err, setErr] = useState('')
   const [, redraw] = useState(0)
   const done = answeredHere(e.d)
-  if (done === 'accepted') return <div className="cohost-banner done" role="status"><CheckCircleIcon /><b>You’re a co-host</b></div>
+  if (done === 'accepted') return <div className="cohost-banner done" role="status"><CheckCircleIcon on /><b>You’re a co-host</b></div>
   if (!invite || done || ignoredInvites().includes(invite.id)) return null
   const name = (invite.by?.name || '').trim() || 'A host'
   const answer = async (accept: boolean) => {

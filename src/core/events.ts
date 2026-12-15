@@ -61,6 +61,8 @@ export interface ApiEvent {
   /** the event's own site (["website", url]) */ website?: string | null
   cover: string | null; visibility: Visibility; status: 'scheduled' | 'cancelled'; status_reason: string
   hosts: { pubkey: string; name: string }[]; tickets: ApiTicket[]; going: number; community: string
+  /** who the event shows as "Hosted by" (EV-15): co-hosts, else an agent's owner; never an agent */
+  hosted_by?: { pubkey: string; name: string; slug?: string | null }[]
   me: ApiViewer | null
   /** the same block as `me` (docs/checkin.md) */
   viewer?: ApiViewer | null
@@ -92,9 +94,10 @@ if (typeof window !== 'undefined' && getBackend() === 'demo') (window as unknown
   age: (link: string) => remote.get(link)?.at,
 }
 /** Ask the belfry again (back from the checkout in another tab: "Show my ticket" without a reload). */
-export function refreshEvent(link: string) {
-  const got = remote.get(link)
-  if (got) got.at = 0
+/** Ask the belfry again: by its link, or by its d (an answer sent by d, e.g. a co-host invitation's:
+ *  the cache is by link, so "You're a co-host" and the chat followed only a minute later). */
+export function refreshEvent(linkOrD: string) {
+  for (const [k, got] of remote) if (k === linkOrD || got.ev?.d === linkOrD) got.at = 0
   touch()
 }
 
