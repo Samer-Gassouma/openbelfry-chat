@@ -29,7 +29,7 @@ import { demoRequests } from './requests'
 import { demoRoles } from './roles'
 import { demoAdded, demoAsk, demoFreshElsewhere, demoLinked, demoUnlockHere } from './sealed'
 import { demoPhoneSettings, settingsNow } from './settings'
-import { addEvents } from './store'
+import { addEvents, all } from './store'
 import { me } from './sync'
 import { demoTyping, demoTypingSent } from './typing'
 import { demoCharter } from '../ui/Charter'
@@ -137,7 +137,7 @@ export function installDemo() {
     demoGuestJoin, demoGuestReading, demoPeople, demoApply, demoGuest, demoRoles, demoAgentPost, demoRequests,
     demoGroup, demoEvent, demoCheckedIn, demoSteward, demoCode, demoApplyStatus, demoCharter, demoSetAgents,
     demoSealed, demoAsk, demoAdded, demoLinked, demoUnlockHere, demoFreshElsewhere,
-    __demoTyping: demoTyping, __demoTypingSent: () => demoTypingSent, __demoMe: () => me(),
+    __demoTyping: demoTyping, __demoTypingSent: () => demoTypingSent, __demoMe: () => me(), __storeAll: () => all(me()),
     __demoOrder: () => orderContent(), __demoDomains: demoDomains, demoDmAt, demoPersonKey, demoReceipt, demoOutsideOn, demoOutside, demoOutsideReport, demoLastOutside, demoLastOutsideRid, __outsidePeople: outsidePeople, __threads: () => threads().map((t) => t.conv),
     __privReceipts: privReceiptsAll, __privSent: privSentAll, __settings: settingsNow, __demoPhoneSettings: demoPhoneSettings,
   })

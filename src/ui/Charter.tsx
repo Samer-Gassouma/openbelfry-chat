@@ -343,4 +343,4 @@ function demoAdmins(keys: string[]) { demoSetAdmins([...new Set([...belfryAdminK
 
 // browser tests: the parser against vectors/charter.json of the iOS app
 if (typeof window !== 'undefined') (window as unknown as { __charterVector: (v: { admins: string[]; events: Ev[] }) => unknown }).__charterVector = (v) =>
-  parseCharter(v.events, (pk) => v.admins.includes(pk)).map((r) => ({ id: r.id, title: r.title, about: r.about, order: r.order === Number.MAX_SAFE_INTEGER ? null : r.order, textAt: r.textAt, agreed: Object.fromEntries(r.agreed), stale: [...r.stale] }))
+  parseCharter(v.events, (pk) => v.admins.includes(pk)).map((r) => ({ id: r.id, title: r.title, about: r.about, order: r.order === Number.MAX_SAFE_INTEGER ? null : r.order, textAt: r.textAt, agreed: Object.fromEntries(r.agreed), stale: [...r.stale], reactions: Object.fromEntries(r.reactions) }))
