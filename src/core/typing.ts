@@ -157,10 +157,13 @@ export function watchGroup(h: string): () => void {
   if (isLocalOnly()) return () => {}
   let w = groupSubs.get(h)
   if (!w) {
-    // a private group: its 28572s (§7; a 20100 there is never shown, MSG-43); otherwise 20100s
-    const stop = privateHere(h)
-      ? live('groups', () => ({ kinds: [ENC_TYPING], '#h': [h], since: Math.floor(Date.now() / 1000) - 5 }), (e) => seen(fromEnc(readTyping(e))))
-      : live('groups', () => ({ kinds: [TYPING_KIND], '#h': [h], since: Math.floor(Date.now() / 1000) - 5 }), (e) => seen(readGroupTyping(e, me(), Date.now())))
+    // a private group: its 28572s (§7; a 20100 there is never shown, MSG-43); otherwise 20100s. Both
+    // kinds are read and each event is judged when it comes: a group opened before it was known private
+    // here (its first key not seen yet) still shows the 28572s that follow
+    const stop = live('groups', () => ({ kinds: [ENC_TYPING, TYPING_KIND], '#h': [h], since: Math.floor(Date.now() / 1000) - 5 }), (e) => {
+      if (privateHere(h)) { if (e.kind === ENC_TYPING) seen(fromEnc(readTyping(e))) }
+      else if (e.kind === TYPING_KIND) seen(readGroupTyping(e, me(), Date.now()))
+    })
     w = { n: 0, stop }
     groupSubs.set(h, w)
   }
