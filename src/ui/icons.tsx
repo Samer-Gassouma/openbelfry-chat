@@ -84,6 +84,8 @@ export const VouchIcon = () => <Svg><path d="M7 11V6a1.5 1.5 0 0 1 3 0v4M10 10V4
 export const BotIcon = () => <Svg><rect x="4" y="8" width="16" height="12" rx="3" /><path d="M12 4v4M9 13v1M15 13v1M9.5 17h5" /></Svg>
 export const ChevronDownIcon = () => <Svg><path d="m6 9 6 6 6-6" /></Svg>
 export const ChevronRightIcon = () => <Svg><path d="m9 6 6 6-6 6" /></Svg>
+export const FoldLeftIcon = () => <Svg><path d="m11 7-5 5 5 5M18 7l-5 5 5 5" /></Svg>
+export const FoldRightIcon = () => <Svg><path d="m13 7 5 5-5 5M6 7l5 5-5 5" /></Svg>
 export const ChevronUpIcon = () => <Svg><path d="m6 15 6-6 6 6" /></Svg>
 
 /** A pod's mark: a regular polygon with one side per member (3 at least; from 13 on, a circle). */

@@ -815,8 +815,27 @@ function TodoAdd({ onDone }: { onDone: () => void }) {
   )
 }
 
-function Wg({ icon, title, add, children }: { icon: ReactNode; title: string; add?: ReactNode; children: ReactNode }) {
-  return <section className="wg"><h3 className="wh2">{icon}<span>{title}</span>{add}</h3>{children}</section>
+/** Folded widgets, remembered on this device (WEB-35, branding/today-fold). */
+const FOLD_KEY = 'belfry-wg-folded'
+const foldedSet = (): Set<string> => { try { return new Set(JSON.parse(localStorage.getItem(FOLD_KEY) ?? '[]') as string[]) } catch { return new Set() } }
+function useFold(k: string): [boolean, () => void] {
+  const [on, set] = useState(() => foldedSet().has(k))
+  return [on, () => { const f = foldedSet(); if (on) f.delete(k); else f.add(k); try { localStorage.setItem(FOLD_KEY, JSON.stringify([...f])) } catch { /* private mode */ } set(!on) }]
+}
+
+/** A card of Today. Its header (or chevron) folds it to one line: SUM (the next event, a count). */
+function Wg({ k, icon, title, add, sum, children }: { k: string; icon: ReactNode; title: string; add?: ReactNode; sum?: string; children: ReactNode }) {
+  const [folded, toggle] = useFold(k)
+  return (
+    <section className={'wg' + (folded ? ' fold' : '')} data-wg={k}>
+      <h3 className="wh2">
+        <button type="button" className="wfold" aria-expanded={!folded} onClick={toggle} title={folded ? 'Unfold' : 'Fold'}>{icon}<span>{title}</span>{folded && sum && <span className="sum">{sum}</span>}</button>
+        {!folded && add}
+        <button type="button" className="chev" aria-label={folded ? `Unfold ${title}` : `Fold ${title}`} aria-expanded={!folded} onClick={toggle}><ChevronRightIcon /></button>
+      </h3>
+      {!folded && children}
+    </section>
+  )
 }
 
 /** Today's cards (no buttons on rows: a row opens its place). Members only. */
@@ -839,28 +858,28 @@ export function TodayWidgets() {
   const here = route.join('/')
   return (
     <div className="wgs">
-      <Wg icon={<SunIcon />} title={dayHead()}><div className="big">{greeting()}{name ? `, ${name}` : ''}</div>{waiting > 0 && <div className="sm2">{waiting === 1 ? '1 thing needs you' : `${waiting} things need you`}</div>}</Wg>
-      {next.length > 0 && <Wg icon={<CalendarIcon />} title="Next">{next.map((e) => (
+      <Wg k="today" icon={<SunIcon />} title={dayHead()} sum={waiting ? String(waiting) : undefined}><div className="big">{greeting()}{name ? `, ${name}` : ''}</div>{waiting > 0 && <div className="sm2">{waiting === 1 ? '1 thing needs you' : `${waiting} things need you`}</div>}</Wg>
+      {next.length > 0 && <Wg k="next" icon={<CalendarIcon />} title="Next" sum={next[0].start.toLocaleDateString([], { weekday: 'short' }) + ' · ' + next[0].title}>{next.map((e) => (
         <button key={e.coord} className={'ev2' + (here === eventPath(e) ? ' sel' : '')} onClick={() => go(eventPath(e))}>
           <span className="dc"><small>{e.start.toLocaleDateString([], { weekday: 'short' }).toUpperCase()}</small>{e.start.getDate()}</span>
           <span className="t"><b>{e.title}</b><small>{[e.allDay ? allDayWord(e) : hm(e.start), e.location, stateWords(e)].filter(Boolean).join(' · ')}</small></span>
         </button>))}</Wg>}
-      <Wg icon={<TodoIcon />} title={todos.length ? `To-dos for you · ${todos.length}` : 'To-dos for you'}
+      <Wg k="todos" icon={<TodoIcon />} title={todos.length ? `To-dos for you · ${todos.length}` : 'To-dos for you'}
         add={<button type="button" className={'add' + (adding ? ' on' : '')} aria-label="Add a to-do" aria-pressed={adding} onClick={() => setAdding((x) => !x)}><PlusIcon /></button>}>
         {adding && <TodoAdd onDone={() => setAdding(false)} />}
         {todos.slice(0, 5).map((t) => { const to = todoPath(t); return (
           <button key={t.id} className={'td' + (here === to && t.g ? ' sel' : '')} onClick={() => go(to)}><i aria-hidden="true" /><span>{t.title}</span><small className="tdw">{todoPlace(t)}</small></button>) })}
         {!todos.length && !adding && <div className="sm2">Nothing on you</div>}
       </Wg>
-      {waiting > 0 && <Wg icon={<PeopleIcon />} title="Waiting for you">
+      {waiting > 0 && <Wg k="wait" icon={<PeopleIcon />} title="Waiting for you" sum={String(waiting)}>
         {asks.slice(0, 3).map((a) => <button key={a.k} className="row3" onClick={() => go(a.go)}>{a.pk ? <Avatar pubkey={a.pk} size={26} /> : <span className="av">{a.who.slice(0, 1).toUpperCase()}</span>}<span><b>{a.who}</b> {a.words}</span></button>)}
         {co.slice(0, 3).map((x) => <button key={x.id} className="row3" onClick={() => go('events/' + encodeURIComponent(x.link))}><span className="av">{(x.by?.name || '?').slice(0, 1).toUpperCase()}</span><span><b>{x.by?.name || 'A host'}</b> invites you to co-host {x.title}</span></button>)}
       </Wg>}
-      {(unreadCh.length > 0 || unreadDm.length > 0) && <Wg icon={<MessageIcon />} title="Unread">
+      {(unreadCh.length > 0 || unreadDm.length > 0) && <Wg k="unread" icon={<MessageIcon />} title="Unread" sum={String(unreadCh.reduce((n, g) => n + Math.min(99, channelUnread(g.id)), 0) + unreadDm.reduce((n, t) => n + Math.min(99, t.unread), 0))}>
         {unreadCh.map((g) => <button key={g.id} className="row3" onClick={() => go('c/' + encodeURIComponent(g.id))}><b>{g.isPod || g.closed ? '' : '#'}{g.name || g.id}</b><span className="cnt">{Math.min(99, channelUnread(g.id))}</span></button>)}
         {unreadDm.map((t) => <button key={t.conv} className="row3" onClick={() => go('dm/' + encodeURIComponent(t.conv))}><b>{convName(t.conv)}</b><span className="cnt">{Math.min(99, t.unread)}</span></button>)}
       </Wg>}
-      {recent.length > 0 && <Wg icon={<ClockIcon />} title="Recent">
+      {recent.length > 0 && <Wg k="recent" icon={<ClockIcon />} title="Recent" sum={String(recent.length)}>
         {recent.map((r) => { const g = r.k === 'dm' ? undefined : group(r.id); return (
           <button key={r.k + r.id} className="row3" onClick={() => go((r.k === 'dm' ? 'dm/' : 'c/') + encodeURIComponent(r.id))}>
             {r.k === 'dm' ? <span className="ri"><MessageIcon /></span> : <span className="ri">{r.k === 'g' ? <PeopleIcon /> : <HashIcon />}</span>}

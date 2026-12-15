@@ -115,7 +115,7 @@ function SideUser() {
   )
 }
 
-type ListProps = { current?: string; side?: boolean; section?: string; drawer?: boolean; /** a laptop: the places above the list (Places.tsx) */ top?: ReactNode }
+type ListProps = { current?: string; side?: boolean; section?: string; drawer?: boolean; /** a laptop: the places above the list (Places.tsx) */ top?: ReactNode; /** a wide screen: « folds the bar to a rail (WEB-36) */ fold?: ReactNode }
 /** The channel list: the Town drawer (and the laptop's left column) in the Belfry look; the
  *  older list (events, mentions, messages, every channel) in the OSV look. */
 export function ChannelList(props: ListProps) {
@@ -149,7 +149,7 @@ function TownPlace({ to, on, icon, title, small, n, cls = '' }: { to: string; on
   )
 }
 
-function TownList({ current, side = false, section, drawer = false, top }: ListProps) {
+function TownList({ current, side = false, section, drawer = false, top, fold }: ListProps) {
   useVersion()
   const community = useCommunityName(NAME)
   const steward = THEME === 'belfry' && isBelfryAdmin(me())
@@ -199,6 +199,7 @@ function TownList({ current, side = false, section, drawer = false, top }: ListP
       <div className="topbar">
         {drawer && <button className="icon-btn menu-btn drawer-close" aria-label="Close the town" aria-expanded="true" onClick={() => closeDrawer()}><MenuIcon /></button>}
         <h1 style={{ paddingLeft: drawer ? 0 : 8 }}>{brand.logo && <img className="brand-logo" src={brand.logo} alt="" />}<span className="belfry-title">{community}</span><small>{members ? `${members} ${members === 1 ? 'member' : 'members'}` : ''}</small></h1>
+        {fold}
         {/* no Create sheet any more (Xavier, 2026-11-22): each thing is made where it lives (the
             composer's +, Calendar's +, Groups' +, a section's +, Messages' +) */}
         {/* the belfry's settings (its admins), where the + used to be (the owner, 2026-11-17) */}

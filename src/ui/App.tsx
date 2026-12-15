@@ -12,7 +12,8 @@ import { startNames } from '../core/names'
 import { setShowMyTyping, showMyTyping, typingStats, watchDms } from '../core/typing'
 import { replaceHash } from '../core/nav'
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import { Backdrop, isListRoute, tapIn, useListColumn, useRoomRight, useScrollToEnd } from './Stage'
+import { useTownBack, useTownFull } from './Town'
+import { Backdrop, isListRoute, tapIn, useListColumn, useRail, useRoomRight, useScrollToEnd } from './Stage'
 import { branding } from '../core/branding'
 import { closeDrawer, useDrawer } from './drawer'
 import { Phone } from './Phone'
@@ -23,7 +24,7 @@ import { nameNext } from '../core/guestjoin'
 import { SIGNED_IN_AS, startAt, takeSignedInAs } from '../core/signedin'
 import { releaseApplicantKey } from '../core/direct'
 import type { SignedIn } from '../core/guestjoin'
-import { CheckIcon } from './icons'
+import { CheckIcon, FoldLeftIcon, FoldRightIcon } from './icons'
 import { accessState, agentOwner, isAdmin, loadAccessInfo, myGrant, onAccessInfo, remoteAppsOn } from '../core/access'
 import { isGuest } from '../core/invite'
 import { wipe } from '../core/db'
@@ -347,6 +348,10 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   const three = useWide(WIDE3)
   // from 1100 px (Branding canvas, branding/wide-*): the columns on the drawing, Today's widgets
   const xl = useWide(XL)
+  const [rail, setRail] = useRail()
+  const townOn = xl && branding().background !== 'none'
+  useTownBack(townOn, route.join('/'))
+  const wholeTown = useTownFull()
   const listCol = useListColumn(route)
   useEffect(() => { noteRecent(route) }, [route.join('/')]) // eslint-disable-line react-hooks/exhaustive-deps
   const stageRef = useRef<HTMLDivElement>(null), colsRef = useRef<HTMLDivElement>(null)
@@ -535,8 +540,13 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   const todayAlone = xl && member && section === 'home' && !card
   return (
     <div className={'layout wide' + (xl ? ' xl' : '')}>
-      <aside className="side" aria-label="Channels" onPointerDownCapture={tapIn('side')} onClickCapture={tapIn('side')} onKeyDownCapture={tapIn('side')}><ChannelList side current={current} section={section} top={places ? <SidePlaces place={place} /> : undefined} /></aside>
-      <div className="stage" ref={stageRef}>
+      <aside className={'side' + (xl && rail ? ' rail' : '')} aria-label="Channels" onPointerDownCapture={tapIn('side')} onClickCapture={tapIn('side')} onKeyDownCapture={tapIn('side')}
+        onMouseLeave={(e) => { if (rail) (e.currentTarget.querySelector(':focus') as HTMLElement | null)?.blur() }}>
+        <ChannelList side current={current} section={section} top={places ? <SidePlaces place={place} /> : undefined}
+          fold={xl && !rail ? <button type="button" className="icon-btn rail-fold" aria-label="Fold the menu" title="Fold the menu" onClick={() => setRail(true)}><FoldLeftIcon /></button> : undefined} />
+        {xl && rail && <button type="button" className="rail-unfold" aria-label="Unfold the menu" title="Unfold the menu" onClick={() => setRail(false)}><FoldRightIcon /></button>}
+      </aside>
+      <div className={'stage' + (townOn && wholeTown ? ' town-full' : '')} ref={stageRef}>
         {xl && branding().background !== 'none' && <Backdrop />}
         <div className={'cols' + (isListRoute(route) ? ' on-list' : '')} ref={colsRef}>
           {list && <section className="col col-list" aria-label="List" onPointerDownCapture={tapIn('list')} onClickCapture={tapIn('list')} onKeyDownCapture={tapIn('list')}><Suspense fallback={<div className="screen" />}>{list}</Suspense></section>}

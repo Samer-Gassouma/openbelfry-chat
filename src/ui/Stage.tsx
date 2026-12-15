@@ -6,53 +6,8 @@
 // "none": the plain page).
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
-// the drawing (public/belfry-pencil.webp, 1054 × 1492), drawn at the boards' scale: 876 × 1240
-const IMG = { w: 876, h: 1240 }
-// the street (houses and their network) to repeat: x 0…579.3, y 856…1080.4 of the drawn image
-const STREET = { x: 0, y: 856, w: 579.3, h: 224.4 }
-// the tower: x 579.3…779.6, y 166.2…1080.4
-const TOWER = { x: 579.3, y: 166.2, w: 200.3, h: 914.2 }
-/** Where the tower stands: its right edge this far from the stage's right (the boards: 378 px, the
- *  widgets' 330 + 32 and a little air). */
-export const TOWER_RIGHT = 378
-
-/** The pencil belfry across the stage: the street tiled, the tower placed on it (openbelfry.org's way). */
-export function Backdrop() {
-  const ref = useRef<HTMLDivElement>(null)
-  const [size, setSize] = useState({ w: 0, h: 0 })
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const on = () => setSize({ w: el.clientWidth, h: el.clientHeight })
-    on()
-    const ro = new ResizeObserver(on)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  const { w, h } = size
-  const base = h - 10 // the street's bottom, 10 px above the stage's bottom
-  const sy = base - STREET.h // the street's top on the stage
-  const tx = Math.max(0, w - TOWER_RIGHT - TOWER.w) // the tower's left on the stage
-  const href = `${import.meta.env.BASE_URL}belfry-pencil.webp`
-  return (
-    <div className="backdrop" ref={ref} aria-hidden="true">
-      {w > 0 && (
-        <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`}>
-          <defs>
-            <filter id="bf-dark" colorInterpolationFilters="sRGB"><feComponentTransfer><feFuncR type="linear" slope="-0.839216" intercept="0.905882" /><feFuncG type="linear" slope="-0.835294" intercept="0.909804" /><feFuncB type="linear" slope="-0.843137" intercept="0.933333" /></feComponentTransfer></filter>
-            <pattern id="bf-street" x={0} y={sy} width={STREET.w} height={STREET.h} patternUnits="userSpaceOnUse">
-              <image href={href} x={-STREET.x} y={-STREET.y} width={IMG.w} height={IMG.h} />
-            </pattern>
-            <clipPath id="bf-tower"><rect x={tx} y={base - TOWER.h} width={TOWER.w} height={TOWER.h} /></clipPath>
-          </defs>
-          <rect x={0} y={sy} width={tx} height={STREET.h} fill="url(#bf-street)" />
-          <rect x={tx + TOWER.w} y={sy} width={Math.max(0, w - tx - TOWER.w)} height={STREET.h} fill="url(#bf-street)" />
-          <g clipPath="url(#bf-tower)"><image href={href} x={tx - TOWER.x} y={base - TOWER.h - TOWER.y} width={IMG.w} height={IMG.h} /></g>
-        </svg>
-      )}
-    </div>
-  )
-}
+// the drawing itself: Town.tsx (the living town, WEB-34)
+export { Backdrop, TOWER_RIGHT } from './Town'
 
 // ---- columns ----------------------------------------------------------------------------------
 // Finder-like (branding/wide-split): what you open from a list (Calendar, Groups, Messages, Mentions,
@@ -137,4 +92,12 @@ export function useRoomRight(stage: RefObject<HTMLElement | null>, cols: RefObje
     return () => { ro.disconnect(); mo.disconnect() }
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
   return room
+}
+
+/** The left bar folded to a 40 px rail of icons (WEB-36, branding/rail, rail-hover): « in its header folds it,
+ *  » at its foot unfolds it; hovering the rail shows the whole bar over the page. Remembered on this device. */
+const RAIL_KEY = 'belfry-rail'
+export function useRail(): [boolean, (on: boolean) => void] {
+  const [on, set] = useState(() => { try { return localStorage.getItem(RAIL_KEY) === '1' } catch { return false } })
+  return [on, (v: boolean) => { try { localStorage.setItem(RAIL_KEY, v ? '1' : '0') } catch { /* private mode */ } set(v) }]
 }

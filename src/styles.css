@@ -2785,8 +2785,32 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .layout.wide.xl .thread-pane { width: 420px; max-width: none; flex: none; }
 .layout.wide.xl .main .scroll.pad > *, .layout.wide.xl .main .place .scroll > * { max-width: none; }
 .backdrop { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
-.backdrop svg { display: block; opacity: 0.55; mix-blend-mode: multiply; filter: brightness(1.06) contrast(1.12); }
-@media (prefers-color-scheme: dark) { .backdrop svg { filter: brightness(1.06) contrast(1.12) url(#bf-dark); mix-blend-mode: lighten; opacity: 0.6; } }
+.backdrop > svg { display: block; position: absolute; left: 0; top: 0; }
+.backdrop svg.art { opacity: 0.55; mix-blend-mode: multiply; filter: brightness(1.06) contrast(1.12); }
+@media (prefers-color-scheme: dark) { .backdrop svg.art { filter: brightness(1.06) contrast(1.12) url(#bf-dark); mix-blend-mode: lighten; opacity: 0.6; } }
+/* the living town (WEB-34, Branding v18–v20): the network, lit houses, packets, faces */
+.town .mesh { fill: none; stroke: #8E8E96; stroke-width: 1; opacity: .75; }
+.town .nodes { fill: #8E8E96; opacity: .9; }
+.backdrop.town { background: var(--page); } /* the blends below see the page, as on the boards */
+.backdrop svg.litover { mix-blend-mode: multiply; }
+@media (prefers-color-scheme: dark) { .backdrop svg.litover { mix-blend-mode: color; } } /* dark: the light lines take the amber, the dark stays dark */
+.town .packet polyline { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: .6; }
+.town .packet .halo { fill: var(--accent); opacity: .22; }
+.town .packet rect { fill: var(--accent); }
+.town .ring circle { fill: none; stroke: var(--accent); stroke-width: 2; opacity: .7; animation: town-ring .7s ease-out forwards; }
+.town .ring .r2 { stroke-width: 1.5; opacity: .35; }
+@keyframes town-ring { from { transform-box: fill-box; transform-origin: center; transform: scale(.6); } to { transform-box: fill-box; transform-origin: center; transform: scale(1); opacity: 0; } }
+.town .tie { stroke: #55555C; stroke-width: 1; stroke-dasharray: 2 3; }
+.town-face { position: absolute; padding: 2px; border-radius: 50%; background: var(--bg); border: 0; line-height: 0; }
+.town-face .avatar { box-shadow: none; }
+.town-face.rise { animation: town-rise 4s ease-out forwards; }
+@keyframes town-rise { 0% { transform: translateY(14px); opacity: 0; } 10% { transform: none; opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
+.town.full { pointer-events: none; }
+.town.full .town-face { pointer-events: auto; cursor: pointer; }
+.town-face.hi { box-shadow: 0 0 0 3px var(--accent); }
+@media (prefers-color-scheme: dark) { .town .mesh { stroke: #9A9AA2; } .town .nodes { fill: #9A9AA2; } .town .tie { stroke: #D6D6DB; } }
+@media (prefers-reduced-motion: reduce) { .town-face.rise { animation: town-fade 4s linear forwards; } }
+@keyframes town-fade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
 /* Today's cards (branding/wide-today): frosted, 330 wide, right-aligned over the drawing */
 .wgs-wrap { position: absolute; z-index: 2; right: 32px; top: 28px; bottom: 28px; width: 330px; overflow-y: auto; scrollbar-width: none; }
 .wgs-wrap::-webkit-scrollbar { display: none; }
@@ -2857,3 +2881,57 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .ptodo .t small { color: var(--muted); font-size: 13px; }
 .ptodo-c { font-size: 14px; color: var(--text); margin-top: 4px; }
 .wg .td .tdw { margin-left: auto; flex: none; font-size: 12px; color: var(--muted); padding-left: 8px; }
+
+/* Today's widgets fold (WEB-35, branding/today-fold): the header or the chevron; folded, one line */
+.wg .wh2 .wfold { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; width: auto; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; border-radius: 6px; }
+.wg .wh2 .wfold:hover, .wg .wh2 .chev:hover { background: none; }
+.wg .wh2 .wfold > span:first-of-type { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wg .wh2 .sum { margin-left: auto; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%; }
+.wg .wh2 .chev { width: 22px; height: 22px; flex: none; display: grid; place-items: center; color: var(--muted); transform: rotate(90deg); transition: transform .15s; }
+.wg .wh2 .chev svg { width: 15px; height: 15px; }
+.wg.fold .wh2 .chev { transform: none; }
+.wg .wh2 .add + .chev { margin-left: 2px; }
+.wg.fold { padding: 12px 16px; }
+.wg.fold .wh2 { margin-bottom: 0; }
+
+/* The left bar as a 40 px rail (WEB-36, branding/rail, rail-hover, rail-dark): icons only; hover (or focus)
+   shows the whole bar OVER the page, without pushing it */
+.layout.wide .side .rail-fold { margin-left: auto; width: 30px; height: 30px; color: var(--muted); flex: none; }
+.layout.wide .side .rail-fold svg { width: 17px; height: 17px; }
+.layout.wide .side.rail { flex: 0 0 40px; max-width: 40px; position: relative; z-index: 30; overflow: visible; }
+.layout.wide .side.rail > .screen { position: absolute; left: 0; top: 0; bottom: 0; width: 40px; overflow: hidden; background: inherit; transition: width .14s ease-out, box-shadow .14s; }
+.layout.wide .side.rail:hover > .screen, .layout.wide .side.rail:focus-within > .screen { width: 260px; box-shadow: 12px 0 40px rgba(0,0,0,.22); border-right: 1px solid var(--line); }
+.layout.wide .side.rail:not(:hover):not(:focus-within) > .screen :is(.t, .section-title, .topbar h1, .topbar .icon-btn, .badge, .hint, .btn, .side-user > :not(.avatar):not(:first-child)) { visibility: hidden; }
+.layout.wide .side.rail:not(:hover):not(:focus-within) > .screen .chan { width: 32px; margin: 2px 4px; padding-left: 0; padding-right: 0; justify-content: center; overflow: hidden; }
+.layout.wide .side.rail:not(:hover):not(:focus-within) > .screen .chan .hash { margin: 0 auto; }
+.layout.wide .side.rail:not(:hover):not(:focus-within) > .screen .scroll { scrollbar-width: none; }
+.rail-unfold { position: absolute; left: 4px; bottom: 70px; width: 32px; height: 32px; border-radius: 9px; border: 0; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; z-index: 1; }
+.rail-unfold svg { width: 17px; height: 17px; }
+.rail-unfold:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.layout.wide .side.rail:hover .rail-unfold { visibility: hidden; }
+.layout.wide .side.rail:not(:hover):not(:focus-within) > .screen :is(.chan, .side-place) { width: 32px; min-width: 0; height: 34px; margin: 2px 4px; padding: 0; gap: 0; justify-content: center; border-radius: 9px; }
+.layout.wide .side.rail:not(:hover):not(:focus-within) > .screen :is(.chan, .side-place) > :not(.hash) { display: none; }
+.layout.wide .side.rail:not(:hover):not(:focus-within) > .screen .side-user { padding-left: 4px; padding-right: 0; }
+.layout.wide .side.rail:not(:hover):not(:focus-within) > .screen .side-places { padding-left: 0; padding-right: 0; }
+
+/* The whole town (WEB-37, branding/town-full, town-profile): ‹ on the main column slides the columns away */
+.stage > .cols { transition: transform .25s ease-out, visibility 0s; }
+.stage.town-full > .cols { transform: translateX(-110vw); visibility: hidden; pointer-events: none; transition: transform .25s ease-in, visibility 0s .25s; }
+@media (prefers-reduced-motion: reduce) { .stage > .cols, .stage.town-full > .cols { transition: none; } }
+.backdrop.town.full { z-index: 3; }
+.town-pill { position: absolute; left: 24px; top: 24px; height: 40px; padding: 0 16px 0 12px; border-radius: 20px; background: var(--bg); border: 1px solid var(--line); box-shadow: 0 4px 16px rgba(0,0,0,.12); display: flex; align-items: center; gap: 8px; font: inherit; font-weight: 600; font-size: 15px; color: var(--text); cursor: pointer; pointer-events: auto; max-width: 420px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.town-pill span { font-size: 20px; line-height: 1; }
+.town-pop { position: fixed; z-index: 40; background: var(--bg); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 16px 50px rgba(0,0,0,.25); padding: 16px; pointer-events: auto; }
+.town-pop .hd { display: flex; gap: 12px; align-items: center; }
+.town-pop .hd > span { display: flex; flex-direction: column; min-width: 0; }
+.town-pop b { font-size: 17px; }
+.town-pop small { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.town-pop small .on { width: 8px; height: 8px; border-radius: 4px; background: #F2B233; flex: none; }
+.town-pop h4 { font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: var(--accent); margin: 14px 0 6px; }
+.town-pop .ln { display: flex; gap: 8px; align-items: center; width: 100%; font: inherit; font-size: 14px; margin: 5px 0; padding: 2px 0; background: none; border: 0; color: var(--text); text-align: left; cursor: pointer; }
+.town-pop .ln svg { width: 15px; height: 15px; flex: none; color: var(--muted); }
+.town-pop .ln .ring { width: 15px; height: 15px; border-radius: 8px; border: 1.5px solid var(--muted); flex: none; }
+.town-pop .ln .x { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.town-pop .ln .t { color: var(--muted); margin-left: auto; font-size: 12px; white-space: nowrap; padding-left: 8px; }
+.town-pop .mb { margin-top: 14px; width: 100%; height: 40px; border-radius: 20px; border: 0; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
+.town-pop .mb svg { width: 17px; height: 17px; }
