@@ -2615,6 +2615,16 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .pending-line:hover, .pending-line.on { background: var(--surface-2, var(--surface)); }
 .pending-line .t { flex: 1; min-width: 0; }
 .pending-line .t b { font-weight: 600; }
+/* invitations in Calendar's Invited (Cohost.tsx; Events canvas v24 events/cohost-*) */
+.cohost-face { display: inline-grid; place-items: center; flex: none; border-radius: 50%; overflow: hidden; background: var(--accent-soft, var(--surface-2, var(--line))); color: var(--text); font-weight: 600; }
+.cohost-face img { width: 100%; height: 100%; object-fit: cover; }
+.cohost-row .date-chip { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 44px; height: 48px; flex: none; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); line-height: 1.1; }
+.cohost-row .date-chip small { font-size: 11px; text-transform: uppercase; color: var(--danger); font-weight: 700; }
+.cohost-row .date-chip b { font-size: 18px; }
+.cohost-row .cohost-by { display: flex; align-items: center; gap: 6px; }
+.calendar.dir-split .dir-main { display: flex; flex-direction: column; min-height: 0; }
+.invited-list { margin: 0 12px 12px; }
+.tabbar .tab-dot { position: absolute; top: -2px; right: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--orange); border: 2px solid var(--bg); }
 .pending-line > svg:last-child { color: var(--faint); flex: none; }
 .pending-line .count-red { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: var(--danger); color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
 .info-bubble { display: flex; align-items: flex-start; gap: 8px; margin: 10px 12px 6px; padding: 10px 6px 10px 12px; border-radius: 12px; background: var(--surface); color: var(--muted); font-size: 14px; line-height: 1.4; }

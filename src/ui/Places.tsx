@@ -10,12 +10,13 @@
 //   Town     = the town's channels, with the ☰ drawer
 //   Messages = direct messages and e-mail (the bar's middle since 2026-11-22: no Create sheet; each
 //              thing is made where it lives: the composer's +, Calendar's +, Groups' +)
+import { InvitedList, markInvitedSeen, newInvitations } from './Cohost'
 import { belfryTab } from '../core/belfryevents'
 import { askVersions } from '../core/events'
 import { myRole } from '../core/myrole'
 import { GroupName } from './GroupName'
 import { AgreementAbout } from './Charter'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { NAME, THEME } from '../config'
 import { agentOwner } from '../core/access'
 import { applyStatus, demoApplyStatus, loadApplyStatus, sendApplication, ApplyFailed, APPLY_ERRORS, type ApplyStatus } from '../core/apply'
@@ -35,7 +36,7 @@ import { channelNewest, channelUnread, unverifiedMail } from '../core/unread'
 import { joinGroup, taskAction } from '../core/actions'
 import { isBelfryAdmin } from '../core/people'
 import { inOrder } from '../core/order'
-import { Avatar, Btn, Form, fmtTime, go, Sheet, back, useRoute, useNow, WorkRing } from './common'
+import { Avatar, Btn, Form, fmtTime, go, Sheet, back, useRoute, useNow, useWide, WorkRing } from './common'
 import { useCommunityName } from './community'
 import { CalendarIcon, ChevronDownIcon, ChevronRightIcon, DocIcon, GateIcon, HexIcon, HomeIcon, MessageIcon, PeopleIcon, PlusIcon, SearchIcon, TodoIcon, TownIcon, AtIcon, ArchiveIcon, PodShape, ClockIcon, CheckCircleIcon } from './icons'
 import { mentions, isNew as isNewMention, preview } from './Mentions'
@@ -119,10 +120,10 @@ export function TabBar({ place }: { place?: Place }) {
   const dmN = unreadTotal()
   // the Messages tab also tells what waits to go to the belfry (grey) and a refusal (red !), apart from unread (UI-75)
   const bt = belfryTab()
-  const Tab = ({ p, label, icon: I, to, n, out }: { p: Place; label: string; icon: () => JSX.Element; to: string; n?: number; out?: { waiting: number; failed: boolean } }) => (
+  const Tab = ({ p, label, icon: I, to, n, out, dot }: { p: Place; label: string; icon: () => JSX.Element; to: string; n?: number; out?: { waiting: number; failed: boolean }; dot?: boolean }) => (
     <button className={'tab' + (place === p ? ' on' : '')} aria-current={place === p ? 'page' : undefined} onClick={() => { if (p === 'town') tapTown(route); else if (place !== p) go(to) }}
       aria-label={out && (out.failed || out.waiting) ? `${label}${n ? `, ${n} unread` : ''}${out.waiting ? `, ${out.waiting} waiting to go` : ''}${out.failed ? ', something was refused' : ''}` : undefined}>
-      <span className="tab-ico"><I />{out?.failed ? <span className="tab-n bang" aria-hidden="true">!</span> : n ? <span className="tab-n" aria-hidden="true">{n > 99 ? '99+' : n}</span> : out?.waiting ? <span className="tab-n grey" aria-hidden="true">{out.waiting}</span> : null}</span>
+      <span className="tab-ico"><I />{out?.failed ? <span className="tab-n bang" aria-hidden="true">!</span> : n ? <span className="tab-n" aria-hidden="true">{n > 99 ? '99+' : n}</span> : out?.waiting ? <span className="tab-n grey" aria-hidden="true">{out.waiting}</span> : dot ? <span className="tab-dot" aria-hidden="true" /> : null}</span>
       <span>{label}</span>
     </button>
   )
@@ -131,7 +132,8 @@ export function TabBar({ place }: { place?: Place }) {
   return (
     <nav className={'tabbar' + (guest ? ' guest' : '')} aria-label="Places" hidden={typing}>
       <Tab p="home" label="Today" icon={HomeIcon} to="home" n={homeN} />
-      <Tab p="calendar" label="Calendar" icon={CalendarIcon} to="calendar" />
+      {/* a dot until Invited is opened (events/cohost-cal-many) */}
+      <Tab p="calendar" label="Calendar" icon={CalendarIcon} to="calendar" dot={invitedNew() > 0} />
       {!guest && <Tab p="messages" label="Messages" icon={MessageIcon} to="dm" n={dmN} out={bt} />}
       {!guest && <Tab p="groups" label="Groups" icon={PeopleIcon} to="groups" />}
       <Tab p="town" label="Town" icon={TownIcon} to={townPath()} />
@@ -157,7 +159,7 @@ export function SidePlaces({ place }: { place?: Place }) {
     <div className="side-places" role="navigation" aria-label="Places">
       {/* Home is "Today" in the channel list (the owner, 2026-11-17), its first row */}
       <Row p="home" label="Today" icon={HomeIcon} to="home" n={homeN} />
-      <Row p="calendar" label="Calendar" icon={CalendarIcon} to="calendar" />
+      <Row p="calendar" label="Calendar" icon={CalendarIcon} to="calendar" n={invitedNew()} />
       {!guest && <Row p="groups" label="Groups" icon={PeopleIcon} to="groups" />}
       <Row p="town" label="Town" icon={TownIcon} to={townPath()} />
       <button className={'chan side-place' + (route[0] === 'dm' ? ' on' : '')} onClick={() => go('dm')}>
@@ -215,6 +217,12 @@ function stateWords(e: CalEvent): string | undefined {
 const isMine = (e: CalEvent) => { const s = myState(e); return s === 'host' || s === 'ticket' || s === 'maybe' || s === 'applied' || s === 'waitlist' || e.hosts.has(me()) }
 const isInvited = (e: CalEvent) => e.meeting && e.invited.includes(me()) && myState(e) === 'none' && !e.hosts.has(me())
 const upcomingEvents = () => calendar().filter((e) => e.status !== 'cancelled' && !isPastEvent(e))
+/** Event invitations waiting for an answer, soonest first. */
+const invitedEvents = () => upcomingEvents().filter(isInvited).sort((a, b) => +a.start - +b.start)
+/** New invitations (event and co-host) not shown in Invited yet (events/cohost-cal-many): a guest has none. */
+const invitedNew = () => (amGuest() ? 0 : newInvitations(invitedEvents()))
+// the event in the laptop's right column (Invited, events/cohost-list-laptop): a lazy part
+const EventScreenLazy = lazy(() => import('./Events').then((m) => ({ default: m.EventScreen })))
 
 /** The events of the next 7 days I'm part of or invited to. */
 function comingUp(): CalEvent[] {
@@ -541,7 +549,9 @@ function CalRow({ e }: { e: CalEvent }) {
 export function CalendarPlace() {
   useVersion()
   const guest = amGuest()
-  const [tab, setTab] = useState<CalTab>(guest ? 'public' : 'mine')
+  // the filter stays for the session: ‹ from an event opened in Invited comes back to Invited (events/cohost-list-open)
+  const [tab, setTabState] = useState<CalTab>(() => { try { const t = sessionStorage.getItem('belfry-cal-tab') as CalTab | null; return t && (guest ? ['public', 'going'] : ['mine', 'invited', 'discover']).includes(t) ? t : guest ? 'public' : 'mine' } catch { return guest ? 'public' : 'mine' } })
+  const setTab = (t: CalTab) => { setTabState(t); try { sessionStorage.setItem('belfry-cal-tab', t) } catch { /* private mode */ } }
   const [week, setWeek] = useState(() => weekStart(new Date()))
   const [day, setDay] = useState<Date | null>(null)
   const [creating, setCreating] = useState(false)
@@ -555,6 +565,11 @@ export function CalendarPlace() {
     return out
   }, [calendar(), pub]) // eslint-disable-line react-hooks/exhaustive-deps
   const invited = all.filter(isInvited)
+  // Invited (events/cohost-list): "To co-host" then the event invitations; opening it clears the number
+  const wide = useWide()
+  const [sel, setSel] = useState('')
+  const newN = invitedNew()
+  useEffect(() => { if (tab === 'invited') markInvitedSeen(invitedEvents()) }, [tab, newN])
   const mineChannels = new Set(myGuestChannels().map((g) => g.id))
   const list = all.filter((e) => tab === 'mine' ? isMine(e) : tab === 'invited' ? isInvited(e) : tab === 'discover' ? !isMine(e) && !isInvited(e)
     : tab === 'going' ? isMine(e) : e.visibility === 'public' || e.channels.some((c) => mineChannels.has(c)) || mineChannels.has(e.groupId))
@@ -571,15 +586,17 @@ export function CalendarPlace() {
     ['Later', shown.filter((e) => +e.start >= wkEnd + 7 * DAY)],
   ]
   const empty = { mine: 'Nothing on your calendar yet.', invited: 'No invitations waiting.', discover: 'No other events coming up.', public: 'No public events coming up.', going: 'You’re not going to anything yet.' }[tab]
-  return (
-    <div className="screen place calendar">
+  const inviting = tab === 'invited' && !guest
+  const openInvite = (link: string) => (wide ? setSel(link) : go('events/' + encodeURIComponent(link)))
+  const body = (
       <div className="scroll">
         <PlaceHead title="Calendar" right={!guest ? <button className="icon-btn round" aria-label="New event" onClick={() => setCreating(true)}><PlusIcon /></button> : undefined} />
         <div className="seg" role="tablist">
           {(guest ? [['public', 'Public events'], ['going', 'Going']] as [CalTab, string][] : [['mine', 'My calendar'], ['invited', 'Invited'], ['discover', 'Discover']] as [CalTab, string][]).map(([k, l]) => (
-            <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => { setTab(k); setDay(null) }}>{l}{k === 'invited' && invited.length > 0 && <span className="seg-n">{invited.length}</span>}</button>
+            <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => { setTab(k); setDay(null) }}>{l}{k === 'invited' && newN > 0 && tab !== 'invited' && <span className="seg-n">{newN}</span>}</button>
           ))}
         </div>
+        {inviting ? <InvitedList events={invitedEvents()} open={openInvite} selected={wide ? sel : undefined} /> : <>
         <div className="week">
           <div className="week-head">
             <b>{days[3].toLocaleDateString([], { month: 'long', year: 'numeric' })}</b>
@@ -603,11 +620,20 @@ export function CalendarPlace() {
             <div className="home-card">{l.map((e) => <CalRow key={e.coord} e={e} />)}</div>
           </div>
         ))}
+        </>}
         <div className="place-more"><button className="link" onClick={() => go('events')}>All events, past ones too</button></div>
       </div>
-      {creating && <NewEventSheet onClose={() => setCreating(false)} />}
+  )
+  const sheet = creating && <NewEventSheet onClose={() => setCreating(false)} />
+  // a laptop, Invited: the list in the middle, the selected row's event on the right (events/cohost-list-laptop)
+  if (wide && inviting) return (
+    <div className="screen place calendar dir-split">
+      <div className="dir-main">{body}</div>
+      <div className="dir-side" aria-live="polite">{sel ? <Suspense fallback={<div className="screen" />}><EventScreenLazy key={sel} link={sel} /></Suspense> : <div className="empty">Pick an invitation.</div>}</div>
+      {sheet}
     </div>
   )
+  return <div className="screen place calendar">{body}{sheet}</div>
 }
 
 // ---- Groups ------------------------------------------------------------------------------

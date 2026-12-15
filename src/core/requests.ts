@@ -104,6 +104,8 @@ function hold(key: string, label: string, approve: boolean, go: () => Promise<vo
   if (approve && local) addAccepted(local)
   touch()
 }
+/** The same 8 s hold for another kind of decision (a co-host invitation swiped in its list, cohost.ts). */
+export const holdDecision = (key: string, label: string, approve: boolean, go: () => Promise<void>) => hold(key, label, approve, go)
 /** Undo: nothing was sent; the request is back as it was. */
 export function undoDecision(key: string) {
   const h = held.get(key); if (!h) return

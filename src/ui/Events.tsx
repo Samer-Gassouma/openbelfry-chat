@@ -1,6 +1,7 @@
 // An event's own screen (#/events/<link>): the channel header's pattern (one line, pulled down
 // for the rest), the event's chat under it, RSVP or apply in one tap, the guest list for hosts.
 // And the screen someone with no account sees when they open an event's URL in the chat.
+import { answeredHere, answerInvite, cohostError, ignoredInvites, ignoreInvite, setAnswered } from '../core/cohost'
 import { belfryFetch, isUnreachable, plainError } from '../core/net'
 import { copyText } from './LinkPair'
 import { isPictureMedia } from '../core/pictures'
@@ -15,7 +16,7 @@ import { reading } from '../core/guestmode'
 import { CHECK_ERRORS, CheckFailed, checkedLive, demoCode, eventRoles, mayCheckIn, onTheDay, roleWord, setGroupRole } from '../core/checkin'
 import { postMessage } from '../core/actions'
 import { CheckInScreen, TicketCard, TicketScreen } from './CheckIn'
-import { addCoHost, answerCohost, askVersions, eventEnd, eventStart, isPastEvent, apiTicket, refreshEvent, withSales, applyFor, asks, dayInput, formPriceTags, pricesOf, isMoney, priceLabel, priceLine, type FormPrice, type Price, coHostLink, decide, eventByLink, eventLinkOf, goingList, isHost, localTz, myState, people, placesLeft, remoteEvent, rsvp, saveTicket, deleteTicket, setStatus, stillGoing, takeTicket, tickets, withdraw, fetchEvent, setPendingApplication, setUnsentApplication, setWelcomeBack, APPLY_REFUSED, unsentApplication, sendUnsentApplication, type ApiEvent, type People, type Ticket, type TicketForm } from '../core/events'
+import { addCoHost, askVersions, eventEnd, eventStart, isPastEvent, apiTicket, refreshEvent, withSales, applyFor, asks, dayInput, formPriceTags, pricesOf, isMoney, priceLabel, priceLine, type FormPrice, type Price, coHostLink, decide, eventByLink, eventLinkOf, goingList, isHost, localTz, myState, people, placesLeft, remoteEvent, rsvp, saveTicket, deleteTicket, setStatus, stillGoing, takeTicket, tickets, withdraw, fetchEvent, setPendingApplication, setUnsentApplication, setWelcomeBack, APPLY_REFUSED, unsentApplication, sendUnsentApplication, type ApiEvent, type People, type Ticket, type TicketForm } from '../core/events'
 import { deleteEvent } from '../core/actions'
 import { isGuest } from '../core/invite'
 import { finalizeEvent, generateSecretKey } from 'nostr-tools'
@@ -1012,38 +1013,26 @@ export function EventJoinScreen({ link, backend, onJoined, onSignIn, onApply, on
 // only: nothing is sent); all three lock while working; after Accept, "You're a co-host". Fixed words per
 // error code, never the server's text. Not here: the box in the direct message, the inviter's sheet (drafts).
 
-const COHOST_IGNORED = 'belfry-cohost-ignored'
-const ignoredInvites = (): string[] => { try { const v = JSON.parse(localStorage.getItem(COHOST_IGNORED) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [] } catch { return [] } }
-const COHOST_ERRORS: Record<string, string> = {
-  no_invite: 'This invitation is no longer open.',
-  event_over: 'This event is over.',
-  cancelled: 'This event was cancelled.',
-  archived: 'This event is archived.',
-  not_member: 'Only members of the community can co-host.',
-  relay: 'The belfry could not make you a co-host just now. Try again.',
-  offline: 'No connection to the belfry. Try again when you are back online.',
-}
-/** the invitations answered on this device this session (the belfry's next answer has none) */
-const answeredInvites = new Map<string, 'accepted' | 'declined'>()
+// the invitation's state (answered here, ignored on this device) is cohost.ts's, shared with Calendar's Invited
 
 function CohostBanner({ e, invite }: { e: CalEvent; invite: NonNullable<ApiEvent['me']>['cohost_invite'] }) {
   const [busy, setBusy] = useState<'' | 'accept' | 'decline'>('')
   const [err, setErr] = useState('')
   const [, redraw] = useState(0)
-  const key = e.d
-  const done = answeredInvites.get(key)
+  const done = answeredHere(e.d)
   if (done === 'accepted') return <div className="cohost-banner done" role="status"><CheckCircleIcon /><b>You’re a co-host</b></div>
   if (!invite || done || ignoredInvites().includes(invite.id)) return null
   const name = (invite.by?.name || '').trim() || 'A host'
   const answer = async (accept: boolean) => {
     setBusy(accept ? 'accept' : 'decline'); setErr('')
-    try { answeredInvites.set(key, await answerCohost(e, accept)); redraw((n) => n + 1) } catch (x) {
+    try { await answerInvite(e.d, accept); redraw((n) => n + 1) } catch (x) {
       const code = x instanceof Error ? x.message : 'failed'
-      if (code === 'no_invite' && !accept) { answeredInvites.set(key, 'declined'); redraw((n) => n + 1); return }
-      setErr(COHOST_ERRORS[code] ?? 'That did not work. Try again.')
+      if (code === 'no_invite' && !accept) { setAnswered(e.d, 'declined'); redraw((n) => n + 1); return }
+      setErr(cohostError(code))
     } finally { setBusy('') }
   }
-  const ignore = () => { try { localStorage.setItem(COHOST_IGNORED, JSON.stringify([...ignoredInvites(), invite.id].slice(-50))) } catch { /* private mode */ } redraw((n) => n + 1) }
+  // Ignore: this device only, nothing sent; gone from the banner and from Invited (cohost.ts, events/cohost-list-open)
+  const ignore = () => { ignoreInvite(invite.id); redraw((n) => n + 1) }
   return (
     <div className="cohost-banner" role="region" aria-label="Co-host invitation">
       <b>{name} invited you to co-host this event</b>
