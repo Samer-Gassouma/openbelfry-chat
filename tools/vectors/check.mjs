@@ -484,4 +484,69 @@ console.log(bad ? `vectors: ${bad} failed` : 'vectors: all ok')
     console.log('typing-encrypted.json sha256 ' + createHash('sha256').update(readFileSync(tf)).digest('hex'))
   }
 }
+
+// groupkeys.json (ENC-63/64, docs/event-applications.md §5–§6) and forms.json (§11): written by
+// tools/vectors/gen-groupkeys.mjs and gen-forms.mjs, checked here from the files alone. Both modules
+// are bundled with every app module refused: the community websites import them as a library.
+{
+  const APP = /^(\.\.?\/)+(store|sync|access|db|net|config|model|myrole|relayself|privreceipts|enc\/runtime|runtime)(\.ts)?$/
+  const lib = async (entry, name) => {
+    const o = path.join(root, `tools/vectors/.${name}.mjs`)
+    await build({ entryPoints: [path.join(root, entry)], bundle: true, platform: 'node', format: 'esm', outfile: o, logLevel: 'error',
+      plugins: [{ name: 'no-app', setup(b) { b.onResolve({ filter: /^\./ }, (a) => { if (APP.test(a.path)) throw new Error(`${entry} imports app module ${a.path}`) ; return undefined }) } }] })
+    return import(o + '?' + Date.now())
+  }
+  let G, F
+  try { G = await lib('src/core/enc/groupkeys.ts', 'gkc'); check('groupkeys.ts bundles alone (no app module)', true) } catch (e) { check('groupkeys.ts bundles alone (no app module)', false, String(e.message)) }
+  try { F = await lib('src/core/forms.ts', 'fmc'); check('forms.ts bundles alone (no app module)', true) } catch (e) { check('forms.ts bundles alone (no app module)', false, String(e.message)) }
+  const hx = (x) => Uint8Array.from(Buffer.from(x, 'hex'))
+  if (G) {
+    const gf = path.join(root, 'vectors/groupkeys.json'), v = JSON.parse(readFileSync(gf, 'utf8'))
+    const v2 = (x) => (typeof x === 'string' ? x : 'ok')
+    const tHosts = (known) => ({ belfry: v.belfry, members: G.membersOf(v.members.hosts, v.relay, v.hosts_group), ...(known ? { knownListN: (a) => known[a] } : {}) })
+    const tThread = { belfry: v.belfry, members: G.membersOf(v.members.thread, v.relay, v.thread_group) }
+    check('groupkeys: the relay-signed members read', tHosts().members?.size === 2 && tThread.members?.size === 3)
+    check('groupkeys: members signed by another key are refused', G.membersOf(v.members.hosts, v.belfry, v.hosts_group) === null)
+    const parsed = {}
+    for (const c of v.announcement_checks) {
+      const got = G.checkAnnouncement(v.announcements[c.announcement], v.hosts_group, tHosts(c.known_list_n), v.now)
+      if (typeof got !== 'string') parsed[c.announcement] = got
+      const okp = !c.parsed || (typeof got !== 'string' && got.Gp === c.parsed.Gp && got.n === c.parsed.n && (got.prev ?? null) === c.parsed.prev && got.maker === c.parsed.maker && got.account === c.parsed.account && eq(got.devices, c.parsed.devices))
+      check(`groupkeys announcement: ${c.name} → ${c.expect}`, v2(got) === c.expect && okp, got)
+    }
+    const nameOf = (a) => Object.keys(parsed).find((n) => parsed[n].id === a?.id) ?? null
+    for (const c of v.current) { const got = nameOf(G.currentGroupKey(c.valid.map((n) => parsed[n]), c.held.map((n) => v.announcements[n].id))); check(`groupkeys current: ${c.name}`, got === c.expect, got) }
+    for (const c of v.opens) { let got; try { got = G.openAnnouncement(hx(v.secrets[c.device]), v.announcements[c.announcement], parsed[c.announcement]) } catch (e) { got = 'throws' } check(`groupkeys open: ${c.name}`, eq(got && got !== 'throws' ? { Gs: got.Gs, Gp: got.Gp, n: got.n } : got, c.expect), got) }
+    for (const c of v.entries_match) check(`groupkeys entries: ${c.name}`, G.entriesMatch(parsed[c.announcement], c.devices) === c.expect)
+    for (const c of v.stale) check(`groupkeys stale: ${c.name}`, G.isStale(parsed[c.announcement], c.now) === c.expect)
+    for (const c of v.rotation) { const got = G.rotationDue(c.announcement ? parsed[c.announcement] : null, c.devices, c.now); check(`groupkeys rotation: ${c.name}`, eq(got, c.expect), got) }
+    const tp = {}
+    for (const c of v.thread_checks) {
+      const got = G.checkThreadEnvelope(v.thread_envelopes[c.envelope], v.thread_group, tThread, v.now)
+      if (typeof got !== 'string') tp[c.envelope] = got
+      check(`groupkeys thread envelope: ${c.name} → ${c.expect}`, v2(got) === c.expect && (!c.parsed || (typeof got !== 'string' && got.Tp === c.parsed.Tp && eq(got.for ?? null, c.parsed.for) && eq(got.devices, c.parsed.devices))), got)
+    }
+    for (const c of v.thread_opens) {
+      const by = c.by.device ? { device: hx(v.secrets[c.by.device]) } : { group: { Gs: v.group_secrets[c.by.group], Gp: parsed[c.by.group].Gp, group: v.hosts_group, n: parsed[c.by.group].n } }
+      let got; try { got = G.openThreadEnvelope(v.thread_envelopes[c.envelope], tp[c.envelope], by) } catch { got = 'throws' }
+      check(`groupkeys thread open: ${c.name}`, eq(got && got !== 'throws' ? { Ts: got.Ts, Tp: got.Tp } : got, c.expect), got)
+    }
+    for (const c of v.thread_current) check(`groupkeys thread current: ${c.name}`, G.currentThreadKey(c.envelopes.map((n) => tp[n])) === c.expect)
+    for (const c of v.thread_reads) {
+      const got = G.readThreadMessage(c.thread_key, v.thread_messages[c.message], v.thread_group, tThread)
+      check(`groupkeys thread read: ${c.name} → ${c.expect}`, v2(got) === c.expect && (!c.rumor || (typeof got !== 'string' && got.rumor.content === c.rumor.content && got.seal.pubkey === c.seal_signer && eq(got.rumor.tags, c.rumor.tags))), got === 'ok' ? '' : got)
+    }
+    console.log('groupkeys.json sha256 ' + createHash('sha256').update(readFileSync(gf)).digest('hex'))
+  }
+  if (F) {
+    const ff = path.join(root, 'vectors/forms.json'), v = JSON.parse(readFileSync(ff, 'utf8'))
+    for (const c of v.form_cases) { const f = F.currentForm(c.events.map((n) => v.form_events[n]), v.event_id, c.hosts); check(`forms form: ${c.name}`, eq(f && { id: f.id, author: f.author, coord: f.coord, fields: f.fields }, c.expect), f) }
+    for (const c of v.field_tags) check(`forms field tag: ${c.field.id}`, eq(F.fieldTag(c.field), c.tag) && eq(F.parseField(c.tag), c.field), F.fieldTag(c.field))
+    const form = F.currentForm(Object.values(v.form_events), v.event_id, [v.keys.h1, v.keys.h2])
+    for (const [n, vals] of Object.entries(v.answers_inputs)) { const r = v.answer_rumors[n]; const got = F.answersRumor(r.pubkey, form, v.event, 'standard', vals, r.created_at); check(`forms answers rumor: ${n}`, eq(got.tags, r.tags) && got.kind === 1069 && got.content === '', got.tags) }
+    for (const c of v.current) { const a = F.currentAnswers(c.rumors.map((n) => v.answer_rumors[n]), c.author, v.event_id); check(`forms current answers: ${c.name}`, eq(a && { id: a.id, values: a.values }, c.expect), a) }
+    for (const c of v.unanswered) { const a = c.rumor ? F.currentAnswers([v.answer_rumors[c.rumor]], v.keys.p, v.event_id) : null; const got = F.unanswered(form, a); check(`forms unanswered: ${c.name}`, eq(got, c.expect), got) }
+    console.log('forms.json sha256 ' + createHash('sha256').update(readFileSync(ff)).digest('hex'))
+  }
+}
 process.exit(bad ? 1 : 0)
