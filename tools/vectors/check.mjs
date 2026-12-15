@@ -549,4 +549,35 @@ console.log(bad ? `vectors: ${bad} failed` : 'vectors: all ok')
     console.log('forms.json sha256 ' + createHash('sha256').update(readFileSync(ff)).digest('hex'))
   }
 }
+
+// dm-todos.json (CH-103, encrypted.md §30b) and personal-todos.json (§30) against src/core/convtodos.ts
+{
+  const o = path.join(root, 'tools/vectors/.convtodosc.mjs')
+  await build({ entryPoints: [path.join(root, 'src/core/convtodos.ts')], bundle: true, platform: 'node', format: 'esm', outfile: o, logLevel: 'error' })
+  const C = await import(o + '?' + Date.now())
+  const f = path.join(root, 'vectors/dm-todos.json'), v = JSON.parse(readFileSync(f, 'utf8'))
+  const after = (todos, id) => { const t = todos.find((y) => y.id === id); return t ? { title: t.title, done: t.done, assignee: t.assignee, comments: t.comments.length } : null }
+  for (const conv of [v.one_to_one, v.group]) {
+    const seen = []
+    for (const s of conv.steps) {
+      seen.push(s.rumor)
+      const todos = C.convTodos(seen, conv.people)
+      const id = s.after ? conv.steps.find((x) => x.rumor.kind === 2100 && x.after?.title === s.after.title)?.rumor.id : (s.rumor.tags.find((t) => t[0] === 'e')?.[1] ?? s.rumor.id)
+      check(`dm-todos ${conv.people.length === 2 ? '1:1' : 'group'}: ${s.name}`, (C.dropWhy(s.rumor, conv.people) === null) === (s.drop === null) && eq(after(todos, id), s.after) && eq(C.todoState(todos), s.header), { after: after(todos, id), header: C.todoState(todos) })
+    }
+  }
+  for (const d of v.drop.cases) check(`dm-todos drop: ${d.why}`, C.dropWhy(d.rumor, v.drop.people) !== null)
+  for (const sc of v.silent.cases) check(`dm-todos silent: ${sc.name}`, Object.entries(sc.copies).every(([p, want]) => C.silentCopy(sc.rumor, p) === want))
+  console.log('dm-todos.json sha256 ' + createHash('sha256').update(readFileSync(f)).digest('hex'))
+  // personal-todos.json: the conversation of one (people = [me]) gives the same
+  const pv = JSON.parse(readFileSync(path.join(root, 'vectors/personal-todos.json'), 'utf8'))
+  const seen = []
+  for (const s of pv.steps) {
+    seen.push(s.rumor)
+    const todos = C.convTodos(seen, [pv.me])
+    const id = pv.steps[0].rumor.id
+    check(`personal-todos as a conversation of one: ${s.name}`, eq(after(todos, id), s.after), after(todos, id))
+  }
+  for (const d of pv.drop) check(`personal-todos as a conversation of one, dropped: ${d.why}`, C.dropWhy(d.rumor, [pv.me]) !== null)
+}
 process.exit(bad ? 1 : 0)
