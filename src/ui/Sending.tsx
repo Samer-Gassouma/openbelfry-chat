@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { readReceiptsOff } from '../core/settings'
-import { markFor, type Receipt } from '../core/receiptscore'
+import { countedPeople, markFor, type Receipt } from '../core/receiptscore'
 import type { SendFacts } from '../core/sendfacts'
 import { TRY_MS } from '../core/sync'
 import { copyText } from './LinkPair'
@@ -88,8 +88,7 @@ export function receiptsPart(o: { where: 'channel' | 'people' | 'private-group';
   const rs = src.rs
   const off = readReceiptsOff() // mine off (§5): no blue on my messages, the Read step says so
   const mark = markFor({ where: o.where, sent: 'ok', at, thread_root: root, others: o.others, agents: o.agents, reading: o.reading, members: o.members, receipts: rs, my_receipts_off: off })
-  const skip = new Set([...(o.agents ?? []), ...(o.reading ?? [])])
-  const people = o.others.filter((k) => !skip.has(k))
+  const people = countedPeople({ where: o.where, others: o.others, agents: o.agents, reading: o.reading })
   const dWhen = (k: string) => (rs[k]?.delivered ?? 0) >= at ? (src.when(k, at, 'd') ?? at) : undefined
   const rWhen = (k: string) => {
     const r = rs[k]

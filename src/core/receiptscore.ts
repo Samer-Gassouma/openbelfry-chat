@@ -16,7 +16,8 @@ export interface MarkInput {
   thread_root?: string
   /** the other people of the conversation (never me) */
   others: string[]
-  /** of those: agents and reading guests, who never count */
+  /** of those: agents and reading guests, who never count; except MSG-109: a private conversation
+   *  where every other person is an agent counts the agents' receipts like a person's */
   agents?: string[]
   reading?: string[]
   /** a channel's or group's member count, me included: more than 100 = no receipts */
@@ -87,8 +88,7 @@ export function markFor(m: MarkInput): Mark {
     return to.length && n === to.length ? 'blue' : n > 0 ? 'half' : 'two'
   }
   if ((m.where === 'channel' || m.where === 'private-group') && (m.members ?? 0) > RECEIPTS_MAX_MEMBERS) return 'one'
-  const skip = new Set([...(m.agents ?? []), ...(m.reading ?? [])])
-  const people = m.others.filter((p) => !skip.has(p))
+  const people = countedPeople(m)
   const rs = m.receipts ?? {}
   const delivered = people.filter((p) => (rs[p]?.delivered ?? 0) >= m.at)
   if (!delivered.length) return 'one'
@@ -99,6 +99,16 @@ export function markFor(m: MarkInput): Mark {
   const readUpTo = (p: string) => { const r = rs[p]; if (!r || r.read === 'off') return 0; return m.thread_root ? (r.threads[m.thread_root] ?? 0) : r.read }
   const read = everyone.filter((p) => readUpTo(p) >= m.at).length
   return read === everyone.length ? 'blue' : read > 0 ? 'half' : 'two'
+}
+
+/** Who counts for the ticks (§1): the others, without reading guests, and without agents, except in a
+ *  private conversation where every other person is an agent (MSG-109: "Agents in DM should always send
+ *  delivered and read receipt and writing status"). Groups and channels: agents never count. */
+export function countedPeople(m: { where: MarkInput['where']; others: string[]; agents?: string[]; reading?: string[] }): string[] {
+  const agents = new Set(m.agents ?? [])
+  const onlyAgents = m.where === 'people' && m.others.length > 0 && m.others.every((p) => agents.has(p))
+  const skip = new Set([...(onlyAgents ? [] : agents), ...(m.reading ?? [])])
+  return m.others.filter((p) => !skip.has(p))
 }
 
 /** The values a 38576 / 8576 carries (§2, §3); null when it carries none it could use. */

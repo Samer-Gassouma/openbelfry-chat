@@ -46,6 +46,7 @@ import { privEverWrote, privReceiptsIn, privWhenReached } from '../core/privrece
 import { manualTries } from '../core/sync'
 import { useTyping, WritingBubble, writingListWords, writingWords } from './Typing'
 import { cleared, messageSent, onTyping, typed, typingIn, type Place } from '../core/typing'
+import { isAgent } from '../core/invite'
 
 // Direct messages and e-mail in one place (#/dm, #/dm/<conv>): members by NIP-17, anyone else
 // by e-mail through the belfry. Your address here is name@domain; mail to it lands here too.
@@ -516,7 +517,7 @@ export function dmMarkInfo(d: Dm, r?: ReturnType<typeof report>, group?: Dm[]): 
   }
   if (note) return { what, ...notesTicks(d, sentRow, arrived) }
   // the others' private receipts (8576, receipts.md §3): Delivered / Read, People in a group conversation
-  if (!mail) return { what, ...receiptsPart({ where: 'people', at: d.at, others, members: others.length + 1, name: displayName,
+  if (!mail) return { what, ...receiptsPart({ where: 'people', at: d.at, others, agents: others.filter(isAgent), members: others.length + 1, name: displayName,
     src: { rs: privReceiptsIn(d.conv), when: (k, at, w) => privWhenReached(d.conv, k, at, w), everWrote: (k) => privEverWrote(d.conv, k) } }, sentRow, arrived) }
   // an e-mail: the belfry's report (UI-69; docs/receipts.md §4, 439d45b): delivered = two grey (a provider's
   // refusal of some recipients on the Delivered step); failed = !, "Refused by X's mail" with its words, Discard
