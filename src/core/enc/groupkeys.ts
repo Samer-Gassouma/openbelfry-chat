@@ -190,7 +190,7 @@ export function rotationDue(current: Announcement | null, devices: Iterable<stri
 export interface ThreadTo {
   /** the group's current key: one g:<Gp> entry */
   group?: { id: string; Gp: string; n: number }
-  /** devices wrapped one by one: the starter's own, and (no group key yet) every device of the group's lists */
+  /** devices wrapped one by one: only the writer's own account's (never the hosts': ENC-26). No group key yet: these alone (the key is held), then g: once it exists */
   devices: string[]
 }
 export interface ThreadEnvelope { id: string; thread: string; Tp: string; maker: string; account: string; at: number; for?: { group: string; Gp: string; n: number }; prevThread?: string; gEntry?: string; devices: string[] }

@@ -43,6 +43,7 @@
   "T2": "094403f387b2d8203c70a3a45548572fa004493ce5c2ce53648ab30e4336df7e",
   "T9": "f4e5454843ef4bb0b01751ae372b6539262ed38e15c522209c569c6864771a2d"
  },
+ "held_note": "With no group key, the starter wraps the thread key only for its own devices (held) and writes nothing the hosts can read; once the group key n = 1 exists it publishes one more envelope for the same thread key with only the g: entry (held_wrapped). Hosts devices are never wrapped one by one (ENC-26).",
  "members": {
   "hosts": {
    "kind": 39002,
@@ -1343,7 +1344,7 @@
    "id": "4707d69a267e7ca974c9554fd7de2d27cc26bdff46f208efa55da322bc3d7b19",
    "sig": "88f88773ca65cbe93f1c374c184b42aa3ab38f592da356f0bbe9cadb44b45c8429d7a6b7059c1485144b1f3b6d130d1ef0807fb11a50f1033be1b84d87dd5820"
   },
-  "start_no_key": {
+  "held": {
    "kind": 8571,
    "created_at": 1799827200,
    "tags": [
@@ -1368,10 +1369,46 @@
      "{\"kind\":1985,\"created_at\":1799827200,\"tags\":[[\"L\",\"belfry/device\"],[\"l\",\"member-device\",\"belfry/device\"],[\"p\",\"ce1e0778059575f1d682773f0d4c13dab246dbfa576c973c2727242ea04410af\"],[\"device\",\"aae7f2c5f384311225bc871c7d2266d649a25b02c2915accf9e6140142c16643\"],[\"list\",\"ce1e0778059575f1d682773f0d4c13dab246dbfa576c973c2727242ea04410af\",\"1\"],[\"h\",\"pod-apply-e6f7g8h9\"]],\"content\":\"\",\"pubkey\":\"48f2a6743d028279377142e8c106a589e183e9dbc963bce0b6a069ded02fad44\",\"id\":\"6f3d238f101a55ea18453b7fd04626caa19546c93299dbffda81ddbd7483a1d1\",\"sig\":\"23ff071f5b6ab7e219894f0eae01b8bdab3e879b561086478294f2345ca963a1f1f9c78690dd035a8d168137d557538d64b7e5b42c014a9668538f9b09388b25\"}"
     ]
    ],
-   "content": "{\"19abb897590346b0bbf596786a6b542296396b558ef67e11956d99db63a4173f\":\"Au5T7LrMjC8LjbALcGw2PsGeZU0UL05ELSAXkCpTi8z5moNxdYAITUWZJfn8EP8z03ECI6ztT77Wixs7Sy24rXoGqk+Dda4KpobUslowoWdURth59Wm1CXvXsA+G/5pazkPbLlfq3H+1znXlL/Y6f4gV4UQeTVb9lMRlOnUQJWb5ySfTWyCFIpL9VHitYsh+27qmz83PekMuCF9mdMkIFCV/XHjXxdrkqLmRzjYeUGvkDZvjhOUGWX4HW2YGXePU705JKLvU8hftcCXB6EVzlhymJf8uu0Lkr+txnp6l5L5iKAnVV1CjvViMnPTg+mQXrAkwcz9B2/2xMDLGZ5J9ICR2fg==\",\"2623a568cfea408134b5877239a8ce0979d745fad8d912a5e65b49b307df9e36\":\"ArLoqRkhFcJt3VUBi2lx1eQyNYcU9u0IPQyk8raAzF+msLrvqIYmL5yTS0dBNhpbDkGHjoB6RjvBVF8I8CS1L6f/04t63yntAfyHPvZcgepLB1UwP3atRD2Mtp2o85xPOsqEmzJfHX6yS99Kjhkn2tzVwvbUtCqUUwQp9VpCKSlA0GOtaLa2PP/Us7cRSfDSu/lVg5Xb53AUsCSUbzTdBQRciCPw4iiAOeZgDmNjoP0fxRhTz6tqcHAXKlc4E28qFMq4J90GScC22SLnzTCbaEjNUZPOP7X7/u4Uc2O04VPr1XY4g1886MBG7PA1ZHwkhhFIPFqOuZ+bSFA55NuarkSOFw==\",\"aae7f2c5f384311225bc871c7d2266d649a25b02c2915accf9e6140142c16643\":\"AtEtdz4gu9hxDq+kk7FpqQMFv8OcJS4fWdFC5b+9AXhHkzqozbV2l2antqrlPdnqHZvRFz4A8rxJp+tCn6O78sCCc3GjPLmtPBNgPQvZQMvIl4gcXawBfoJAvfMMD4tMrTr1Z8EkoG+87id6ig6d2ZWqMR7b6GH2MEkW2k0JbYvg0c8GxLij+JRiAE5fFZ9ekDXnUoeB8ewZRijdm9bT2r6CCblRamScsl5nn5iiV2Id74deVe7Tp54vs+t+YcAt9P/r01G2wycjoqjHvZbUejGbNcEOYo0vEC9w1WRiCs+oewWJssbMD0ZMPbiViszmZrVqTgdgmE97a7OfUJ2GfVlR/g==\",\"d2c7148ee4f243fd0e8337b7e661c96b629971a3ad58775258e679dfab0a0337\":\"AoSldJ1jeL4tXPlliCKq6Bmyt4mP4x5pUC7/Y3wlGtHlkTetwq2TOjt/HJqzjNeq0ZpJZKqGNVQL+7uZ9B67aa1ApK2TpgT76iXDKHE9VAaShgYpZSLAwDKZtjJIAD9qpjIi4D9xDUP8sMZmA7sMnqka8AThatO8Ue0NfPwRMJSSt5uOyY4+1wNzj+O/tAz6d+NgmSvfa2KeEYRENSIN7Q2oPEJlb36xk8qP7O8eZ8gWQFWuesC7OfzlKqmQf+/mvla8Yl+MnhLRKU2PGO/E6PtHX3Vv7JKlxJbg9cTpTXNushsqEel0M6gsGGdKe802Q33tljbodV2r6MX7ZD43kEPXow==\",\"fc9f0c10e58fb8308ad2cbaa4245652417e388f2581f719a78976ccc9ece8647\":\"At4h0HjXBI2j2Ny/11tBPnj/0+q9M2QtMt+kusUwKPTOoNvGV/GZHrV85jBrskfOWdmegvp4vCi2HM4bjUU5xzrmWGPrFcbbNUfhtbi/Al3v6LvRtDPEHoO/xdAj6iYA9x+ZPa/Vg4VsCSe+JILac8wrDpJXCXIZrUiINNV6X47raVm+42y9cFeJFgFwf8vAHbzQ3htCfxYnmBxODX+adiZnPC4NZ8tsR61Xd3azKr4E26QI0cBPcZnvsT0qquxTMTzSgVIB0uPwp1XR8aGG+XdmvBRURILVc9SmWSfwW2iKCA718NhZw8bpOGJkF+SuIvfiwX0ogWmE50ptZKmnYhAK2g==\",\"maker\":\"aae7f2c5f384311225bc871c7d2266d649a25b02c2915accf9e6140142c16643\"}",
+   "content": "{\"19abb897590346b0bbf596786a6b542296396b558ef67e11956d99db63a4173f\":\"Auum5jwtKxcC0Df6jg5izevdqewAqkJK+Bo7K3/TiB1aWkoaMT+E/AI1QXuz75QUAFDGehFB1w89jabOZewf48ErOI2DrgKHbUtCbuQ3xf0zpGLhrmK7q/TbMycpN8fvNqHF1jip+YLmiNm5c0WBElLcylnAqEgf/QpX7LQZjOuWnDsUR2fqQxF6ieGfN02PHD9rJDGV03IL3Yv40/mn+r+p3sp9jNI87OFNBhtRN3tcJCaSsPifkENenwk54e7rkiDWl86O28YjiRembzl3FJdjPsHF0l1IWrg0O3QI5btsqen3KtJlbdP4X9VG+ZUNJpvqr/GnEa/uQf9KfmN2ZE1hpA==\",\"aae7f2c5f384311225bc871c7d2266d649a25b02c2915accf9e6140142c16643\":\"AlgB17FmWkjSrxBDWCq4qfTX5HurzTl2uWhbvykjpM85YKbfAjgzoL+yUNDKTlOObiUA7nfNTlDAWKQiDu6CIGjNO1TZSOp9+G1G202zRb+n+P0aj4G6P0iWdV7Z+l2qjWcpWYk4dIncSmkk8M79a1sivwlEXqH8ZzK4BbPMYjYYlzEdk8Zv4dPaevdHThkbYvbkPyf1wLnkcwQpwkdWVhfE29SrqByJBaXnoCgyVEbfiAhm8/QdwoAJNnTAeF24TxfQ5bExmVmnb5BjH1jEUvp/8MSHpJSHitCBh5MYf2ThctbYQgh+GtLAvEuqWICUqJrewbvpwBT5AdHEmO3VERcS9g==\",\"maker\":\"aae7f2c5f384311225bc871c7d2266d649a25b02c2915accf9e6140142c16643\"}",
    "pubkey": "ce1e0778059575f1d682773f0d4c13dab246dbfa576c973c2727242ea04410af",
-   "id": "cb04bcdfd12a411641fb9c99b94012646ae210decd1b7505abe9fd59cd5efc0f",
-   "sig": "15feb84d64f0d46736eb984613fc82eedcbc6b8ec382c4fb11e2911372a1d676d463bf24e86f5df7023241d8e08a90004b1655105bba0741a5f0f2d43795d93f"
+   "id": "b614f28c04a4bc1a4fd94bfaa174d227236de88588fdfa3c500f4f07642cdb46",
+   "sig": "001ee6b194103b05ec410000b3db93d12bcd9e41e54e013228b0f3042bcba331a898c495b1fdf93ff3ea90a5d8e8a1c643571e848120b9b9eb8f357edafca696"
+  },
+  "held_wrapped": {
+   "kind": 8571,
+   "created_at": 1799913600,
+   "tags": [
+    [
+     "h",
+     "pod-apply-e6f7g8h9"
+    ],
+    [
+     "d",
+     "e394f2d8e5fcf3f2d31efd73eaaac78c4d57e0e6bb7a40d0101f9b317f418eae"
+    ],
+    [
+     "role",
+     "thread"
+    ],
+    [
+     "maker",
+     "19abb897590346b0bbf596786a6b542296396b558ef67e11956d99db63a4173f"
+    ],
+    [
+     "for",
+     "pod-hosts-a2b3c4d5",
+     "6a091995507b1f36ab7c35335f922aeae7712d167a416d4a339c8f0d16885c73",
+     "1"
+    ],
+    [
+     "proof",
+     "{\"kind\":1985,\"created_at\":1799827200,\"tags\":[[\"L\",\"belfry/device\"],[\"l\",\"member-device\",\"belfry/device\"],[\"p\",\"ce1e0778059575f1d682773f0d4c13dab246dbfa576c973c2727242ea04410af\"],[\"device\",\"19abb897590346b0bbf596786a6b542296396b558ef67e11956d99db63a4173f\"],[\"list\",\"ce1e0778059575f1d682773f0d4c13dab246dbfa576c973c2727242ea04410af\",\"1\"],[\"h\",\"pod-apply-e6f7g8h9\"]],\"content\":\"\",\"pubkey\":\"48f2a6743d028279377142e8c106a589e183e9dbc963bce0b6a069ded02fad44\",\"id\":\"d0be378ce71d6b1e537d9e5241b37f36e572b821b56c819faa028fb7051e25a6\",\"sig\":\"ef20100be7ec43ecf84286386fa69d69ac20ff70c5c5db47bc26aff0bc177da00b5e246e4fd35c1258d3d990d90c7deb45e4669c6578b8faef84f5c0b2e224f7\"}"
+    ]
+   ],
+   "content": "{\"g:6a091995507b1f36ab7c35335f922aeae7712d167a416d4a339c8f0d16885c73\":\"AvqYjWseEBtdlPVshvCfvoCd/HbywLfNNqus+bNHx8LqhwvsKs4l/rwVlstGUwcJ9B5EwJDymawV3t5eFwjgSrDuJ8YJKCVX8vrrIahu4gb3uK7sD7mFcXMuDI2vHen9QmVtwPHMF4lEwVe+ZreuJTwxfLnvaCkrT5B/snERSOWS3UYuEd0UyIkp3kvsUr4R9/QrQKXuUZ8RX/QXtgtgdLtUdlT8HCCm1MF2fdXKRc2N4ufubvN973bFfcW/CrlNOwkcTxpAKKJx8HjUkF1hwhcv7d55R/Wlc7l605/hNyYMfwKBVTq1MnxLpirhR4BNW2K5mrGCn5OApiIzt8RwCWyv4w==\",\"maker\":\"19abb897590346b0bbf596786a6b542296396b558ef67e11956d99db63a4173f\"}",
+   "pubkey": "ce1e0778059575f1d682773f0d4c13dab246dbfa576c973c2727242ea04410af",
+   "id": "4a12fb6482e2b12198fe8f1cc44c5d905d595e4c84123ab0cf2f129a43d42f69",
+   "sig": "6b579055194cf89fc7a9bb5eee1a6e7d262ec46408610c29992b8a54e910d5fa96d2118c8674d86a61178f716b410e137d444eba02f6891c655446473f10c5cd"
   },
   "rewrap": {
    "kind": 8571,
@@ -1610,8 +1647,8 @@
    }
   },
   {
-   "name": "start_no_key",
-   "envelope": "start_no_key",
+   "name": "held",
+   "envelope": "held",
    "expect": "ok",
    "parsed": {
     "Tp": "e394f2d8e5fcf3f2d31efd73eaaac78c4d57e0e6bb7a40d0101f9b317f418eae",
@@ -1621,11 +1658,25 @@
     "prev_thread": null,
     "devices": [
      "19abb897590346b0bbf596786a6b542296396b558ef67e11956d99db63a4173f",
-     "2623a568cfea408134b5877239a8ce0979d745fad8d912a5e65b49b307df9e36",
-     "aae7f2c5f384311225bc871c7d2266d649a25b02c2915accf9e6140142c16643",
-     "d2c7148ee4f243fd0e8337b7e661c96b629971a3ad58775258e679dfab0a0337",
-     "fc9f0c10e58fb8308ad2cbaa4245652417e388f2581f719a78976ccc9ece8647"
+     "aae7f2c5f384311225bc871c7d2266d649a25b02c2915accf9e6140142c16643"
     ]
+   }
+  },
+  {
+   "name": "held_wrapped",
+   "envelope": "held_wrapped",
+   "expect": "ok",
+   "parsed": {
+    "Tp": "e394f2d8e5fcf3f2d31efd73eaaac78c4d57e0e6bb7a40d0101f9b317f418eae",
+    "maker": "19abb897590346b0bbf596786a6b542296396b558ef67e11956d99db63a4173f",
+    "account": "ce1e0778059575f1d682773f0d4c13dab246dbfa576c973c2727242ea04410af",
+    "for": {
+     "group": "pod-hosts-a2b3c4d5",
+     "Gp": "6a091995507b1f36ab7c35335f922aeae7712d167a416d4a339c8f0d16885c73",
+     "n": 1
+    },
+    "prev_thread": null,
+    "devices": []
    }
   },
   {
@@ -1729,10 +1780,37 @@
    }
   },
   {
-   "name": "no key yet: a host device directly",
-   "envelope": "start_no_key",
+   "name": "held: the participant’s other device opens it",
+   "envelope": "held",
+   "by": {
+    "device": "pd2"
+   },
+   "expect": {
+    "Ts": "f4e5454843ef4bb0b01751ae372b6539262ed38e15c522209c569c6864771a2d",
+    "Tp": "e394f2d8e5fcf3f2d31efd73eaaac78c4d57e0e6bb7a40d0101f9b317f418eae"
+   }
+  },
+  {
+   "name": "held: a host device has nothing",
+   "envelope": "held",
    "by": {
     "device": "hd3"
+   },
+   "expect": null
+  },
+  {
+   "name": "held: the group key has nothing either",
+   "envelope": "held",
+   "by": {
+    "group": "1"
+   },
+   "expect": null
+  },
+  {
+   "name": "held, then wrapped to g: after n = 1 appears: a host opens it",
+   "envelope": "held_wrapped",
+   "by": {
+    "group": "1"
    },
    "expect": {
     "Ts": "f4e5454843ef4bb0b01751ae372b6539262ed38e15c522209c569c6864771a2d",
