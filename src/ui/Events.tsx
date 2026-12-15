@@ -16,9 +16,10 @@ import { reading } from '../core/guestmode'
 import { CHECK_ERRORS, CheckFailed, checkedLive, demoCode, eventRoles, mayCheckIn, onTheDay, roleWord, setGroupRole } from '../core/checkin'
 import { postMessage } from '../core/actions'
 import { CheckInScreen, TicketCard, TicketScreen } from './CheckIn'
-import { addCoHost, askVersions, eventEnd, eventStart, isPastEvent, apiTicket, refreshEvent, withSales, applyFor, asks, dayInput, formPriceTags, pricesOf, isMoney, priceLabel, priceLine, type FormPrice, type Price, coHostLink, decide, eventByLink, eventLinkOf, goingList, isHost, localTz, myState, people, placesLeft, remoteEvent, rsvp, saveTicket, deleteTicket, setStatus, stillGoing, takeTicket, tickets, withdraw, fetchEvent, setPendingApplication, setUnsentApplication, setWelcomeBack, APPLY_REFUSED, unsentApplication, sendUnsentApplication, type ApiEvent, type People, type Ticket, type TicketForm } from '../core/events'
+import { addCoHost, askVersions, eventEnd, eventStart, isPastEvent, apiTicket, refreshEvent, hiddenHost, withSales, applyFor, asks, dayInput, formPriceTags, pricesOf, isMoney, priceLabel, priceLine, type FormPrice, type Price, coHostLink, decide, eventByLink, eventLinkOf, goingList, isHost, localTz, myState, people, placesLeft, remoteEvent, rsvp, saveTicket, deleteTicket, setStatus, stillGoing, takeTicket, tickets, withdraw, fetchEvent, setPendingApplication, setUnsentApplication, setWelcomeBack, APPLY_REFUSED, unsentApplication, sendUnsentApplication, type ApiEvent, type People, type Ticket, type TicketForm } from '../core/events'
 import { deleteEvent } from '../core/actions'
-import { isGuest } from '../core/invite'
+import { isAgent, isGuest } from '../core/invite'
+import { agentOwner } from '../core/access'
 import { finalizeEvent, generateSecretKey } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils'
@@ -36,6 +37,14 @@ import { Logo } from './Login'
 import { CodeBoxes } from './GuestJoin'
 
 const day = fmtDay
+/** EV-15: an agent that made the event is listed as an agent ("Your agent", "<owner>'s agent", "Agent"),
+ *  never "Host"; its powers stay. Everyone else: their role word (Host, Co-host, Door). */
+function agentWord(e: CalEvent, k: string): string {
+  const o = agentOwner(k)
+  if (o) return o === me() ? 'Your agent' : `${displayName(o)}'s agent`
+  return isAgent(k) || (k === e.creator && hiddenHost(e.d, k)) ? 'Agent' : ''
+}
+const hostWord = (e: CalEvent, k: string) => (k === e.creator && agentWord(e, k)) || roleWord(e.groupId, k, e)
 const at = (e: CalEvent) => (e.allDay ? '' : ' ' + when(e).split(' – ')[0])
 const ended = (e: CalEvent) => isPastEvent(e)
 /** The button that takes a ticket: "Ask for a ticket · €15", "Apply" or "RSVP". */
@@ -185,7 +194,7 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
       {e.status === 'cancelled' ? <p className="ev-state bad"><b>Cancelled</b>{e.statusReason ? ' · ' + e.statusReason : ''}</p>
         : stillGoing(e) ? <div className="ev-still"><span>The date or the place changed. Still going?</span><Btn className="btn small" onClick={() => rsvp(e, 'accepted', p.holders.get(me()))}>Yes</Btn><Btn className="btn small ghost" onClick={() => rsvp(e, 'declined', p.holders.get(me()))}>No</Btn></div>
         : st === 'applied' || st === 'waitlist' || st === 'declined' ? <RsvpRow e={e} p={p} tks={tks} st={st} onPick={pick} onWithdraw={() => withdraw(e)} />
-        : !plain && !p.holders.has(me()) && !v?.ticket ? (open ? <Btn className="btn ev-main" onClick={take}><TicketIcon /> Get tickets</Btn> : null)
+        : !plain && !p.holders.has(me()) && !v?.ticket ? (open && !host ? <Btn className="btn ev-main" onClick={take}><TicketIcon /> Get tickets</Btn> : null)
         : !plain ? <>
             {code && !e.meeting && <button className="btn ev-main" onClick={() => setSheet('ticket')}><TicketIcon /> Show my ticket</button>}
             {open && <RsvpRow e={e} p={p} tks={tks} st={st} onPick={pick} onWithdraw={() => withdraw(e)} />}
@@ -262,7 +271,7 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
             </div>
             {!inside && e.description && level === 1 && <Markdown className="ev-about evh-teaser" text={e.description} />}
             {level === 2 && <>
-              {!plain && <section><h3>Tickets</h3>{tks.map((t) => <TicketRow key={t.d} t={t} p={p} onPick={open && st === 'none' ? () => pick(t) : undefined} />)}</section>}
+              {!plain && <section><h3>Tickets</h3>{tks.map((t) => <TicketRow key={t.d} t={t} p={p} onPick={open && st === 'none' && !host ? () => pick(t) : undefined} />)}</section>}
               {e.description && <section><h3>About</h3><Markdown className="ev-about" text={e.description} /></section>}
               {host && e.isNew && <h3 className="evh-host-h">For hosts</h3>}
               {host && e.isNew && (
@@ -421,7 +430,7 @@ function EventPeople({ e, p, holders, titles, may, plain, onCheckIn }: { e: CalE
     <div className="scroll ev-people">
       {may && <button className="pull-row ev-checkin-row" onClick={onCheckIn}><ScanIcon /><span className="t">Check people in<small>Scan tickets or pick from the list</small></span><ChevronRightIcon /></button>}
       <div className="section-title">Hosts</div>
-      {staff.map((k) => <Row key={k} k={k} sub={roleWord(e.groupId, k, e) || undefined} />)}
+      {staff.map((k) => <Row key={k} k={k} sub={hostWord(e, k) || undefined} />)}
       <div className="section-title">Going <span>{rest(going).length}</span></div>
       {rest(going).length ? rest(going).map((k) => <Row key={k} k={k} sub={ticketOf(k) || undefined} />) : <p className="hint pad-x">Nobody yet.</p>}
       {rest(maybe).length > 0 && <><div className="section-title">Maybe <span>{rest(maybe).length}</span></div>{rest(maybe).map((k) => <Row key={k} k={k} />)}</>}
@@ -453,7 +462,7 @@ function MeetingPeople({ e, host }: { e: CalEvent; host: boolean }) {
       {keys.map((k) => (
         <div key={k} className={'meet-row' + (st(k) === 'in' ? ' there' : '')}>
           <button className="face" onClick={() => openProfile(k)} aria-label={`${displayName(k)}: profile`}><Avatar pubkey={k} size={32} /></button>
-          <span className="t">{displayName(k)}<small><StatusMark s={st(k)} />{[roleWord(e.groupId, k, e), STATUS_WORD[st(k)]].filter(Boolean).join(' · ')}{held.has(k) ? ' · account held by you' : ''}</small></span>
+          <span className="t">{displayName(k)}<small><StatusMark s={st(k)} />{[hostWord(e, k), STATUS_WORD[st(k)]].filter(Boolean).join(' · ')}{held.has(k) ? ' · account held by you' : ''}</small></span>
           {host && held.has(k) && <button className="btn small ghost" onClick={() => setGiving({ k, email: '' })}>Hand over</button>}
           {host && started && <Btn className={'btn small' + (there.get(k) ? '' : ' ghost')} aria-pressed={!!there.get(k)} onClick={() => checkIn(e, k, !there.get(k))}>{there.get(k) ? '✓ Checked in' : 'Check in'}</Btn>}
           {!started && remover && k !== e.creator && <button className="icon-btn meet-remove" aria-label={`Remove ${displayName(k)}`} onClick={() => setRemoving(k)}><CloseIcon /></button>}
@@ -1089,7 +1098,7 @@ function PeopleSheet({ e, host, hostKeys, going, maybe, onInvite, onClose }: { e
     const may = host && k !== e.creator && k !== me() && !e.remote
     return (
       <div key={k} className="ev-host-row">
-        {row(k, k === e.creator ? 'Host' : 'Co-host')}
+        {row(k, k === e.creator ? agentWord(e, k) || 'Host' : 'Co-host')}
         {may && (removing === k
           ? <span className="row" style={{ gap: 6 }}><Btn className="btn small danger" onClick={() => remove(k)}>Remove</Btn><button className="btn small ghost" onClick={() => { setRemoving(''); setRmError('') }}>Keep</button></span>
           : <button className="btn small ghost" onClick={() => { setRemoving(k); setRmError('') }} aria-label={`Remove ${displayName(k)} as co-host`}>Remove as co-host</button>)}

@@ -88,6 +88,12 @@ export function remoteEvent(link: string, signed = true): ApiEvent | undefined {
   return got?.ev
 }
 export const remoteError = (link: string) => remote.get(link)?.error
+/** EV-15: the belfry lists KEY among the event's hosts but leaves it out of hosted_by (an agent that
+ *  made it); false when it didn't answer or has no hosted_by. */
+export function hiddenHost(d: string, key: string): boolean {
+  for (const { ev } of remote.values()) if (ev?.d === d && ev.hosted_by) return (ev.hosts ?? []).some((h) => h.pubkey === key) && !ev.hosted_by.some((h) => h.pubkey === key)
+  return false
+}
 // demo mode only (tests): what the belfry would answer for an event, and how old the answer is
 if (typeof window !== 'undefined' && getBackend() === 'demo') (window as unknown as { __demoRemote: object }).__demoRemote = {
   set: (link: string, ev: ApiEvent) => { remote.set(link, { at: Date.now(), ev }); touch() },
