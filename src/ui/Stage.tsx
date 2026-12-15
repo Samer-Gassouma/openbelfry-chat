@@ -121,15 +121,20 @@ export function useRoomRight(stage: RefObject<HTMLElement | null>, cols: RefObje
   useLayoutEffect(() => {
     const s = stage.current, c = cols.current
     if (!s || !c) return
+    // the columns, a form's column too (it sits in a display: contents slot, FormColumn.tsx)
+    const colsNow = () => [...c.querySelectorAll<HTMLElement>(':scope > .col, :scope > .form-slot > .col')]
     const on = () => {
-      const used = [...c.children].reduce((n, x) => n + (x as HTMLElement).offsetWidth, 0)
+      const used = colsNow().reduce((n, x) => n + x.offsetWidth, 0)
       setRoom(s.clientWidth - used >= 330 + 32 + 32)
     }
     on()
     const ro = new ResizeObserver(on)
     ro.observe(s)
-    for (const x of c.children) ro.observe(x)
-    return () => ro.disconnect()
+    for (const x of colsNow()) ro.observe(x)
+    const mo = new MutationObserver(() => { for (const x of colsNow()) ro.observe(x); on() })
+    mo.observe(c, { childList: true })
+    for (const slot of c.querySelectorAll(':scope > .form-slot')) mo.observe(slot, { childList: true })
+    return () => { ro.disconnect(); mo.disconnect() }
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
   return room
 }

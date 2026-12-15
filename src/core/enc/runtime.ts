@@ -314,6 +314,13 @@ export type Opened = { ok: true; rumor: NostrEvent; conv: string; /** the device
 const dRead = new Map<string, { at: number; found: boolean }>() // alias → the last complete #d read
 /** An 8572 for me: its rumor when it opens and is accepted; retry when its key or the author's
  *  lists aren't here yet (never marked seen on that, §6). */
+/** The people conversation a copy belongs to, from keys already on this device (no relay read): undefined when unknown. */
+export function encConvOfCopy(e: { tags: string[][] }): string | undefined {
+  const d = E.named(e)
+  const K = d ? byAlias.get(d) : undefined
+  return K ? keys.get(K)?.conv : undefined
+}
+
 export async function openEnc(e: NostrEvent): Promise<Opened> {
   if (!device) return { ok: false, retry: true, state: 'opening' }
   const d = E.named(e)

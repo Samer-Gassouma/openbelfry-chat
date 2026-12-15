@@ -215,7 +215,7 @@ function LeaveLink({ g }: { g: Group }) {
 const TITLES: Record<string, string> = { pinned: 'Pinned', proposals: 'To decide', todos: 'To-dos', photos: 'Photos', files: 'Files', groups: 'Groups', topics: 'Topics', members: 'Members', notifications: 'Notifications', settings: 'Settings', log: 'Activity log', unverified: 'Unverified senders' }
 
 /** c/<id>/<page>: one of the menu's screens. */
-export function ChannelPage({ id, page }: { id: string; page: string }) {
+export function ChannelPage({ id, page, pane = false }: { id: string; page: string; /** a column right of the conversation (wide-form-settings): ✕ closes it */ pane?: boolean }) {
   useVersion()
   const wide = useWide()
   const g = group(id)
@@ -264,10 +264,11 @@ export function ChannelPage({ id, page }: { id: string; page: string }) {
   return (
     <div className={'screen chan-page' + (wide ? '' : ' slide-in')}>
       <div className="topbar">
-        <button className="icon-btn" aria-label="Back" onClick={() => up(parent)}>‹</button>
+        {pane ? null : <button className="icon-btn" aria-label="Back" onClick={() => up(parent)}>‹</button>}
         <h1>{page === 'members' && followsIt(g) ? 'Followers' : TITLES[page] ?? page}<small>{name}</small></h1>
         {/* "add one" is an icon top right, like Groups' + (Xavier, 2026-11-22; canvas v185) */}
         {page === 'members' && mayInvite && <button className="icon-btn round invite-btn" aria-label="Invite someone" title="Invite someone" onClick={() => setInviting(true)}><PlusIcon /></button>}
+        {pane && <button className="icon-btn" aria-label="Close" onClick={() => up(parent)}>✕</button>}
       </div>
       <div className="scroll">{body}</div>
       {inviting && <InviteSheet id={id} onClose={() => setInviting(false)} />}

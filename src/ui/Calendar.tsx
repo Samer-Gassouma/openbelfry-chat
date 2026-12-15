@@ -344,7 +344,7 @@ export function EventFormSheet({ edit, onClose, onSaved, visibility = 'members',
     </Sheet>
   )
   return (
-    <Sheet title={edit ? 'Edit event' : 'New event'} onClose={onClose}>
+    <Sheet title={edit ? 'Edit event' : 'New event'} onClose={onClose} column="main" action={edit ? 'Save' : 'Create'} discard={edit ? 'Discard your changes?' : 'Discard this new event?'}>
       <Form className="evf" onSubmit={async (x) => {
         x.preventDefault()
         if (!ok) return

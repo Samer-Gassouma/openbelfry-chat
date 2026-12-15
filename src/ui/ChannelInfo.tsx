@@ -164,7 +164,7 @@ export function VisibilitySheet({ g, to, onClose, onDone }: { g: Group; to: Chan
 export function ChannelSettingsSheet({ id, onClose }: { id: string; onClose: () => void }) {
   const g = group(id)
   if (!g || g.archived) return null
-  return <Sheet title={`${g.isPod ? 'Group' : 'Channel'} settings`} onClose={onClose}><ChannelSettingsForm id={id} onDone={onClose} /></Sheet>
+  return <Sheet title={`${g.isPod ? 'Group' : 'Channel'} settings`} onClose={onClose} column="side"><ChannelSettingsForm id={id} onDone={onClose} /></Sheet>
 }
 
 /** A channel's settings (its admins): name, description, visibility, posts, mail, its web page,

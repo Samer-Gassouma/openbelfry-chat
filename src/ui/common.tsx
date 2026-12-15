@@ -1,4 +1,5 @@
 import { nip19 } from 'nostr-tools'
+import { FormColumn } from './FormColumn'
 import { encryptedMedia, openFile } from '../core/dmfiles'
 import { nameLoading } from '../core/names'
 import { isPicture, pictureBadge } from '../core/pictures'
@@ -370,8 +371,14 @@ export function useFormDraft<T extends object>(key: string | null, initial: () =
   return [v, update, clear]
 }
 
-export function Sheet({ title, onClose, children, hideTitle = false }: { title: string; onClose: () => void; children: ReactNode; hideTitle?: boolean }) {
+export function Sheet({ title, onClose, children, hideTitle = false, column, action, discard, done }: {
+  title: string; onClose: () => void; children: ReactNode; hideTitle?: boolean
+  /** from 1100 px a column instead of a dialog (FormColumn.tsx, branding/wide-form-*): 'main' takes the item's place, 'side' a 420 column */
+  column?: 'main' | 'side'; action?: string; discard?: string; done?: boolean
+}) {
   const wide = useWide()
+  const xl = useWide(XL)
+  if (column && xl) return <FormColumn kind={column} title={title} onClose={onClose} action={action} discard={discard} done={done}>{children}</FormColumn>
   if (wide) return <Modal title={title} hideTitle={hideTitle} onClose={onClose}>{children}</Modal>
   return <Suspense fallback={null}><MobileDrawer title={title} hideTitle={hideTitle} onClose={onClose}>{children}</MobileDrawer></Suspense>
 }

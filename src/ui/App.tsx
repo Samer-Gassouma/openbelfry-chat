@@ -12,7 +12,7 @@ import { startNames } from '../core/names'
 import { setShowMyTyping, showMyTyping, typingStats, watchDms } from '../core/typing'
 import { replaceHash } from '../core/nav'
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import { Backdrop, tapIn, useListColumn, useRoomRight, useScrollToEnd } from './Stage'
+import { Backdrop, isListRoute, tapIn, useListColumn, useRoomRight, useScrollToEnd } from './Stage'
 import { branding } from '../core/branding'
 import { closeDrawer, useDrawer } from './drawer'
 import { Phone } from './Phone'
@@ -497,6 +497,10 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
     } else if (wide && three && b === 'thread' && c) {
       view = <ChannelView id={id} activeThread={c} />
       pane = <ThreadView key={c} groupId={id} rootId={c} pane replying={d === 'reply'} />
+    } else if (xl && b === 'settings' && !evOf) {
+      // its settings as a 420 column right of the conversation (branding/wide-form-settings)
+      view = <ChannelView id={id} />
+      pane = <ChannelPage key="settings" id={id} page="settings" pane />
     } else view = b === 'group' ? <GroupPage key={id} id={id} />
       // the header's menu (ChannelMenu.tsx); old links to the channel's info land on its screens
       : (b === 'info' || b === 'about') && c !== 'members' ? <ChannelView id={id} menu />
@@ -534,10 +538,12 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
       <aside className="side" aria-label="Channels" onPointerDownCapture={tapIn('side')} onClickCapture={tapIn('side')} onKeyDownCapture={tapIn('side')}><ChannelList side current={current} section={section} top={places ? <SidePlaces place={place} /> : undefined} /></aside>
       <div className="stage" ref={stageRef}>
         {xl && branding().background !== 'none' && <Backdrop />}
-        <div className="cols" ref={colsRef}>
+        <div className={'cols' + (isListRoute(route) ? ' on-list' : '')} ref={colsRef}>
           {list && <section className="col col-list" aria-label="List" onPointerDownCapture={tapIn('list')} onClickCapture={tapIn('list')} onKeyDownCapture={tapIn('list')}><Suspense fallback={<div className="screen" />}>{list}</Suspense></section>}
           {!todayAlone && <main className={'main screen col col-main' + (section === 'c' && b === 'todo' ? ' col-todo' : '')} onPointerDownCapture={tapIn('main')} onClickCapture={tapIn('main')} onKeyDownCapture={tapIn('main')}>{content}</main>}
+          {xl && <div id="form-slot-main" className="form-slot" />}
           {pane && <aside className="thread-pane col col-thread" aria-label="Thread" onPointerDownCapture={tapIn('pane')} onClickCapture={tapIn('pane')} onKeyDownCapture={tapIn('pane')}><Suspense fallback={<div className="screen" />}>{pane}</Suspense></aside>}
+          {xl && <div id="form-slot-side" className="form-slot" />}
         </div>
         {xl && member && (room || todayAlone) && <aside className="wgs-wrap" aria-label="Today" onPointerDownCapture={tapIn('widgets')} onClickCapture={tapIn('widgets')} onKeyDownCapture={tapIn('widgets')}><TodayWidgets /></aside>}
       </div>

@@ -22,13 +22,13 @@ import { BelfryLockButton, OutsideFace, OutsideHead, RequestBar, RequestsRow } f
 import { outsideHere, looksOutside, lookupOutside, type Lookup } from '../core/outside'
 import { isOutside, isRequest, outsideKey, outsideFailWords, outsideReport } from '../core/dm'
 import { cancelHeld, heldFailure, heldFor, heldSince, heldWhy, isHeld, retryHeldNow, address, dmSendFacts, discardDm, retryMail, MAIL_CONFIRM_MS, attachmentsOf, dmReactions, reactDm, baseSubject, checkReports, convFor, LookupFailed, convName, isMail, isNewMail, mailAddress, markRead, peers, queueState, report, retryDm, sendDm, thread, threadName, threads, isNotes, notesConv, type Conv, type Dm } from '../core/dm'
-import { previewOf, sendDmFiles } from '../core/dm'
+import { previewOf, sendDmFiles, personalTodoRumors, sendPersonalTodo } from '../core/dm'
 import { anyVerified, MailFace } from './MailFace'
 import { MAX_FILE, MAX_FILE_GUEST, bubbles, tooLarge } from '../core/dmfiles'
 import { isGuest } from '../core/invite'
 import { AttachSheet, DmRecordSheet, FilesBody } from './DmFiles'
 import { EmojiSheet, ReactionChips } from './Reactions'
-import { displayName, plainRefs, profiles, type Media } from '../core/model'
+import { displayName, plainRefs, profiles, personalTasks, type Media, type Task } from '../core/model'
 import { isPicture, pictureType } from '../core/pictures'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
@@ -243,7 +243,9 @@ export function MessageThread({ conv }: { conv: Conv }) {
   // pictures sent together and their caption are one bubble (dmfiles.ts bubbles)
   const bs = bubbles(list.map((d) => ({ id: d.rid, kind: d.kind, pubkey: d.from, created_at: d.at, group: d.group, d })))
     .map((b) => ({ d: b.files[0]?.d ?? b.caption!.d, files: b.files.map((f) => f.d), caption: b.caption?.d, t: b.at * 1000 }))
-  const rows: ({ d: Dm; files: Dm[]; caption?: Dm } | { l: DeviceLine })[] = [...bs, ...lines.map((l) => ({ l, t: l.at }))].sort((a, b) => a.t - b.t)
+  // Notes to myself: my personal to-dos as cards, at the time they were made (CH-102)
+  const todoRows = notes ? personalTasks(personalTodoRumors()).map((k) => ({ k, t: k.at * 1000 })) : []
+  const rows: ({ d: Dm; files: Dm[]; caption?: Dm } | { l: DeviceLine } | { k: Task })[] = [...bs, ...lines.map((l) => ({ l, t: l.at })), ...todoRows].sort((a, b) => a.t - b.t)
   const [sharing, setSharing] = useState<DeviceLine | null>(null)
   const onShare = (l: DeviceLine) => setSharing(l)
   let day = ''
@@ -267,13 +269,14 @@ export function MessageThread({ conv }: { conv: Conv }) {
           {notes && <div className="notes-line" role="note">{sealed ? NOTES_SEALED : NOTES_OPEN}</div>}
           {/* encrypted/new-thread, new-asked, new-arrived: above the history of an encrypted conversation */}
           {encConvHere(conv) && <EarlierLine where="thread" />}
-          {notes && list.length === 0 && !locked && <p className="notes-empty">Write anything you want to keep: ideas, lists, pictures, files.</p>}
+          {notes && list.length === 0 && !todoRows.length && !locked && <p className="notes-empty">Write anything you want to keep: ideas, lists, pictures, files.</p>}
           {list.length === 0 && !locked && !notes && <div className="empty">{mail ? `A new e-mail to ${addr}: its subject names the thread. It goes out from ${address() || 'your address here'}; answers land in the thread.` : outside ? 'No messages yet. They travel through your belfry.' : 'No messages yet. Only you two can read them.'}</div>}
           {(() => { notBeforeShown = false; return null })()}
           {rows.map((r) => {
-            const t = 'd' in r ? r.d.at * 1000 : r.l.at
+            const t = 'd' in r ? r.d.at * 1000 : 'l' in r ? r.l.at : r.k.at * 1000
             const dd = fmtDay(new Date(t))
             const sep = dd !== day ? (day = dd) : ''
+            if ('k' in r) { shareRun = undefined; return <div key={'k' + r.k.id} className="dm-item">{sep && <div className="day" role="separator"><span>{sep}</span></div>}<PersonalTodoCard t={r.k} /></div> }
             if ('l' in r) { shareRun = undefined; return <div key={r.l.id} className="dm-item seal-item">{sep && <div className="day" role="separator"><span>{sep}</span></div>}<DeviceLineRow conv={conv} l={r.l} onShare={onShare} /></div> }
             const d = r.d
             const body = d.opening ? <OpeningItem d={d} /> : r.files.length ? <FilesItem files={r.files} caption={r.caption} /> : <DmItem d={d} head={mail ? title : ''} />
@@ -695,5 +698,18 @@ function DmComposer({ conv, needsSubject }: { conv: Conv; needsSubject: boolean 
       {recording && <DmRecordSheet conv={conv} onClose={() => setRecording(false)} onSend={(file, seconds) => sendDmFiles(conv, [{ file, duration: seconds }])} />}
     </div>
     </>
+  )
+}
+
+/** A personal to-do in Notes to myself (CH-102, encrypted.md §30): its ring ticks it off (or back), its title,
+ *  "Just me · To-do", its comments under it. */
+function PersonalTodoCard({ t }: { t: Task }) {
+  const toggle = () => sendPersonalTodo(2101, [['e', t.id], ['action', t.done ? 'undone' : 'done']])
+  return (
+    <div className={'ptodo' + (t.done ? ' done' : '') + (t.pending ? ' pending' : '')}>
+      <Btn className={'check' + (t.done ? ' on' : '')} aria-label={t.done ? `Mark “${t.title}” as not done` : `Mark “${t.title}” as done`} aria-pressed={t.done} onClick={toggle}>{t.done ? '✓' : ''}</Btn>
+      <span className="t"><b>{t.title}</b><small>Just me · To-do{t.comments.length ? ` · ${t.comments.length} ${t.comments.length === 1 ? 'note' : 'notes'}` : ''}</small>
+        {t.comments.map((c, i) => <span key={i} className="ptodo-c">{c.text}</span>)}</span>
+    </div>
   )
 }

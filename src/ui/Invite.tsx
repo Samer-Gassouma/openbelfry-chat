@@ -131,7 +131,7 @@ export function InviteSheet({ id, onClose, preset }: { id: string; onClose: () =
   const wv = link.linkDays === 1 ? WORKS[0] : link.linkDays === 7 ? WORKS[1] : WORKS[2]
   const sv = MEMBERSHIP_WORD[membership] as (typeof STAYS)[number]
   return (
-    <Sheet title={`Invite to ${toBelfry ? community : label}`} onClose={onClose}>
+    <Sheet title={`Invite to ${toBelfry ? community : label}`} onClose={onClose} column="side" done>
       {!toBelfry && <InviteMember id={id} />}
       {!toBelfry && <button type="button" className="pick-row invite-outside" aria-expanded={outside} onClick={() => setOutside(!outside)}>
         <span className="t"><b>Or invite an external person</b><small>A link or a QR code for someone who is not in {community} yet</small></span><ChevronRightIcon />

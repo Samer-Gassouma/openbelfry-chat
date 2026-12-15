@@ -23,11 +23,11 @@ import { applyStatus, demoApplyStatus, loadApplyStatus, sendApplication, ApplyFa
 import { guestInfo } from '../core/auth'
 import { useBranding } from '../core/branding'
 import { charter, charterExists, loadRemoteCharter, remoteAgreements, toAgree, isStale } from '../core/charter'
-import { threads, unreadTotal, convName } from '../core/dm'
+import { threads, unreadTotal, convName, notesConv, personalTodoRumors, sendPersonalTodo } from '../core/dm'
 import { allDaySpan, allDayWord, isPastEvent, myState, publicEvents } from '../core/events'
 import { askToJoin, reading } from '../core/guestmode'
 import { isGuest } from '../core/invite'
-import { allGroups, archivedGroups, calendar, channelIcon, displayName, realName, group, groups, guestJoins, messages, tasklist, isWorking, workingSince, type CalEvent, type Group, type Task , hiddenFromMe } from '../core/model'
+import { allGroups, archivedGroups, calendar, channelIcon, displayName, realName, group, groups, guestJoins, messages, tasklist, personalTasks, isWorking, workingSince, type CalEvent, type Group, type Task , hiddenFromMe } from '../core/model'
 import { CHARTER_ID, MEMBERS, NOT_CHANNELS } from '../core/places'
 import { agentRequests, belfryRequests, groupRequests, requestCount, startRequests } from '../core/requests'
 import { useVersion } from '../core/store'
@@ -188,10 +188,18 @@ const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString()
 
 /** To-dos on me (taken by me, not done), the open ones nobody is on yet, and how many are open
  *  in my channels and groups. */
-type MyTodo = { g: Group; title: string; id: string; t: Task }
+type MyTodo = { /** none: a personal to-do, "Just me" (CH-102) */ g?: Group; title: string; id: string; t: Task }
+/** Where a to-do lives, in words: #channel, the group's name, or "Just me". */
+const todoPlace = (x: MyTodo) => (!x.g ? 'Just me' : x.g.isPod || x.g.closed ? x.g.name || x.g.id : '#' + (x.g.name || x.g.id))
+/** Where it opens: the channel's to-do, or Notes to myself (where a personal one shows as a card). */
+const todoPath = (x: MyTodo) => (x.g ? `c/${encodeURIComponent(x.g.id)}/todo/${encodeURIComponent(x.id)}` : 'dm/' + encodeURIComponent(notesConv()))
+/** Tick it off. */
+const todoDone = (x: MyTodo) => (x.g ? taskAction(x.g.id, x.id, 'done') : sendPersonalTodo(2101, [['e', x.id], ['action', 'done']]))
 function myTodos(): { mine: MyTodo[]; unclaimed: MyTodo[]; open: number } {
   const mine: MyTodo[] = [], unclaimed: MyTodo[] = []
   let open = 0
+  // my personal to-dos: always mine, never anyone else's
+  for (const t of personalTasks(personalTodoRumors())) if (!t.done) { open++; mine.push({ title: t.title, id: t.id, t }) }
   for (const g of groups()) {
     if (!g.members.has(me()) && !isTownChannel(g.id)) continue
     for (const t of tasklist(g.id).tasks) {
@@ -702,16 +710,17 @@ export function TodosScreen() {
   useVersion()
   const now = useNow()
   const { mine, unclaimed } = myTodos()
-  const row = ({ g, t }: MyTodo) => {
+  const row = (x: MyTodo) => {
+    const { t } = x
     const busy = isWorking(t, now)
-    const where = g.isPod ? g.name : '#' + g.name
+    const where = todoPlace(x)
     const line = [where, busy ? `working on it · ${Math.max(1, Math.round((now - (workingSince(t) ?? now)) / 60))} min` : '', t.comments.length ? `${t.comments.length} ${t.comments.length === 1 ? 'comment' : 'comments'}` : ''].filter(Boolean).join(' · ')
     return (
       <div key={t.id} className="home-row todo-row">
-        <Btn className={'check' + (t.assignee ? ' claimed' : '') + (busy ? ' working' : '')} aria-label={`Mark “${t.title}” as done`} onClick={() => taskAction(g.id, t.id, 'done')}>
+        <Btn className={'check' + (t.assignee ? ' claimed' : '') + (busy ? ' working' : '')} aria-label={`Mark “${t.title}” as done`} onClick={() => todoDone(x)}>
           {busy ? <WorkRing since={workingSince(t) ?? now} now={now} /> : ''}
         </Btn>
-        <button className="todo-open" onClick={() => go(`c/${encodeURIComponent(g.id)}/todo/${t.id}`)}>
+        <button className="todo-open" onClick={() => go(todoPath(x))}>
           <span className="t"><b>{t.title}</b><small>{line}</small></span><ChevronRightIcon />
         </button>
       </div>
@@ -773,6 +782,8 @@ function todoWhere(): string {
   const ok = todoPlaces()
   return ok.some((g) => g.id === saved) ? saved : ok.find((g) => g.id === 'general')?.id ?? ok[0]?.id ?? ''
 }
+/** "Just me" in the picker (CH-102): a personal to-do, the default; the remembered channel comes next. */
+const JUST_ME = ':me'
 /** Add a to-do, mine: sent at once; claimed once it is published (a queued one has no id yet). */
 async function addMyTodo(groupId: string, title: string) {
   try { localStorage.setItem(TODO_WHERE, groupId) } catch { /* private mode */ }
@@ -787,17 +798,19 @@ async function addMyTodo(groupId: string, title: string) {
 
 function TodoAdd({ onDone }: { onDone: () => void }) {
   const [title, setTitle] = useState('')
-  const [where, setWhere] = useState(todoWhere)
-  const places = todoPlaces()
-  const g = group(where)
+  const [where, setWhere] = useState(JUST_ME)
+  const last = todoWhere()
+  const places = todoPlaces().sort((a, b) => (a.id === last ? -1 : b.id === last ? 1 : 0))
+  const g = where === JUST_ME ? undefined : group(where)
+  const pick = <select value={where} onChange={(e) => setWhere(e.target.value)} aria-label="Where the to-do goes"><option value={JUST_ME}>Just me</option>{places.map((x) => <option key={x.id} value={x.id}>{x.name || x.id}</option>)}</select>
   return (
-    <form className="wd-add" onSubmit={(e) => { e.preventDefault(); const t = title.trim(); if (!t || todoOver(t) || !where) return; void addMyTodo(where, t); setTitle('') }}>
+    <form className="wd-add" onSubmit={(e) => { e.preventDefault(); const t = title.trim(); if (!t || todoOver(t) || !where) return; if (where === JUST_ME) void sendPersonalTodo(2100, [], t); else void addMyTodo(where, t); setTitle('') }}>
       <span className="tdin"><i aria-hidden="true" /><input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="A new to-do" aria-label="A new to-do"
         onKeyDown={(e) => { if (e.key === 'Escape') onDone() }} onBlur={(e) => { if (!title.trim() && !e.currentTarget.form?.contains(e.relatedTarget as Node)) onDone() }} /></span>
-      <p className="tdh">Enter adds it, yours, in{' '}
-        <label className="wd-where">{g ? (isTownChannel(g.id) || !(g.isPod || g.closed) ? '#' : '') + (g.name || g.id) : '…'}
-          <select value={where} onChange={(e) => setWhere(e.target.value)} aria-label="Where the to-do goes">{places.map((x) => <option key={x.id} value={x.id}>{x.name || x.id}</option>)}</select>
-        </label>. Open it to assign it.</p>
+      {where === JUST_ME
+        ? <p className="tdh">Enter adds it for <label className="wd-where">Just me{pick}</label>. Only you see it.</p>
+        : <p className="tdh">Enter adds it, yours, in{' '}
+          <label className="wd-where">{g ? (isTownChannel(g.id) || !(g.isPod || g.closed) ? '#' : '') + (g.name || g.id) : '…'}{pick}</label>. Open it to assign it.</p>}
     </form>
   )
 }
@@ -835,8 +848,8 @@ export function TodayWidgets() {
       <Wg icon={<TodoIcon />} title={todos.length ? `To-dos for you · ${todos.length}` : 'To-dos for you'}
         add={<button type="button" className={'add' + (adding ? ' on' : '')} aria-label="Add a to-do" aria-pressed={adding} onClick={() => setAdding((x) => !x)}><PlusIcon /></button>}>
         {adding && <TodoAdd onDone={() => setAdding(false)} />}
-        {todos.slice(0, 5).map((t) => { const to = `c/${encodeURIComponent(t.g.id)}/todo/${encodeURIComponent(t.id)}`; return (
-          <button key={t.id} className={'td' + (here === to ? ' sel' : '')} onClick={() => go(to)}><i aria-hidden="true" /><span>{t.title}</span></button>) })}
+        {todos.slice(0, 5).map((t) => { const to = todoPath(t); return (
+          <button key={t.id} className={'td' + (here === to && t.g ? ' sel' : '')} onClick={() => go(to)}><i aria-hidden="true" /><span>{t.title}</span><small className="tdw">{todoPlace(t)}</small></button>) })}
         {!todos.length && !adding && <div className="sm2">Nothing on you</div>}
       </Wg>
       {waiting > 0 && <Wg icon={<PeopleIcon />} title="Waiting for you">

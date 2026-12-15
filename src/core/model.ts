@@ -903,10 +903,9 @@ export const isWorking = (t: Task, now = Date.now() / 1000) => !t.done && !!t.be
 /** When the current working stretch began (its first heartbeat), for the ring that fills with the minutes. */
 export const workingSince = (t: Task) => [...t.history].reverse().find((h) => h.what === 'working' && h.who === t.assignee)?.at ?? t.beat
 
-export const tasklist: (groupId: string) => { name?: string; tasks: Task[] } = perLogMap((groupId) => {
-  const idx = logIndex()
-  const raw = idx.tasksByList.get(listIdFor(groupId))
-  if (!raw?.length) return { name: undefined, tasks: [] }
+/** The tasklist.sh events of one list (2100–2103) → its to-dos, as they stand: a channel's (tasklist) or my own
+ *  personal ones (personalTasks, CH-102). Edits (1010) are the channel's own step, after this. */
+function reduceTasks(raw: Ev[]): { name?: string; tasks: Map<string, Task> } {
   const evs = raw.slice().sort(byTime)
   const tasks = new Map<string, Task>()
   let name: string | undefined
@@ -946,6 +945,19 @@ export const tasklist: (groupId: string) => { name?: string; tasks: Task[] } = p
     }
   }
   for (const [p, b] of beats) { const t = tasks.get(b.task); if (t && t.assignee === p) t.beat = b.at }
+  return { name, tasks }
+}
+
+/** My personal to-dos (CH-102, encrypted.md §30): the same kinds in Notes to myself (dm.ts keeps the rumors). */
+export function personalTasks(rumors: (Omit<Ev, 'sig' | 'pending'> & { pending?: boolean })[]): Task[] {
+  return [...reduceTasks(rumors as unknown as Ev[]).tasks.values()]
+}
+
+export const tasklist: (groupId: string) => { name?: string; tasks: Task[] } = perLogMap((groupId) => {
+  const idx = logIndex()
+  const raw = idx.tasksByList.get(listIdFor(groupId))
+  if (!raw?.length) return { name: undefined, tasks: [] }
+  const { name, tasks } = reduceTasks(raw)
   // its author's edits (kind 1010, e = the to-do; the latest wins, as for messages): the title and the timeline (CH-87)
   if (tasks.size && idx.editsList.length) {
     const del = idx.deleted

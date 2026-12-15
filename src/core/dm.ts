@@ -21,7 +21,7 @@ import { belfryNostrKey, demoSetOutside, onAccessInfo } from './access'
 import { placeOf, type OutsidePeople, type Place } from './outsidecore'
 import { outsideHere, outsideName } from './outside'
 import type { Rumor } from './sealedcore'
-import { Held as EncHeld, onV1Secrets, setGuestTest, setV1Provider, repairKey, encCaughtUp, encDevice, encFirstAt, encryptFor, ensureEncCaughtUp, heldText, isEncConv, onEncKeys, openEnc, setEncPartners, whenEncLoaded, writesFormat3 } from './enc/runtime'
+import { Held as EncHeld, encConvOfCopy, onV1Secrets, setGuestTest, setV1Provider, repairKey, encCaughtUp, encDevice, encFirstAt, encryptFor, ensureEncCaughtUp, heldText, isEncConv, onEncKeys, openEnc, setEncPartners, whenEncLoaded, writesFormat3 } from './enc/runtime'
 import { encSeen, encryptedFormat, formatReady, freshFormat } from './access'
 import { KEY as ENC_KEY, MSG as ENC_MSG } from './enc/core'
 import { factsOf, type SendFacts } from './sendfacts'
@@ -87,6 +87,9 @@ export interface Dm {
 export interface Report { status: 'delivered' | 'failed' | 'delayed' | 'queued'; details: string; /** UI-66: when its last copy went out to the belfry (ms): no answer within MAIL_CONFIRM_MS = 'The belfry did not confirm' */ sentAt?: number; /** UI-66: times it was sent (Try again re-publishes the same events) */ sends?: number }
 
 const items = new Map<string, Dm>() // by rid
+/** Personal to-dos (CH-102, encrypted.md §30): the usual 2100–2103 as my own rumors in Notes to myself, no h tag.
+ *  Kept apart from the messages (not a line in the conversation, no unread count): model.personalTasks() reads them. */
+const myTodos = new Map<string, NostrEvent & { pending?: boolean }>() // by rid
 const seen = new Set<string>() // event ids already read (gift wraps, kind 4)
 // sealed wraps already read (or given up), kept apart: an older version's tab, which hands them to
 // the signer and fails, writes only 'dm-seen' and can't hide them from this one
@@ -186,13 +189,19 @@ function demoSent(m: { channel: string; to: string; subject: string; text: strin
 
 // ---- reading -------------------------------------------------------------------
 
-async function load() {
+let loading: Promise<void> | null = null
+let loadDone = false
+function load(): Promise<void> {
+  return (loading ??= loadOnce().then(() => { loadDone = true }))
+}
+async function loadOnce() {
   if (loaded) return
   loaded = true
   for (const d of (await kvGet<Dm[]>('dm-items')) ?? []) items.set(d.rid, d)
   for (const id of (await kvGet<string[]>('dm-seen')) ?? []) seen.add(id)
   for (const id of (await kvGet<string[]>('dm-seen-sealed')) ?? []) seenSealed.add(id)
   for (const r of (await kvGet<DmReaction[]>('dm-reactions')) ?? []) dmReacts.set(r.rid, r)
+  for (const r of (await kvGet<NostrEvent[]>('dm-todos')) ?? []) myTodos.set(r.id, r)
   for (const [k, v] of Object.entries((await kvGet<Record<string, string>>('dm-reactions-gone')) ?? {})) dmReactsGone.set(k, v)
   for (const [k, v] of Object.entries((await kvGet<Record<string, Report>>('dm-reports')) ?? {})) reports.set(k, v)
   for (const h of await kvPrefix<Held>(KV_HELD).catch(() => [] as Held[])) held.set(h.rumor.id, h)
@@ -226,6 +235,7 @@ function persistDmState() {
   void kvSet('dm-seen-sealed', [...seenSealed])
   void kvSet('dm-reports', Object.fromEntries(reports))
   void kvSet('dm-reactions', [...dmReacts.values()])
+  void kvSet('dm-todos', [...myTodos.values()])
   void kvSet('dm-reactions-gone', Object.fromEntries(dmReactsGone))
 }
 function save() {
@@ -293,6 +303,17 @@ function convOf(rumor: NostrEvent, bridgePk?: string): Conv {
 }
 
 async function fromRumor(rumor: NostrEvent): Promise<Dm | null> {
+  // a personal to-do (§30): mine, in Notes to myself, in no group; anything else of these kinds is dropped
+  if (rumor.kind >= 2100 && rumor.kind <= 2103) {
+    const self = me()
+    const others = [...tagsOf(rumor, 'p')].filter((p) => p !== self)
+    if (rumor.pubkey === self && !others.length && !tag(rumor, 'h')) {
+      const id = rumor.id || getEventHash(rumor)
+      myTodos.set(id, { ...rumor, id })
+      save()
+    }
+    return null
+  }
   const b = await bridge()
   const base = { rid: rumor.id || getEventHash(rumor), conv: convOf(rumor, b), mine: rumor.pubkey === me(), at: rumor.created_at }
   if (!base.conv) return null // a forged outside copy (§3)
@@ -465,10 +486,34 @@ async function process() {
       if (processed >= 25) { processed = 0; save() }
     }
     if (processed > 0) save()
+    if (!waitOn) await rereadTodos(self)
     recheckWaiting(knownConv) // receipts that came before their conversation's messages
   } finally {
     busy = false
   }
+}
+
+/** §30, once per device: builds before this one dropped personal to-dos and marked their copies seen.
+ *  Those format-3 copies to me (8572, no h) are opened again; ONLY a to-do rumor (2100–2103) comes out of
+ *  it. Nothing else is touched: no message, reaction, receipt, unread count or "new" mark. Gift wraps
+ *  (format 2) are not re-read: they would ask the signer (an extension, a bunker) once per wrap. */
+let rereading = false
+async function rereadTodos(self: string) {
+  if (rereading || !self || isLocalOnly() || (await kvGet<boolean>('dm-todos-reread'))) return
+  rereading = true
+  try {
+    let found = 0
+    for (const e of all(self)) {
+      if (e.pending || e.kind !== ENC_MSG || !wasSeen(e) || e.tags.some((t) => t[0] === 'h') || !e.tags.some((t) => t[0] === 'p' && t[1] === self)) continue
+      if (encConvOfCopy(e) !== self) continue // Notes to myself only, its key already here (no relay read, nothing asked)
+      try {
+        const o = await openEnc(e)
+        if (o.ok && o.rumor.kind >= 2100 && o.rumor.kind <= 2103) { await fromRumor(o.rumor as unknown as NostrEvent); found++ }
+      } catch { /* not openable: as before */ }
+    }
+    await kvSet('dm-todos-reread', true)
+    if (found) { save(); touch() }
+  } finally { rereading = false }
 }
 
 let started = false
@@ -1238,6 +1283,31 @@ export async function reactDm(d: Dm, emoji: string, mine?: DmReaction) {
   try { await deliver(rumor, to, true, d.conv) } catch (e) { dmReacts.delete(rumor.id); save(); throw e }
   const r = dmReacts.get(rumor.id); if (r && !held.has(rumor.id)) r.pending = false
   save()
+}
+
+/** My personal to-dos' rumors (§30), for model.personalTasks(). */
+export function personalTodoRumors(): (NostrEvent & { pending?: boolean })[] {
+  if (!loadDone) void load().then(() => touch()) // Today may ask before this has loaded (or while it loads)
+  return [...myTodos.values()]
+}
+/** A personal to-do (§30): 2100 (content = the title), 2101 (e + action), 2103 (e + text), each a rumor in
+ *  Notes to myself (format 3 where it can, as any message there). Never anyone else's: the only p is mine. */
+export async function sendPersonalTodo(kind: 2100 | 2101 | 2103, tags: string[][], content = ''): Promise<string> {
+  await load()
+  const rumor = rumorOf(kind, [['p', me()], ...tags], content)
+  myTodos.set(rumor.id, { ...rumor, pending: true })
+  save()
+  try {
+    await deliver(rumor, [me()], true, notesConv()) // saved; the outbox sends it when it can
+  } catch (e) {
+    myTodos.delete(rumor.id)
+    save()
+    throw e
+  }
+  const r = myTodos.get(rumor.id)
+  if (r && isLocalOnly()) r.pending = false
+  save()
+  return rumor.id
 }
 
 function rumorOf(kind: number, tags: string[][], content: string, at = Math.floor(Date.now() / 1000)): NostrEvent {
