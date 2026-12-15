@@ -873,7 +873,8 @@ export async function sendReceipt(conv: Conv, values: { delivered: number; read:
   try {
     const guestSession = !!guestInfo() || isGuest(me())
     let f: 1 | 3 | undefined = 1
-    if (!guestSession && !isLocalOnly() && (encryptedFormat() === 3 || encSeen())) { await formatReady(); f = await freshFormat() }
+    // as deliver: an unknown format is awaited, never a plain receipt on a format-3 belfry before belfry.json
+    if (!guestSession && !isLocalOnly() && (encryptedFormat() !== 1 || encSeen())) { await formatReady(); f = await freshFormat() }
     const encConv = !guestSession && isEncConv([...to, me()])
     if (guestSession) wraps = await nip17()
     else if (f === undefined && !encConv) return false

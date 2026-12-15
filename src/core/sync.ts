@@ -234,17 +234,19 @@ const lateItem = (o: OutboxItem) => Date.now() - (o.triedAt ?? o.queuedAt ?? o.c
  *  the store (sendOne). */
 async function runQueue(k: string, items: OutboxItem[]) {
   let waits = false
+  let packWaits = false // a key pack (8573) waits: no answer (8575) goes before it (§7.7), the rest of the queue goes on
   for (const snap of items) {
     if (!localOnly && !navigator.onLine) return true
     const item = outboxItem(snap.localId)
     if (!item || item.status === 'failed') continue // replaced, cancelled or refused meanwhile
+    if (packWaits && item.kind === 8575) { waits = true; continue }
     const r = await sendOne(item)
     if (r === 'gone') continue
     if (r === 'retry') {
       waits = true
       const tries = (outboxItems().find((o) => o.localId === item.localId)?.tries ?? item.tries + 1)
-      // Never let a later 8575 answer overtake a retrying 8573 key pack on the shared t:main queue
-      if (k.startsWith('t:') && tries >= 3 && item.kind !== 8573) continue // stops holding back the rest of its queue
+      if (item.kind === 8573) packWaits = true
+      if (k.startsWith('t:') && tries >= 3) continue // stops holding back the rest of its queue (answers stay behind a pack)
       break
     }
   }

@@ -686,7 +686,8 @@ export async function shareWith(to: AddedDevice, progress: (done: number, total:
   if (!device) throw new Error('not set up')
   if (!(await readLists([me()], 5000))) throw new Error('offline')
   const c = chainOnly(me())
-  if (!c || to.reader || !E.current(c).devices.includes(to.device) || E.current(c).readers.includes(to.device)) throw new Error('not listed')
+  // §17.6: only to a device of my current list (never a reader: §9), and only from a device listed before it
+  if (!c || to.reader || !E.current(c).devices.includes(to.device) || E.current(c).readers.includes(to.device) || !E.current(c).devices.includes(device.pub) || !E.listedBefore(c, device.pub, to.device)) throw new Error('not listed')
   const got = await queryPaged('main', [{ kinds: [E.KEY], '#p': [me()] }], 8000, 1000, 60000).catch(() => null)
   if (!got) throw new Error('offline')
   addEvents(got); await takeEnvelopes()

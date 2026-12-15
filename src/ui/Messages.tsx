@@ -328,7 +328,7 @@ function OpeningItem({ d }: { d: Dm }) {
 
 function DmItem({ d, head }: { d: Dm; head: string }) {
   const [picking, setPicking] = useState(false)
-  const can = d.kind !== 1301 && !d.pending && !d.failed
+  const can = d.kind !== 1301 && !isOutside(d.conv) && !d.pending && !d.failed // no reactions outside (docs/outside-messages.md)
   const t = useRef<ReturnType<typeof setTimeout> | null>(null)
   const clear = () => { if (t.current) clearTimeout(t.current); t.current = null }
   const hold = can ? {
@@ -354,7 +354,7 @@ function FilesItem({ files, caption }: { files: Dm[]; caption?: Dm }) {
   return (
     <>
       <div className={'dm dm-files-bubble' + (d.mine ? ' mine' : '') + (state.pending ? ' pending' : '')}
-        onContextMenu={(e) => { if (d.pending || d.failed || (e.target as HTMLElement).closest('a, button, audio')) return; e.preventDefault(); setPicking(true) }}>
+        onContextMenu={(e) => { if (isOutside(d.conv) || d.pending || d.failed || (e.target as HTMLElement).closest('a, button, audio')) return; e.preventDefault(); setPicking(true) }}>
         {!d.mine && peers(d.conv).length > 1 && <div className="dm-who">{displayName(d.from)}</div>}
         <FilesBody files={files} />
         {caption?.text && <RefText text={caption.text} className="dm-text" />}
@@ -399,6 +399,7 @@ function Bubble({ d, head, hold }: { d: Dm; head: string; hold: React.HTMLAttrib
 
 // reactions (#issues 2026-11-15): e-mail has none, a message still in the outbox not yet
 function DmReactions({ d, picking, setPicking }: { d: Dm; picking: boolean; setPicking: (on: boolean) => void }) {
+  if (isOutside(d.conv)) return null // a message to or from outside has no reactions: no button, no picker
   const rx = dmReactions(d.rid)
   const off = !!d.pending || !!d.failed
   return (
