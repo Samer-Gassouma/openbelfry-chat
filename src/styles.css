@@ -2061,7 +2061,6 @@ dialog.seal-alert::backdrop { background: rgba(0,0,0,.32); }
 .dm-pic.tile { aspect-ratio: 1 / 1; }
 .dm-pic-wait { display: block; width: 100%; height: 100%; min-height: 120px; background: var(--surface); }
 .dm-pic.bad, .dm-filecard.bad { padding: 12px 14px; font-size: 14px; color: var(--muted); border-radius: 14px; background: var(--surface); }
-.dm-more { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); color: #fff; font-size: 22px; font-weight: 700; }
 /* pictures in a message (canvas v179): one large, the card's full width; several in the DM grid */
 .pics { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; max-width: 420px; }
 .dm-files .pics { margin-top: 0; max-width: none; }
@@ -2069,9 +2068,18 @@ dialog.seal-alert::backdrop { background: rgba(0,0,0,.32); }
 .pic-row { width: 100%; text-decoration: none; }
 .pics.wide { max-width: none; }
 .pics-all { max-width: none; margin-top: 0; }
-.dm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; border-radius: 14px; overflow: hidden; }
-.dm-grid .dm-pic { border-radius: 0; }
-.dm-grid.n3 .dm-pic:first-child { grid-column: 1 / 3; aspect-ratio: 2 / 1; }
+/* several pictures (MSG-108): one row, one height, each its own ratio, scrolling sideways when they don't fit */
+.pics:has(> .pic-strip) { max-width: 100%; }
+.pic-strip { --strip-h: 140px; --bleed: 0px; display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none;
+  margin-right: calc(-1 * var(--bleed)); padding-right: var(--bleed); } /* the row runs to the screen's (the card's) edge, the last picture cut by it */
+.pic-strip::-webkit-scrollbar { display: none; }
+.msg .pic-strip { --bleed: 14px; }
+.dm .pic-strip { --bleed: 12px; }
+@media (min-width: 900px) { .pic-strip { --strip-h: 180px; } }
+.pic-strip .dm-pic.strip { flex: none; width: auto; height: var(--strip-h); max-height: none; scroll-snap-align: start; border-radius: 12px; }
+.pic-strip .dm-pic.strip img { object-fit: contain; }
+.pic-strip .dm-pic.bad.strip { aspect-ratio: auto; display: flex; align-items: center; height: var(--strip-h); width: 200px; }
+.dm-files-bubble:has(.pic-strip) { max-width: 78%; }
 .dm-filecard { display: flex; align-items: center; gap: 10px; padding: 10px 12px; min-height: 52px; border-radius: 14px; background: var(--surface); color: var(--text); text-align: left; border: 0; font: inherit; cursor: pointer; }
 .dm-filecard .t { display: flex; flex-direction: column; min-width: 0; }
 .dm-filecard small { color: var(--muted); font-size: 13px; }

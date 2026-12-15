@@ -190,8 +190,11 @@ export function MediaGrid({ media, gallery = false }: { media: Media[]; /** a ch
   )
 }
 
-/** Pictures in a message: one large (its own shape from dim, else 4:3 while it loads), 2 side by
- *  side, 3 = 2 + 1 wide, more = 4 with +N on the last; a tap opens the viewer at that picture. One
+/** Pictures in a message: one large (its own shape from dim, else 4:3 while it loads); several in ONE
+ *  row (MSG-108, Xavier 15 Dec: "keep them in one row and respect their format / proportion. Make them
+ *  horizontally scrollable if needed"): one height for all, each its own width/height ratio (imeta dim
+ *  before it loads, else the picture's own once loaded; 4:3 meanwhile), no crop, no grid, no +N; the row
+ *  scrolls sideways when they don't fit. A tap opens the viewer at that picture. One
  *  that can't be loaded leaves the grid for its row ("Picture · couldn't be opened"), which saves
  *  it (ON_SAVE, else a link to it). */
 export function Pictures({ pics, onSave, gallery = false }: { pics: Media[]; onSave?: (m: Media) => void; gallery?: boolean }) {
@@ -201,7 +204,6 @@ export function Pictures({ pics, onSave, gallery = false }: { pics: Media[]; onS
   const good = pics.filter((m) => !bad.has(m.url))
   const failed = pics.filter((m) => bad.has(m.url))
   const fail = (m: Media) => setBad((b) => (b.has(m.url) ? b : new Set(b).add(m.url)))
-  const shown = good.slice(0, 4)
   return (
     <div className={'pics' + (gallery ? ' wide' : '')}>
       {gallery && good.length > 0 && (
@@ -209,8 +211,8 @@ export function Pictures({ pics, onSave, gallery = false }: { pics: Media[]; onS
       )}
       {!gallery && good.length === 1 && <PictureTile m={good[0]} onOpen={() => setOpen(0)} onBad={() => fail(good[0])} />}
       {!gallery && good.length > 1 && (
-        <div className={'dm-grid n' + Math.min(4, good.length)} role="group" aria-label={`${good.length} pictures`}>
-          {shown.map((m, i) => <PictureTile key={m.url} m={m} tile more={i === 3 ? good.length - 4 : 0} onOpen={() => setOpen(i)} onBad={() => fail(m)} />)}
+        <div className="pic-strip" role="group" aria-label={`${good.length} pictures, scroll sideways for more`}>
+          {good.map((m, i) => <PictureTile key={m.url} m={m} strip label={`Picture ${i + 1} of ${good.length}`} onOpen={() => setOpen(i)} onBad={() => fail(m)} />)}
         </div>
       )}
       {failed.map((m) => <PictureRow key={m.url} m={m} onSave={onSave} />)}
@@ -219,14 +221,16 @@ export function Pictures({ pics, onSave, gallery = false }: { pics: Media[]; onS
   )
 }
 
-function PictureTile({ m, tile = false, more = 0, onOpen, onBad }: { m: Media; tile?: boolean; more?: number; onOpen: () => void; onBad: () => void }) {
+function PictureTile({ m, tile = false, strip = false, label, onOpen, onBad }: { m: Media; tile?: boolean; /** in the row: its own ratio at the row's height */ strip?: boolean; /** "Picture n of N" */ label?: string; onOpen: () => void; onBad: () => void }) {
   const src = useMediaUrl(m.url)
+  // no dim: the picture's own shape once it has loaded
+  const [own, setOwn] = useState<string>('')
+  const ratio = m.w && m.h ? `${m.w} / ${m.h}` : own || '4 / 3'
   return (
-    <a className={'dm-pic' + (tile ? ' tile' : ' one')} href={src} target="_blank" rel="noreferrer" aria-label={m.name ? `Picture ${m.name}` : 'Picture'}
-      style={tile ? undefined : { aspectRatio: m.w && m.h ? `${m.w} / ${m.h}` : '4 / 3' }}
+    <a className={'dm-pic' + (tile ? ' tile' : strip ? ' strip' : ' one')} href={src} target="_blank" rel="noreferrer" aria-label={label ?? (m.name ? `Picture ${m.name}` : 'Picture')}
+      style={tile ? undefined : { aspectRatio: ratio }}
       onClick={(e) => { if (!src) { e.preventDefault(); return } if (e.metaKey || e.ctrlKey) return; e.preventDefault(); e.stopPropagation(); onOpen() }}>
-      {src ? <img src={src} alt={m.name ?? ''} loading="lazy" onError={onBad} /> : <span className="dm-pic-wait" aria-hidden="true" />}
-      {more > 0 && <span className="dm-more">+{more}</span>}
+      {src ? <img src={src} alt={m.name ?? ''} loading="lazy" onError={onBad} onLoad={(e) => { const i = e.currentTarget; if (!(m.w && m.h) && i.naturalWidth && i.naturalHeight) setOwn(`${i.naturalWidth} / ${i.naturalHeight}`) }} /> : <span className="dm-pic-wait" aria-hidden="true" />}
     </a>
   )
 }

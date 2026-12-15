@@ -22,16 +22,16 @@ function useFile(d: Dm) {
 
 const extOf = (mime: string) => ({ 'application/pdf': 'pdf', 'audio/mp4': 'm4a', 'image/jpeg': 'jpg', 'image/png': 'png', 'text/plain': 'txt' } as Record<string, string>)[mime] ?? (mime.split('/')[1] ?? 'bin').replace(/[^a-z0-9]/g, '').slice(0, 5)
 
-/** One picture: its own size while it loads (the dim tag), then the picture; a tap opens it. */
-function Picture({ d, more = 0, tile = false }: { d: Dm; more?: number; tile?: boolean }) {
+/** One picture: its own size while it loads (the dim tag; else its own once loaded), then the picture; a tap opens it. */
+function Picture({ d, strip = false, label = 'Picture' }: { d: Dm; /** in the row (MSG-108): its own ratio at the row's height */ strip?: boolean; /** "Picture n of N" */ label?: string }) {
   const { url, bad } = useFile(d)
-  const [w, h] = d.file?.dim ?? [4, 3]
-  if (bad) return <div className="dm-pic bad">{UNREADABLE}</div>
+  const [own, setOwn] = useState('')
+  const dim = d.file?.dim
+  if (bad) return <div className={'dm-pic bad' + (strip ? ' strip' : '')}>{UNREADABLE}</div>
   return (
-    <a className={'dm-pic' + (tile ? ' tile' : '')} href={url} target="_blank" rel="noopener" aria-label="Picture" style={tile ? undefined : { aspectRatio: `${w} / ${h}` }}
+    <a className={'dm-pic' + (strip ? ' strip' : '')} href={url} target="_blank" rel="noopener" aria-label={label} style={{ aspectRatio: dim ? `${dim[0]} / ${dim[1]}` : own || '4 / 3' }}
       onClick={(e) => { if (!url) e.preventDefault() }}>
-      {url ? <img src={url} alt="" /> : <span className="dm-pic-wait" aria-hidden="true" />}
-      {more > 0 && <span className="dm-more">+{more}</span>}
+      {url ? <img src={url} alt="" onLoad={(e) => { const i = e.currentTarget; if (!dim && i.naturalWidth && i.naturalHeight) setOwn(`${i.naturalWidth} / ${i.naturalHeight}`) }} /> : <span className="dm-pic-wait" aria-hidden="true" />}
     </a>
   )
 }
@@ -71,7 +71,7 @@ function Recording({ d }: { d: Dm }) {
   )
 }
 
-/** The files of one bubble (pictures in a grid of up to four, "+N" on the last), then the others. */
+/** The files of one bubble (several pictures in one row, each its own shape, scrolling sideways: MSG-108), then the others. */
 export function FilesBody({ files }: { files: Dm[] }) {
   const pics = files.filter((d) => !!d.file && isPicture(d.file.mime, d.file.name))
   const rest = files.filter((d) => !pics.includes(d))
@@ -79,8 +79,8 @@ export function FilesBody({ files }: { files: Dm[] }) {
     <div className="dm-files-body">
       {pics.length === 1 && <Picture d={pics[0]} />}
       {pics.length > 1 && (
-        <div className={'dm-grid n' + Math.min(4, pics.length)} role="group" aria-label={`${pics.length} pictures`}>
-          {pics.slice(0, 4).map((d, i) => <Picture key={d.rid} d={d} tile more={i === 3 ? pics.length - 4 : 0} />)}
+        <div className="pic-strip" role="group" aria-label={`${pics.length} pictures, scroll sideways for more`}>
+          {pics.map((d, i) => <Picture key={d.rid} d={d} strip label={`Picture ${i + 1} of ${pics.length}`} />)}
         </div>
       )}
       {rest.map((d) => (d.file?.mime.startsWith('audio/') ? <Recording key={d.rid} d={d} /> : <FileCard key={d.rid} d={d} />))}
