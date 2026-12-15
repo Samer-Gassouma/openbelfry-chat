@@ -27,7 +27,7 @@ async function photo(hue: number, label: string): Promise<string> {
 }
 
 export type DemoAs = 'host' | 'cohost' | 'steward' | 'attendee' | 'outsider'
-export async function demoEvent(opts: { as?: DemoAs; today?: boolean; plain?: boolean; d?: string; slug?: string; title?: string; photos?: boolean; /** the same people every time (tests) */ seed?: string; /** no messages or photos in its chat */ quiet?: boolean } = {}): Promise<string> {
+export async function demoEvent(opts: { as?: DemoAs; today?: boolean; plain?: boolean; d?: string; slug?: string; title?: string; photos?: boolean; /** the same people every time (tests) */ seed?: string; /** no messages or photos in its chat */ quiet?: boolean; /** more tags on the Standard ticket, e.g. [['price','10','EUR']] (tests) */ ticketTags?: string[][] } = {}): Promise<string> {
   const { as = 'host', today = true, plain = false, slug = 'garden-day', title = 'Garden day', photos = true } = opts
   const d = opts.d ?? hex(3)
   const group = 'ev-' + d
@@ -63,7 +63,7 @@ export async function demoEvent(opts: { as?: DemoAs; today?: boolean; plain?: bo
   ]
   if (!plain) {
     evs.push(
-      { id: hex(32), pubkey: creator, sig: hex(64), kind: 30402, created_at: now - 2870, content: 'A place for the day', tags: [['d', `${d}:std`], ['a', `31923:${creator}:${d}`], ['h', group], ['title', 'Standard'], ['summary', 'A place for the day'], ['quantity', '40'], ['t', 'ticket'], ['position', '1']] },
+      { id: hex(32), pubkey: creator, sig: hex(64), kind: 30402, created_at: now - 2870, content: 'A place for the day', tags: [['d', `${d}:std`], ['a', `31923:${creator}:${d}`], ['h', group], ['title', 'Standard'], ['summary', 'A place for the day'], ['quantity', '40'], ['t', 'ticket'], ['position', '1'], ...(opts.ticketTags ?? [])] },
       { id: hex(32), pubkey: creator, sig: hex(64), kind: 30402, created_at: now - 2870, content: '', tags: [['d', `${d}:sup`], ['a', `31923:${creator}:${d}`], ['h', group], ['title', 'Supporter'], ['t', 'ticket'], ['position', '2']] },
     )
   }
