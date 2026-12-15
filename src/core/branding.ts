@@ -12,8 +12,9 @@ import { signedFetch } from './sync'
 // colors: the accent per mode, made by Belfry from the primary so it reads on that mode's page
 // (lead, 2026-11-20: a dark primary used raw vanished on a dark page). Absent: the primary as is.
 export interface ModeColors { accent: string; on_accent: string }
-export interface Branding { logo: string; cover: string; primary: string; secondary: string; description: string; colors?: { light: ModeColors; dark: ModeColors } }
-const EMPTY: Branding = { logo: '', cover: '', primary: '', secondary: '', description: '' }
+// background: the wide screen's (branding/wide-*): the pencil belfry, or "none" (the plain page); the lead, 15 Dec
+export interface Branding { logo: string; cover: string; primary: string; secondary: string; description: string; background: 'drawing' | 'none'; colors?: { light: ModeColors; dark: ModeColors } }
+const EMPTY: Branding = { logo: '', cover: '', primary: '', secondary: '', description: '', background: 'drawing' }
 const KEY = 'osv-branding'
 const HEX = /^#[0-9a-f]{6}$/i
 // https only (data:image/… is the demo's uploads, on this device)
@@ -33,6 +34,7 @@ function clean(b: Partial<Record<keyof Branding, unknown>> | undefined): Brandin
     primary: typeof b?.primary === 'string' && HEX.test(b.primary) ? b.primary.toLowerCase() : '',
     secondary: typeof b?.secondary === 'string' && HEX.test(b.secondary) ? b.secondary.toLowerCase() : '',
     description: typeof b?.description === 'string' ? b.description.slice(0, 500) : '',
+    background: b?.background === 'none' ? 'none' : 'drawing',
     ...(colorsOf(b?.colors) ? { colors: colorsOf(b?.colors) } : {}),
   }
 }

@@ -11,7 +11,9 @@ import { loadRelaySelf, relaySelf } from '../core/relayself'
 import { startNames } from '../core/names'
 import { setShowMyTyping, showMyTyping, typingStats, watchDms } from '../core/typing'
 import { replaceHash } from '../core/nav'
-import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { Backdrop, tapIn, useListColumn, useRoomRight, useScrollToEnd } from './Stage'
+import { branding } from '../core/branding'
 import { closeDrawer, useDrawer } from './drawer'
 import { Phone } from './Phone'
 import { belfrySignOut, endSession, revokeWith, forgetDevice, clearSession, demoSession, finishSignIn, openAfterSignIn, pendingInvite, setOpenAfterSignIn, setPendingInvite, startSignIn, takeInviteFromUrl, loadSession, makeSigner, signerCalls, signerCallsIn, saveSession, setGuestInfo, guestInfo, type Session } from '../core/auth'
@@ -42,9 +44,9 @@ import { eventLinkFromUrl, pendingApplication, setPendingApplication, ticketLink
 import { ChannelList, ChannelView, ThreadView } from './Chat'
 import { groupsKey, setMyAddress, startDms } from '../core/dm'
 import { startReadState } from '../core/readstate'
-import { back, Btn, devMode, fmtDay, fmtTime, go, openProfile, setDevMode, SwitchRow, Topbar, useRoute, useWide, WIDE3 } from './common'
+import { back, Btn, devMode, fmtDay, fmtTime, go, openProfile, setDevMode, SwitchRow, Topbar, useRoute, useWide, WIDE3, XL } from './common'
 import { dropCode, OpenInvite, MembershipScreen, WelcomeScreen } from './Login'
-import { ApplyScreen, CalendarPlace, GroupsScreen, HomeScreen, SidePlaces, TabBar, TodosScreen, placeOf, placesOn, townPath } from './Places'
+import { ApplyScreen, CalendarPlace, GroupsScreen, HomeScreen, SidePlaces, TabBar, TodayWidgets, TodosScreen, noteRecent, placeOf, placesOn, townPath } from './Places'
 import { cardNow, hashtagSlug, setDemoMake, takeCardFromUrl } from '../core/cards'
 import { encProbe, encTest, encWhy, typingWhy, messageIdFor, onRemoved, removedNow, startEnc } from '../core/enc/runtime'
 import { testFormat3 } from '../core/access'
@@ -343,6 +345,14 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   useEffect(() => { if (route[0] === 'g' && route[1]) { const c = takeCardFromUrl(); if (c) setCard(c) } }, [route[0], route[1]])
   const wide = useWide()
   const three = useWide(WIDE3)
+  // from 1100 px (Branding canvas, branding/wide-*): the columns on the drawing, Today's widgets
+  const xl = useWide(XL)
+  const listCol = useListColumn(route)
+  useEffect(() => { noteRecent(route) }, [route.join('/')]) // eslint-disable-line react-hooks/exhaustive-deps
+  const stageRef = useRef<HTMLDivElement>(null), colsRef = useRef<HTMLDivElement>(null)
+  const stageKey = [route.join('/'), listCol, ready, wide, xl].join('|')
+  useScrollToEnd(colsRef, stageKey)
+  const room = useRoomRight(stageRef, colsRef, stageKey)
   const drawer = useDrawer()
   useEffect(() => { if (wide) closeDrawer() }, [wide])
   // the channel or group the address names (c/<id>/…), and whether it is still there: a deleted
@@ -509,11 +519,28 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   const place = places ? placeOf(route) : undefined
   const content = <Suspense fallback={<div className="screen" />}>{view}</Suspense>
   if (!wide) return <><Phone current={current} section={section} open={drawer} bar={place ? <TabBar place={place} /> : undefined}>{content}</Phone>{toast}<AllowPrompt /><FreshElsewherePrompt email={session.email} /></>
+  // the list a thing was opened from stays as a 380 column on its left (Stage.tsx, branding/wide-split)
+  const listOf = (r: string[]): ReactNode => {
+    const [s = '', x] = r
+    return s === 'calendar' ? <CalendarPlace /> : s === 'groups' ? <GroupsScreen /> : s === 'todos' ? <TodosScreen /> : s === 'mentions' ? <MentionsScreen />
+      : s === 'dm' && !x ? <MessagesList /> : s === 'events' && !x ? <EventsScreen /> : null
+  }
+  const list = xl && listCol ? listOf(listCol.split('/')) : null
+  const member = !!places && !reading() && !isGuest(me())
+  // Today on a wide screen: no column, the widgets on the drawing (branding/wide-today-0; Today stays in the sidebar)
+  const todayAlone = xl && member && section === 'home' && !card
   return (
-    <div className="layout wide">
-      <aside className="side" aria-label="Channels"><ChannelList side current={current} section={section} top={places ? <SidePlaces place={place} /> : undefined} /></aside>
-      <main className="main screen">{content}</main>
-      {pane && <aside className="thread-pane" aria-label="Thread"><Suspense fallback={<div className="screen" />}>{pane}</Suspense></aside>}
+    <div className={'layout wide' + (xl ? ' xl' : '')}>
+      <aside className="side" aria-label="Channels" onPointerDownCapture={tapIn('side')} onClickCapture={tapIn('side')} onKeyDownCapture={tapIn('side')}><ChannelList side current={current} section={section} top={places ? <SidePlaces place={place} /> : undefined} /></aside>
+      <div className="stage" ref={stageRef}>
+        {xl && branding().background !== 'none' && <Backdrop />}
+        <div className="cols" ref={colsRef}>
+          {list && <section className="col col-list" aria-label="List" onPointerDownCapture={tapIn('list')} onClickCapture={tapIn('list')} onKeyDownCapture={tapIn('list')}><Suspense fallback={<div className="screen" />}>{list}</Suspense></section>}
+          {!todayAlone && <main className={'main screen col col-main' + (section === 'c' && b === 'todo' ? ' col-todo' : '')} onPointerDownCapture={tapIn('main')} onClickCapture={tapIn('main')} onKeyDownCapture={tapIn('main')}>{content}</main>}
+          {pane && <aside className="thread-pane col col-thread" aria-label="Thread" onPointerDownCapture={tapIn('pane')} onClickCapture={tapIn('pane')} onKeyDownCapture={tapIn('pane')}><Suspense fallback={<div className="screen" />}>{pane}</Suspense></aside>}
+        </div>
+        {xl && member && (room || todayAlone) && <aside className="wgs-wrap" aria-label="Today" onPointerDownCapture={tapIn('widgets')} onClickCapture={tapIn('widgets')} onKeyDownCapture={tapIn('widgets')}><TodayWidgets /></aside>}
+      </div>
       {toast}
       <AllowPrompt />
       <FreshElsewherePrompt email={session.email} />

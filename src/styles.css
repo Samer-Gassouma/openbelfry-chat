@@ -2749,3 +2749,79 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 @media (min-width: 900px) { .outside-req-wide { display: flex; } .outside-req-actions { display: none; } }
 .btn.small { padding: 6px 10px; font-size: 13px; width: auto; }
 .outside-found-none { padding: 8px 4px; }
+
+/* ---- the wide screen (Branding canvas branding/wide-a, -split, -today*, Xavier 15 Dec) ----------
+   From 900 px: the sidebar tinted with the belfry's accent (as drawn: ~9 % light, ~11 % dark over #1c1c1e), the
+   selected row filled with the accent; the main column at most 720 px, left against the sidebar.
+   From 1100 px (.xl): the columns at their own widths (list 380 · item 720 · thread 420, a to-do 480)
+   on the pencil belfry (Stage.tsx), past the screen's width the leftmost slide out to the left; Today's
+   cards on the drawing right of the columns when there is room. Phones: unchanged. */
+.layout.wide { --page: #ffffff; --wd-glass: rgba(255, 255, 255, 0.78); --wd-shadow: 0.06; --wd-sel: color-mix(in srgb, var(--accent) 12%, transparent); }
+@media (prefers-color-scheme: dark) { .layout.wide { --page: #111317; --wd-glass: rgba(28, 28, 30, 0.72); --wd-shadow: 0.5; --wd-sel: color-mix(in srgb, var(--accent) 20%, transparent); } }
+.layout.wide .side { background: color-mix(in srgb, var(--accent) 9%, var(--bg)); }
+@media (prefers-color-scheme: dark) { .layout.wide .side { background: color-mix(in srgb, var(--accent) 11%, #1c1c1e); } }
+.layout.wide .side .screen, .layout.wide .side .side-user, .layout.wide .side .side-places { background: transparent; }
+.layout.wide .side .chan { border-radius: 10px; width: calc(100% - 12px); margin: 0 6px; }
+.layout.wide .side .chan.on, .layout.wide .side .side-places .side-place.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.layout.wide .side .chan.on * { color: inherit; }
+.layout.wide .side .chan.on .badge { background: var(--on-accent); color: var(--accent); }
+.layout.wide .stage { flex: 1; min-width: 0; height: 100%; position: relative; display: flex; background: var(--page); }
+.layout.wide .cols { flex: 1; min-width: 0; height: 100%; display: flex; position: relative; z-index: 1; }
+.layout.wide .col { height: 100%; min-width: 0; background: var(--bg); border-right: 1px solid var(--line); }
+.layout.wide .main { flex: 0 1 720px; max-width: 720px; }
+.layout.wide .main:has(> .dir-split), .layout.wide .main:has(> .screen > .dir-split) { flex: 1 1 auto; max-width: 1100px; }
+.layout.wide .col-list { flex: 0 0 380px; }
+.layout.wide .col-list > .screen { height: 100%; }
+/* from 1100 px: fixed widths, a shadow, the drawing behind */
+.layout.wide.xl .cols { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.layout.wide.xl .cols::-webkit-scrollbar { display: none; }
+.layout.wide.xl .col { flex: none; box-shadow: 0 0 40px rgba(0, 0, 0, var(--wd-shadow)); }
+.layout.wide.xl .col-list { width: 380px; }
+.layout.wide.xl .main { width: 720px; max-width: none; }
+.layout.wide.xl .main.col-todo { width: 480px; }
+.layout.wide.xl .main:has(> .dir-split), .layout.wide.xl .main:has(> .screen > .dir-split) { width: 1100px; }
+.layout.wide.xl .dir-split .dir-main { flex: 0 0 380px; max-width: 380px; }
+.layout.wide.xl .dir-split .dir-side { flex: 0 0 720px; max-width: 720px; }
+.layout.wide.xl .thread-pane { width: 420px; max-width: none; flex: none; }
+.layout.wide.xl .main .scroll.pad > *, .layout.wide.xl .main .place .scroll > * { max-width: none; }
+.backdrop { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.backdrop svg { display: block; opacity: 0.55; mix-blend-mode: multiply; filter: brightness(1.06) contrast(1.12); }
+@media (prefers-color-scheme: dark) { .backdrop svg { filter: brightness(1.06) contrast(1.12) url(#bf-dark); mix-blend-mode: lighten; opacity: 0.6; } }
+/* Today's cards (branding/wide-today): frosted, 330 wide, right-aligned over the drawing */
+.wgs-wrap { position: absolute; z-index: 2; right: 32px; top: 28px; bottom: 28px; width: 330px; overflow-y: auto; scrollbar-width: none; }
+.wgs-wrap::-webkit-scrollbar { display: none; }
+.wgs { display: flex; flex-direction: column; gap: 14px; }
+.wg { background: var(--wd-glass); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px; box-shadow: 0 6px 24px rgba(0, 0, 0, var(--wd-shadow)); }
+.wg .wh2 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--accent); }
+.wg .wh2 svg { width: 16px; height: 16px; flex: none; }
+.wg .wh2 .add { margin-left: auto; width: 26px; height: 26px; border-radius: 13px; border: 0; background: var(--surface); color: var(--accent); display: grid; place-items: center; cursor: pointer; }
+.wg .wh2 .add svg { width: 15px; height: 15px; }
+.wg .wh2 .add.on { background: var(--accent); color: var(--on-accent); }
+.wg .big { font-size: 20px; font-weight: 700; }
+.wg .sm2 { font-size: 14px; color: var(--muted); margin-top: 2px; }
+.wg button { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: 8px; }
+.wg button:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.wg .ev2 { margin: 6px 0; }
+.wg .ev2 .dc { width: 40px; height: 42px; flex: none; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 700; font-size: 16px; }
+.wg .ev2 .dc small { font-size: 9px; color: var(--accent); }
+.wg .ev2 .t { display: flex; flex-direction: column; min-width: 0; }
+.wg .ev2 .t b { font-size: 15px; }
+.wg .ev2 .t small { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wg .td { font-size: 15px; margin: 7px 0; }
+.wg .td i, .wg .tdin i { width: 18px; height: 18px; border-radius: 9px; border: 1.6px solid var(--muted); flex: none; }
+.wg .td.sel, .wg .ev2.sel { background: var(--wd-sel); margin: 4px -8px; padding: 4px 8px; width: calc(100% + 16px); font-weight: 600; }
+.wg .row3 { font-size: 14px; margin: 7px 0; }
+.wg .row3 .av { width: 26px; height: 26px; border-radius: 13px; background: var(--surface); color: var(--text); display: grid; place-items: center; font-weight: 700; font-size: 12px; flex: none; }
+.wg .row3 .ri { width: 26px; height: 26px; border-radius: 8px; background: var(--surface); display: grid; place-items: center; color: var(--muted); flex: none; }
+.wg .row3 .ri svg { width: 15px; height: 15px; }
+.wg .row3 .rs { margin-left: auto; font-size: 12px; color: var(--muted); }
+.wg .row3 .cnt { margin-left: auto; min-width: 22px; height: 22px; border-radius: 11px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 700; display: grid; place-items: center; padding: 0 6px; }
+.wg .tdin { display: flex; gap: 10px; align-items: center; margin: 4px -8px 2px; padding: 8px; border: 1.5px solid var(--accent); border-radius: 10px; background: var(--bg); }
+.wg .tdin input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 16px; color: inherit; padding: 0; }
+.wg .tdh { font-size: 12px; color: var(--muted); margin: 0 0 6px; }
+.wg .wd-where { position: relative; color: var(--accent); font-weight: 600; cursor: pointer; }
+.wg .wd-where select { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+/* the row of what is open in the next column (branding/wide-split .er.sel) */
+.layout.wide .col-list .sel { background: var(--wd-sel); border-radius: 12px; }
+/* the sidebar at the boards' width */
+.layout.wide .side { flex: 0 0 260px; max-width: 260px; }

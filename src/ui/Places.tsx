@@ -33,12 +33,15 @@ import { agentRequests, belfryRequests, groupRequests, requestCount, startReques
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
 import { channelNewest, channelUnread, unverifiedMail } from '../core/unread'
-import { joinGroup, taskAction } from '../core/actions'
+import { addTask, joinGroup, taskAction } from '../core/actions'
+import { all } from '../core/store'
+import { cohostInvites, loadCohostInvites } from '../core/cohost'
+import { todoOver } from './TodoField'
 import { isBelfryAdmin } from '../core/people'
 import { inOrder } from '../core/order'
-import { Avatar, Btn, Form, fmtTime, go, Sheet, back, useRoute, useNow, useWide, WorkRing } from './common'
+import { Avatar, Btn, Form, fmtTime, go, isOpen, Sheet, back, useRoute, useNow, useWide, WorkRing } from './common'
 import { useCommunityName } from './community'
-import { CalendarIcon, ChevronDownIcon, ChevronRightIcon, DocIcon, GateIcon, HexIcon, HomeIcon, MessageIcon, PeopleIcon, PlusIcon, SearchIcon, TodoIcon, TownIcon, AtIcon, ArchiveIcon, PodShape, ClockIcon, CheckCircleIcon } from './icons'
+import { CalendarIcon, ChevronDownIcon, ChevronRightIcon, DocIcon, GateIcon, HexIcon, HomeIcon, MessageIcon, PeopleIcon, PlusIcon, SearchIcon, TodoIcon, TownIcon, AtIcon, ArchiveIcon, PodShape, ClockIcon, CheckCircleIcon, SunIcon, HashIcon } from './icons'
 import { mentions, isNew as isNewMention, preview } from './Mentions'
 import { eventPath, when, NewEventSheet } from './Calendar'
 import { Arms } from './Login'
@@ -535,7 +538,7 @@ function CalRow({ e }: { e: CalEvent }) {
   const ch = e.channels.map((c) => group(c)?.name).filter(Boolean)[0]
   const where = e.meeting && e.links.length && !e.location ? 'Online meeting' : e.location
   return (
-    <button className="cal-row" onClick={() => go(eventPath(e))}>
+    <button className={'cal-row' + (isOpen(eventPath(e)) ? ' sel' : '')} aria-current={isOpen(eventPath(e)) ? 'page' : undefined} onClick={() => go(eventPath(e))}>
       <span className="cal-time">{e.allDay && allDaySpan(e) ? <><b>{allDaySpan(e)![0]}</b><small>→ {allDaySpan(e)![1]}</small></> : <><b>{e.allDay ? 'All day' : hm(e.start)}</b>{!e.allDay && e.end && <small>{hm(e.end)}</small>}</>}</span>
       <span className="cal-bar" style={{ background: `hsl(${hue(e.channels[0] ?? e.groupId)} 55% 45%)` }} />
       <span className="t"><b>{e.status === 'cancelled' && <span className="badge cancel">Cancelled</span>} {e.title}</b><small>{[where, ch, s ?? (e.visibility === 'public' ? 'open to all' : '')].filter(Boolean).join(' · ')}</small></span>
@@ -649,7 +652,7 @@ function GroupRow({ g }: { g: Group }) {
   const sub = [parent, `${g.members.size} ${g.members.size === 1 ? 'member' : 'members'}`, g.inviteOnly ? 'private' : !mine && g.closed ? (applied ? 'request sent' : 'by application') : ''].filter(Boolean).join(' · ')
   return (
     <div className="group-row">
-      <button className="home-row" onClick={() => go('c/' + encodeURIComponent(g.id) + (mine ? '' : '/group'))}>
+      <button className={'home-row' + (isOpen('c/' + encodeURIComponent(g.id)) ? ' sel' : '')} aria-current={isOpen('c/' + encodeURIComponent(g.id)) ? 'page' : undefined} onClick={() => go('c/' + encodeURIComponent(g.id) + (mine ? '' : '/group'))}>
         <span className="row-ico round"><PodShape members={g.members.size} size={20} /></span>
         <span className="t"><b><GroupName g={g} /></b>{last && <small>{last.text}</small>}<small className="faint">{sub}</small></span>
         <span className="row-end">{last && <small>{shortWhen(last.at)}</small>}{n > 0 && <span className="badge unread-n">{n > 99 ? '99+' : n}</span>}</span>
@@ -738,3 +741,119 @@ export const membersName = () => MEMBERS
 
 // demo hooks (window.demoApplyStatus)
 export { demoApplyStatus }
+
+// ---- Today on the wallpaper (branding/wide-today, -today-0…3, -today-dark, -today-add, -today-todo) ----
+// From 1100 px, when there is room right of the columns: Today's cards float over the drawing, frosted,
+// 330 wide, right-aligned. Each opens its place as a new column (from the left: Stage.tsx tapIn).
+
+const RECENT_KEY = 'belfry-recent'
+type Recent = { k: 'c' | 'g' | 'dm'; id: string; at: number }
+const recents = (): Recent[] => { try { const r = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); return Array.isArray(r) ? r.filter((x) => x && typeof x.id === 'string' && (x.k === 'c' || x.k === 'g' || x.k === 'dm')) : [] } catch { return [] } }
+/** What I opened last (Recent): channels, groups, conversations; this device only. */
+export function noteRecent(route: string[]) {
+  const [s, a] = route
+  if (!a) return
+  let r: Recent | undefined
+  if (s === 'dm' && a !== 'requests' && a !== 'unlock') r = { k: 'dm', id: a, at: Date.now() }
+  else if (s === 'c') { const id = decodeURIComponent(a); const g = group(id); if (g && !g.isEvent && !NOT_CHANNELS.has(id)) r = { k: g.isPod || g.closed ? 'g' : 'c', id, at: Date.now() } }
+  if (!r) return
+  const list = [r, ...recents().filter((x) => !(x.k === r!.k && x.id === r!.id))].slice(0, 12)
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(list)) } catch { /* private mode */ }
+}
+
+const greeting = (d = new Date()) => (d.getHours() < 12 ? 'Good morning' : d.getHours() < 18 ? 'Good afternoon' : 'Good evening')
+const dayHead = (d = new Date()) => 'Today · ' + d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })
+
+/** Where a to-do from Today goes (the lead, 15 Dec: no personal to-do on the wire yet): the last
+ *  channel or group I added one in, else the town's channel; "in #x" under the field changes it. */
+const TODO_WHERE = 'belfry-todo-where'
+const todoPlaces = () => inOrder(groups().filter((g) => !g.isEvent && !g.archived && !NOT_CHANNELS.has(g.id) && (g.members.has(me()) || g.admins.has(me()) || isTownChannel(g.id))))
+function todoWhere(): string {
+  const saved = (() => { try { return localStorage.getItem(TODO_WHERE) ?? '' } catch { return '' } })()
+  const ok = todoPlaces()
+  return ok.some((g) => g.id === saved) ? saved : ok.find((g) => g.id === 'general')?.id ?? ok[0]?.id ?? ''
+}
+/** Add a to-do, mine: sent at once; claimed once it is published (a queued one has no id yet). */
+async function addMyTodo(groupId: string, title: string) {
+  try { localStorage.setItem(TODO_WHERE, groupId) } catch { /* private mode */ }
+  const since = Math.floor(Date.now() / 1000) - 5
+  await addTask(groupId, title)
+  for (let i = 0; i < 240; i++) {
+    const ev = all(me()).find((e) => e.kind === 2100 && !e.pending && e.pubkey === me() && e.content === title && e.created_at >= since && e.tags.some((t) => t[0] === 'h' && t[1] === groupId))
+    if (ev) { await taskAction(groupId, ev.id, 'claim'); return }
+    await new Promise((r) => setTimeout(r, 500))
+  }
+}
+
+function TodoAdd({ onDone }: { onDone: () => void }) {
+  const [title, setTitle] = useState('')
+  const [where, setWhere] = useState(todoWhere)
+  const places = todoPlaces()
+  const g = group(where)
+  return (
+    <form className="wd-add" onSubmit={(e) => { e.preventDefault(); const t = title.trim(); if (!t || todoOver(t) || !where) return; void addMyTodo(where, t); setTitle('') }}>
+      <span className="tdin"><i aria-hidden="true" /><input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="A new to-do" aria-label="A new to-do"
+        onKeyDown={(e) => { if (e.key === 'Escape') onDone() }} onBlur={(e) => { if (!title.trim() && !e.currentTarget.form?.contains(e.relatedTarget as Node)) onDone() }} /></span>
+      <p className="tdh">Enter adds it, yours, in{' '}
+        <label className="wd-where">{g ? (isTownChannel(g.id) || !(g.isPod || g.closed) ? '#' : '') + (g.name || g.id) : '…'}
+          <select value={where} onChange={(e) => setWhere(e.target.value)} aria-label="Where the to-do goes">{places.map((x) => <option key={x.id} value={x.id}>{x.name || x.id}</option>)}</select>
+        </label>. Open it to assign it.</p>
+    </form>
+  )
+}
+
+function Wg({ icon, title, add, children }: { icon: ReactNode; title: string; add?: ReactNode; children: ReactNode }) {
+  return <section className="wg"><h3 className="wh2">{icon}<span>{title}</span>{add}</h3>{children}</section>
+}
+
+/** Today's cards (no buttons on rows: a row opens its place). Members only. */
+export function TodayWidgets() {
+  useVersion()
+  useNow(60_000)
+  useEffect(() => { startRequests(); void loadCohostInvites() }, [])
+  const route = useRoute()
+  const [adding, setAdding] = useState(false)
+  const name = (realName(me()) || displayName(me())).split(' ')[0]
+  const asks = [...belfryRequests().map((p) => ({ k: 'b' + p.name, who: p.name, words: 'asks to join', go: 'requests', pk: undefined as string | undefined })),
+    ...groupRequests().flatMap(({ g, list }) => list.map((a) => ({ k: g.id + a.pubkey, who: displayName(a.pubkey), words: `asks to join ${g.name || g.id}`, go: 'c/' + encodeURIComponent(g.id), pk: a.pubkey as string | undefined })))]
+  const co = cohostInvites()
+  const waiting = asks.length + co.length
+  const todos = myTodos().mine
+  const next = upcomingEvents().filter((e) => isMine(e)).sort((a, b) => +a.start - +b.start).slice(0, 2)
+  const unreadCh = recentActivity().slice(0, 4)
+  const unreadDm = threads().filter((t) => t.unread).slice(0, 4)
+  const recent = recents().filter((r) => r.k === 'dm' || !!group(r.id)).slice(0, 4)
+  const here = route.join('/')
+  return (
+    <div className="wgs">
+      <Wg icon={<SunIcon />} title={dayHead()}><div className="big">{greeting()}{name ? `, ${name}` : ''}</div>{waiting > 0 && <div className="sm2">{waiting === 1 ? '1 thing needs you' : `${waiting} things need you`}</div>}</Wg>
+      {next.length > 0 && <Wg icon={<CalendarIcon />} title="Next">{next.map((e) => (
+        <button key={e.coord} className={'ev2' + (here === eventPath(e) ? ' sel' : '')} onClick={() => go(eventPath(e))}>
+          <span className="dc"><small>{e.start.toLocaleDateString([], { weekday: 'short' }).toUpperCase()}</small>{e.start.getDate()}</span>
+          <span className="t"><b>{e.title}</b><small>{[e.allDay ? allDayWord(e) : hm(e.start), e.location, stateWords(e)].filter(Boolean).join(' · ')}</small></span>
+        </button>))}</Wg>}
+      <Wg icon={<TodoIcon />} title={todos.length ? `To-dos for you · ${todos.length}` : 'To-dos for you'}
+        add={<button type="button" className={'add' + (adding ? ' on' : '')} aria-label="Add a to-do" aria-pressed={adding} onClick={() => setAdding((x) => !x)}><PlusIcon /></button>}>
+        {adding && <TodoAdd onDone={() => setAdding(false)} />}
+        {todos.slice(0, 5).map((t) => { const to = `c/${encodeURIComponent(t.g.id)}/todo/${encodeURIComponent(t.id)}`; return (
+          <button key={t.id} className={'td' + (here === to ? ' sel' : '')} onClick={() => go(to)}><i aria-hidden="true" /><span>{t.title}</span></button>) })}
+        {!todos.length && !adding && <div className="sm2">Nothing on you</div>}
+      </Wg>
+      {waiting > 0 && <Wg icon={<PeopleIcon />} title="Waiting for you">
+        {asks.slice(0, 3).map((a) => <button key={a.k} className="row3" onClick={() => go(a.go)}>{a.pk ? <Avatar pubkey={a.pk} size={26} /> : <span className="av">{a.who.slice(0, 1).toUpperCase()}</span>}<span><b>{a.who}</b> {a.words}</span></button>)}
+        {co.slice(0, 3).map((x) => <button key={x.id} className="row3" onClick={() => go('events/' + encodeURIComponent(x.link))}><span className="av">{(x.by?.name || '?').slice(0, 1).toUpperCase()}</span><span><b>{x.by?.name || 'A host'}</b> invites you to co-host {x.title}</span></button>)}
+      </Wg>}
+      {(unreadCh.length > 0 || unreadDm.length > 0) && <Wg icon={<MessageIcon />} title="Unread">
+        {unreadCh.map((g) => <button key={g.id} className="row3" onClick={() => go('c/' + encodeURIComponent(g.id))}><b>{g.isPod || g.closed ? '' : '#'}{g.name || g.id}</b><span className="cnt">{Math.min(99, channelUnread(g.id))}</span></button>)}
+        {unreadDm.map((t) => <button key={t.conv} className="row3" onClick={() => go('dm/' + encodeURIComponent(t.conv))}><b>{convName(t.conv)}</b><span className="cnt">{Math.min(99, t.unread)}</span></button>)}
+      </Wg>}
+      {recent.length > 0 && <Wg icon={<ClockIcon />} title="Recent">
+        {recent.map((r) => { const g = r.k === 'dm' ? undefined : group(r.id); return (
+          <button key={r.k + r.id} className="row3" onClick={() => go((r.k === 'dm' ? 'dm/' : 'c/') + encodeURIComponent(r.id))}>
+            {r.k === 'dm' ? <span className="ri"><MessageIcon /></span> : <span className="ri">{r.k === 'g' ? <PeopleIcon /> : <HashIcon />}</span>}
+            <b>{r.k === 'dm' ? convName(r.id) : g?.name || r.id}</b><small className="rs">{r.k === 'dm' ? 'message' : r.k === 'g' ? 'group' : 'channel'}</small>
+          </button>) })}
+      </Wg>}
+    </div>
+  )
+}

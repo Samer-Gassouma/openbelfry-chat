@@ -37,7 +37,7 @@ import { BELFRY, isOwnDomain, PRIMARY } from '../config'
 import { refreshChains } from '../core/sealedrt'
 import { LOCKED_LINE, outOfHead, waitingForSibling, anyLockedHere, deviceLines, isSealed, lockedHere, lockedMsg, sealedAt, sharedBy, type DeviceLine, myDevices } from '../core/sealed'
 import { AddedBanner, DeviceLineRow, LockButton, LockedBanner, LockedBlock, LockedHereText, ShareHistorySheet, SharedByLine, DoubleLock } from './Sealed'
-import { Avatar, Btn, up, fmtDay, fmtTime, go, Sheet, Form, PersonName, useNow, Pictures, PictureRow } from './common'
+import { Avatar, Btn, up, fmtDay, fmtTime, go, isOpen, Sheet, Form, PersonName, useNow, Pictures, PictureRow } from './common'
 import { placesOn } from './Places'
 import { useCommunityName } from './community'
 import { MarkButton, dayOf, receiptsPart, sendPart, timeOf, type MarkInfo, type StepRow } from './Sending'
@@ -104,7 +104,7 @@ export function MessagesList() {
           </div>
         )}
         {list.map((t) => (
-          <button key={t.conv} className="chan dm-row" onClick={() => go('dm/' + enc(t.conv))}>
+          <button key={t.conv} className={'chan dm-row' + (isOpen('dm/' + enc(t.conv)) ? ' sel' : '')} aria-current={isOpen('dm/' + enc(t.conv)) ? 'page' : undefined} onClick={() => go('dm/' + enc(t.conv))}>
             <Who conv={t.conv} size={36} />
             <span className="t">
               <b>{isMail(t.conv) ? threadName(t.conv) : convName(t.conv)}</b>

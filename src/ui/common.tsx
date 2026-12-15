@@ -40,6 +40,10 @@ import { BELFRY } from '../config'
 
 // ---- hash router: #/c/general, #/c/general/info, #/cal, #/cal/<d>, #/me, #/channels
 
+/** The row of what is open in the next column (Stage.tsx, branding/wide-split: the selected row tinted):
+ *  the address is PATH, or under it (an event's thread, a group's page). */
+export const isOpen = (path: string) => { const h = location.hash.replace(/^#\/?/, ''); return h === path || h.startsWith(path + '/') }
+
 export function useRoute(): string[] {
   const [h, setH] = useState(location.hash)
   useEffect(() => {
@@ -478,8 +482,10 @@ function Modal({ title, onClose, children, hideTitle = false }: { title: string;
 }
 
 /** True on a laptop-wide window: the channel list stays beside the conversation, sheets are dialogs. */
-/** ≥ 900 px: channels stay on the left. useWide(WIDE3): ≥ 1200 px, an open thread gets a third column. */
-export const WIDE3 = '(min-width: 1200px)'
+/** ≥ 900 px: channels stay on the left. useWide(WIDE3): ≥ 1100 px, an open thread gets its own column. */
+export const WIDE3 = '(min-width: 1100px)'
+/** ≥ 1100 px: the columns on the drawing, Today's widgets (Branding canvas, branding/wide-*). */
+export const XL = '(min-width: 1100px)'
 export function useWide(q = '(min-width: 900px)') {
   const [wide, setWide] = useState(() => typeof matchMedia === 'function' && matchMedia(q).matches)
   useEffect(() => {
