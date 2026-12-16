@@ -32,6 +32,7 @@ import { isLocalOnly, me, setAvatar } from '../core/sync'
 import { Avatar, back, fmtDay, go, openProfile, profileHref, Sheet, Form, Btn } from './common'
 export { openProfile, profileHref }
 import { Markdown } from './markdown'
+import { AgentOwnerCard, useAgentPrompt } from './AgentPrompt'
 import { CheckIcon, ChevronRightIcon, CloseIcon, CopyIcon, MailIcon, MessageIcon, PencilIcon, PinIcon, ShareIcon, TrashIcon } from './icons'
 
 export function decodeProfileId(id?: string): string | undefined {
@@ -98,6 +99,8 @@ function ProfileByKey({ id, inGroup }: { id?: string; inGroup?: string }) {
   useEffect(() => { if (isAdmin() && !rolesLoaded()) void loadRoles() }, [])
   // a guest's tags come from whois (they have no kind 30078 here): asked once per guest
   useEffect(() => { if (pk && isGuest(pk)) void loadGuestTags(pk) }, [pk])
+  // my agent (Xavier 16 Dec; boards home/agent-prompt-*): Name and, when this belfry runs it, its Prompt (a hook: before any return)
+  const [promptSt, setPromptSt] = useAgentPrompt(pk && agentOwner(pk) === me() && pk !== me() ? pk : '')
   if (!pk) return <div className="screen"><div className="topbar"><ProfileBack /><h1>Profile</h1></div><div className="empty">This link doesn't point to a person.</div></div>
   const mine = pk === me()
   const p = profiles().get(pk)
@@ -117,6 +120,8 @@ function ProfileByKey({ id, inGroup }: { id?: string; inGroup?: string }) {
   const guestAgent = !owner && joins.some((j) => j.agent)
   const canOwn = guestAgent && !isGuest(me()) && !agentOwner(me()) && (isAdmin() || joins.some((j) => j.by === me()))
   const canDrop = !!owner && (owner === me() || isAdmin())
+  const myAgent = owner === me() && !mine
+  const runHere = myAgent && typeof promptSt === 'object' && !!promptSt
   const admin = isBelfryAdmin(pk)
   // their role (roles.ts): admins change it here, through the one role picker
   const role = roleOf(pk) ?? (admin ? ADMIN : undefined)
@@ -158,11 +163,13 @@ function ProfileByKey({ id, inGroup }: { id?: string; inGroup?: string }) {
             {guest?.agent && guest.by && <span className="hint" style={{ fontSize: 13 }}>invited by <button className="link" onClick={() => openProfile(guest.by!)}>{displayName(guest.by)}</button></span>}
           </div>
           <div className="profile-acts">
-            {!mine && !guest && !isGuest(me()) && <button className="profile-act" onClick={() => go('dm/' + encodeURIComponent('n:' + pk))}><span className="bx"><MessageIcon /></span>Message</button>}
+            {/* a direct conversation with an agent the belfry runs isn't built (docs/belfry-agents.md §12): no Message */}
+            {!mine && !guest && !isGuest(me()) && !runHere && <button className="profile-act" onClick={() => go('dm/' + encodeURIComponent('n:' + pk))}><span className="bx"><MessageIcon /></span>Message</button>}
             {!mine && !guest && address && <a className="profile-act" href={'mailto:' + address}><span className="bx"><MailIcon /></span>E-mail</a>}
             <button className="profile-act" onClick={() => void share()}><span className="bx"><ShareIcon /></span>{shared_ ? 'Copied' : 'Share'}</button>
           </div>
         </div>
+        {myAgent && <AgentOwnerCard pk={pk} st={promptSt} setSt={setPromptSt} />}
         {/* Tags right under the actions, above Role (board home/profile v68, as iOS); none = no section */}
         {tags.length > 0 && (
           <section className="profile-tags-sec" aria-labelledby="profile-tags-h">

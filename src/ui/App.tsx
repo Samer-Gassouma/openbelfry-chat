@@ -71,6 +71,7 @@ const AccountsScreen = lazyOf(() => import('./Accounts'), 'AccountsScreen')
 const Diagnostics = lazyOf(() => import('./Accounts'), 'Diagnostics')
 const RemoteAppsScreen = lazyOf(() => import('./RemoteApps'), 'RemoteAppsScreen')
 const MailClientScreen = lazyOf(() => import('./MailClient'), 'MailClientScreen')
+const AgentPromptScreen = lazyOf(() => import('./AgentPrompt'), 'AgentPromptScreen')
 const BelfryEventsScreen = lazyOf(() => import('./BelfryEvents'), 'BelfryEventsScreen')
 const BrandingScreen = lazyOf(() => import('./Branding'), 'BrandingScreen')
 const ChannelInfo = lazyOf(() => import('./ChannelInfo'), 'ChannelInfo')
@@ -494,6 +495,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   else if (section === 'members') view = <MembersDirectory />
   else if (section === 'admin') view = <Admin sub={a} id={b} />
   else if (section === 'search') view = <SearchView channel={a} />
+  else if (section === 'u' && a && b === 'prompt') view = <AgentPromptScreen key={a} id={a} />
   else if (section === 'u') view = <ProfileView key={a + (b === 'in' ? c : '')} id={a} inGroup={b === 'in' ? c : undefined} />
   else if (chanState === 'deleted' && !eventOfGroup(chanId)) view = <DeletedGroup /> // whatever the link was to: its chat, page, a thread, a message
   else {

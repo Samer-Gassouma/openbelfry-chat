@@ -1,0 +1,173 @@
+// My agent's profile, "Only you see this" (boards home/agent-prompt, -empty, -edit, -empty-edit, -saving,
+// -error, -long, -discard, -laptop, -laptop-edit, -laptop-empty, -laptop-error; Home canvas; server
+// docs/belfry-agents.md §12): its Name (Rename) and, for an agent this belfry runs, its Prompt. On a
+// phone the Prompt row (its first 4 lines) pushes #/u/<npub>/prompt; on a laptop it is edited in place
+// (Cancel · Save once something changed). Only the owner sees any of it.
+import { useEffect, useState } from 'react'
+import { nip19 } from 'nostr-tools'
+import { BELFRY } from '../config'
+import { signedFetch } from '../core/sync'
+import { addTrace } from '../core/conn'
+import { displayName } from '../core/model'
+import { agentGivenName } from '../core/access'
+import { nameMyAgent } from '../core/invite'
+import { ConfirmSheet, Form, Sheet, back, go, useWide } from './common'
+import { ChevronRightIcon } from './icons'
+
+export const PROMPT_MAX = 4000
+type PromptState = { prompt: string; max: number } | 'none' | 'error' | null // none: not run here (or not mine)
+const cache = new Map<string, { prompt: string; max: number }>()
+
+class PromptFailed extends Error {}
+const WORDS: Record<string, string> = {
+  not_owner: 'Only its owner can change its prompt.',
+  invalid: `A prompt of up to ${PROMPT_MAX.toLocaleString('en')} characters.`,
+}
+async function promptCall(pk: string, prompt?: string): Promise<{ prompt: string; max: number } | 'none'> {
+  let res: Response
+  try { res = await signedFetch(`${BELFRY.api}/agents/${pk}/prompt`, prompt === undefined ? 'GET' : 'POST', prompt === undefined ? undefined : { prompt }) } catch { throw new PromptFailed('') }
+  const j = (await res.json().catch(() => ({}))) as { prompt?: unknown; max?: unknown; error?: string }
+  if (res.status === 403 && prompt === undefined) { addTrace({ at: Date.now(), what: 'agent prompt', steps: [], ms: 0, result: 'not_owner', tries: 1 }); return 'none' } // our owner data disagrees with the server: hide, note the code only
+  if (res.status === 404) return 'none' // an agent run elsewhere: nothing to show
+  if (!res.ok) throw new PromptFailed(WORDS[j.error ?? ''] ?? '')
+  const out = { prompt: typeof j.prompt === 'string' ? j.prompt : '', max: typeof j.max === 'number' && j.max > 0 ? j.max : PROMPT_MAX }
+  cache.set(pk, out)
+  return out
+}
+const SAVE_FAILED = 'Couldn’t save. Your text is still here. Check the connection and try Save again.'
+const failWords = (e: unknown) => (e instanceof PromptFailed && e.message ? e.message : SAVE_FAILED)
+
+/** Its prompt: asked once per profile view, kept for this page's life (never stored). */
+export function useAgentPrompt(pk: string): [PromptState, (s: PromptState) => void] {
+  const [st, setSt] = useState<PromptState>(cache.get(pk) ?? null)
+  useEffect(() => { if (!pk) return; let on = true; promptCall(pk).then((r) => { if (on) setSt(r) }, () => { if (on && !cache.has(pk)) setSt('error') }); return () => { on = false } }, [pk])
+  return [st, setSt]
+}
+
+const count = (n: number, max: number) => `${n.toLocaleString('en')} / ${max.toLocaleString('en')}`
+const nameOf = (pk: string) => agentGivenName(pk) || displayName(pk)
+
+/** The counter line: "Lou follows it from its next answer. Only you see it. 321 / 4,000", or over the max. */
+function PromptFoot({ pk, text, max, err }: { pk: string; text: string; max: number; err?: string }) {
+  const over = text.trim().length - max
+  return (
+    <>
+      {err && <p className="error" role="alert">{err}</p>}
+      <p className={'hint ap-foot' + (over > 0 ? ' over' : '')}>
+        {over > 0 ? <span className="error">{over.toLocaleString('en')} {over === 1 ? 'character' : 'characters'} too many.</span> : <span>{nameOf(pk)} follows it from its next answer. Only you see it.</span>}
+        <span className="ap-count">{count(text.trim().length, max)}</span>
+      </p>
+    </>
+  )
+}
+
+/** "Only you see this": Name (Rename) and Prompt, on my agent's profile. RUN: the prompt's state. */
+export function AgentOwnerCard({ pk, st, setSt }: { pk: string; st: PromptState; setSt: (s: PromptState) => void }) {
+  const wide = useWide()
+  const [renaming, setRenaming] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [text, setText] = useState('')
+  const [err, setErr] = useState('')
+  const saved = typeof st === 'object' && st ? st : null
+  const npub = nip19.npubEncode(pk)
+  const changed = !!saved && text.trim() !== saved.prompt.trim()
+  const fits = !!saved && text.trim().length <= saved.max
+  return (
+    <section className="card ap-card" aria-labelledby="ap-h">
+      <div className="hint card-title" id="ap-h">Only you see this</div>
+      <div className="ap-row ap-name">
+        {wide ? <><span className="t"><small>Name</small><b>{nameOf(pk)}</b></span><button type="button" className="link" onClick={() => setRenaming(true)}>Rename</button></>
+          : <button type="button" className="ap-open" onClick={() => setRenaming(true)}><span className="t"><small>Name</small><b>{nameOf(pk)}</b></span><ChevronRightIcon /></button>}
+      </div>
+      {saved && (wide ? (
+        <div className="ap-row ap-prompt">
+          <span className="t"><small>Prompt</small></span>
+          {!editing && !saved.prompt.trim()
+            ? <button type="button" className="ap-write" onClick={() => { setText(''); setErr(''); setEditing(true) }}><b>Write a prompt</b><small>Tell {nameOf(pk)} what to do and how.</small></button>
+            : <Form className="ap-inplace" onSubmit={async () => {
+                if (!changed || !fits) return
+                setErr('')
+                try { setSt(await promptCall(pk, text.trim()) as { prompt: string; max: number }); setEditing(false) } catch (e) { setErr(failWords(e)) }
+              }}>{(busy) => <>
+                <textarea className="input ap-text" aria-label="Prompt" rows={editing ? 8 : 5} readOnly={busy} value={editing ? text : saved.prompt}
+                  placeholder={`What should ${nameOf(pk)} do, and how? For example: keep the garden rota and post a reminder the evening before each shift.`}
+                  onFocus={() => { if (!editing) { setText(saved.prompt); setEditing(true) } }} onChange={(e) => { setText(e.target.value); setEditing(true) }} />
+                <PromptFoot pk={pk} text={editing ? text : saved.prompt} max={saved.max} err={err} />
+                {editing && (changed || !saved.prompt.trim()) && <div className="row ap-acts">
+                  <button type="button" className="btn ghost small" disabled={busy} onClick={() => { setEditing(false); setErr('') }}>Cancel</button>
+                  <button className="btn small" disabled={busy || !changed || !fits}>{busy ? 'Saving…' : 'Save'}</button>
+                </div>}
+              </>}</Form>}
+        </div>
+      ) : (
+        <div className="ap-row ap-prompt">
+          <button type="button" className="ap-open" onClick={() => go(`u/${npub}/prompt`)}>
+            {saved.prompt.trim()
+              ? <span className="t"><small>Prompt</small><span className="ap-4lines">{saved.prompt}</span></span>
+              : <span className="t"><b>Write a prompt</b><small>Tell {nameOf(pk)} what to do and how.</small></span>}
+            <ChevronRightIcon />
+          </button>
+        </div>
+      ))}
+      {renaming && <RenameSheet pk={pk} onClose={() => setRenaming(false)} />}
+    </section>
+  )
+}
+
+function RenameSheet({ pk, onClose }: { pk: string; onClose: () => void }) {
+  const [name, setName] = useState(agentGivenName(pk) ?? '')
+  const [err, setErr] = useState('')
+  return (
+    <Sheet title="Rename" onClose={onClose}>
+      <Form onSubmit={async () => { setErr(''); try { await nameMyAgent(pk, name); onClose() } catch (e) { setErr(e instanceof Error ? e.message : 'Not saved. Try again.') } }}>{(busy) => <>
+        <label className="field"><span>Name</span><input className="input" aria-label="Name" value={name} maxLength={60} autoFocus onChange={(e) => setName(e.target.value)} /></label>
+        <p className="hint">It shows everywhere this agent appears. Leave it empty for the name it gave itself.</p>
+        {err && <p className="error" role="alert">{err}</p>}
+        <button className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save the name'}</button>
+      </>}</Form>
+    </Sheet>
+  )
+}
+
+/** #/u/<npub>/prompt (phone): the whole prompt in one big field, Save top right once changed. */
+export function AgentPromptScreen({ id }: { id: string }) {
+  const pk = (() => { try { const d = nip19.decode(id); return d.type === 'npub' ? d.data : /^[0-9a-f]{64}$/.test(id) ? id : '' } catch { return /^[0-9a-f]{64}$/.test(id) ? id : '' } })()
+  const [st, setSt] = useAgentPrompt(pk)
+  const [text, setText] = useState<string | null>(null)
+  const [err, setErr] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const npub = nip19.npubEncode(pk)
+  const saved = typeof st === 'object' && st ? st : null
+  useEffect(() => { if (saved && text === null) setText(saved.prompt) }, [saved, text])
+  const cur = text ?? ''
+  const changed = !!saved && cur.trim() !== saved.prompt.trim()
+  const fits = !!saved && cur.trim().length <= saved.max
+  const leave = () => back(`u/${npub}`)
+  const save = async () => {
+    if (!changed || !fits || saving) return
+    setErr(''); setSaving(true)
+    try { setSt(await promptCall(pk, cur.trim()) as { prompt: string; max: number }); leave() } catch (e) { setErr(failWords(e)); setSaving(false) }
+  }
+  return (
+    <div className="screen ap-screen">
+      <div className="topbar">
+        <button className="icon-btn" aria-label="Back" onClick={() => (changed ? setAsking(true) : leave())}>‹</button>
+        <h1>Prompt</h1>
+        {saved && <button className="btn small ap-save" disabled={!changed || !fits || saving} onClick={() => void save()}>{saving ? 'Saving…' : 'Save'}</button>}
+      </div>
+      <div className="scroll pad">
+        {st === null && <div className="spinner" aria-label="Loading" />}
+        {(st === 'none' || st === 'error') && <div className="empty">{st === 'none' ? 'This agent has no prompt here.' : 'No connection to the belfry: the prompt opens as soon as it is back.'}</div>}
+        {saved && <>
+          <textarea className="input ap-text ap-full" aria-label="Prompt" autoFocus readOnly={saving} value={cur} onChange={(e) => setText(e.target.value)}
+            placeholder={`What should ${nameOf(pk)} do, and how? For example: keep the garden rota and post a reminder the evening before each shift.`} />
+          <PromptFoot pk={pk} text={cur} max={saved.max} err={err} />
+        </>}
+      </div>
+      {asking && <ConfirmSheet title="Discard your changes?" onClose={() => setAsking(false)} confirmLabel="Discard changes" cancelLabel="Keep editing" danger onConfirm={() => { setAsking(false); leave() }}>
+        <p>{nameOf(pk)} keeps its saved prompt.</p>
+      </ConfirmSheet>}
+    </div>
+  )
+}

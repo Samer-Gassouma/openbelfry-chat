@@ -2959,3 +2959,22 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
   .mail-client .mc-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
 }
 .input.invalid, .input[aria-invalid="true"] { border-color: var(--danger, #d33); }
+
+/* ---- my agent's profile: Only you see this (boards home/agent-prompt-*) ---- */
+.ap-card { margin-top: 12px; }
+.ap-card .ap-row { padding: 10px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.ap-card .ap-row:first-of-type { border-top: 0; }
+.ap-card .ap-name { flex-direction: row; align-items: center; justify-content: space-between; }
+.ap-card .ap-open { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ap-card .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ap-card .t small { color: var(--muted); font-size: 13px; }
+.ap-4lines { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
+.ap-write { display: flex; flex-direction: column; align-items: flex-start; background: none; border: 1px dashed var(--line); border-radius: 12px; padding: 10px 12px; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ap-write small { color: var(--muted); }
+.ap-text { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; line-height: 1.45; }
+.ap-full { min-height: 55vh; }
+.ap-foot { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; margin: 6px 0 0; }
+.ap-foot .ap-count { flex: none; }
+.ap-foot.over .ap-count { color: var(--danger, #d33); }
+.ap-acts { justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.ap-screen .topbar h1 { flex: 1; }
