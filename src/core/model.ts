@@ -1416,6 +1416,20 @@ export const todoPartsText = (p: TodoParts) => [
 ].filter(([n]) => (n as number) > 0).map(([n, w]) => `${n} ${w}`).join(', ')
 export const todoTotalText = (p: TodoParts) => `${p.total} ${p.total === 1 ? 'to-do' : 'to-dos'}`
 /** "Chloé Martin is on it" / "You are working on it now" / "Nobody on it yet". */
+/** When it was last marked done (its latest done in the timeline), and by whom. */
+export function doneBy(t: Task): { at: number; who: string } | undefined {
+  if (!t.done) return undefined
+  const h = [...t.history].reverse().find((x) => x.what === 'done')
+  return h ? { at: h.at, who: h.who } : { at: t.at, who: t.author }
+}
+/** CH-104 (Xavier, 2026-12-16): a done to-do stays in the lists under "Done today" until midnight,
+ *  in the viewer's time zone; after that it leaves them (its own screen still opens). */
+export function doneToday(t: Task, nowMs = Date.now()): boolean {
+  const d = doneBy(t)
+  if (!d) return false
+  const midnight = new Date(nowMs); midnight.setHours(0, 0, 0, 0)
+  return d.at * 1000 >= +midnight
+}
 export const onIt = (t: Task, busy: boolean) => t.assignee ? `${displayName(t.assignee)} ${t.assignee === me() ? 'are' : 'is'} ${busy ? 'working on it now' : 'on it'}` : 'Nobody on it yet'
 
 /** A link to a thread reply (…/#/c/<id>/m/<reply>, board channels/message-link): the thread's root. */

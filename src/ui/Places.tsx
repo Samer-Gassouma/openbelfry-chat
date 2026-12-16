@@ -27,7 +27,7 @@ import { threads, unreadTotal, convName, notesConv, personalTodoRumors, sendPers
 import { allDaySpan, allDayWord, isPastEvent, myState, publicEvents } from '../core/events'
 import { askToJoin, reading } from '../core/guestmode'
 import { isGuest } from '../core/invite'
-import { allGroups, archivedGroups, calendar, channelIcon, displayName, realName, group, groups, guestJoins, messages, tasklist, personalTasks, isWorking, workingSince, type CalEvent, type Group, type Task , hiddenFromMe } from '../core/model'
+import { allGroups, archivedGroups, calendar, channelIcon, displayName, realName, group, groups, guestJoins, messages, tasklist, personalTasks, isWorking, workingSince, doneBy, doneToday, type CalEvent, type Group, type Task , hiddenFromMe } from '../core/model'
 import { CHARTER_ID, MEMBERS, NOT_CHANNELS } from '../core/places'
 import { agentRequests, belfryRequests, groupRequests, requestCount, startRequests } from '../core/requests'
 import { useVersion } from '../core/store'
@@ -193,24 +193,30 @@ type MyTodo = { /** none: a personal to-do, "Just me" (CH-102) */ g?: Group; tit
 const todoPlace = (x: MyTodo) => (!x.g ? 'Just me' : x.g.isPod || x.g.closed ? x.g.name || x.g.id : '#' + (x.g.name || x.g.id))
 /** Where it opens: the channel's to-do, or Notes to myself (where a personal one shows as a card). */
 const todoPath = (x: MyTodo) => (x.g ? `c/${encodeURIComponent(x.g.id)}/todo/${encodeURIComponent(x.id)}` : 'dm/' + encodeURIComponent(notesConv()))
+/** Tick it back on. */
+const todoUndone = (x: MyTodo) => (x.g ? taskAction(x.g.id, x.id, 'undone') : sendPersonalTodo(2101, [['e', x.id], ['action', 'undone']]))
 /** Tick it off. */
 const todoDone = (x: MyTodo) => (x.g ? taskAction(x.g.id, x.id, 'done') : sendPersonalTodo(2101, [['e', x.id], ['action', 'done']]))
-function myTodos(): { mine: MyTodo[]; unclaimed: MyTodo[]; open: number } {
-  const mine: MyTodo[] = [], unclaimed: MyTodo[] = []
+function myTodos(nowMs = Date.now()): { mine: MyTodo[]; unclaimed: MyTodo[]; open: number; doneToday: MyTodo[] } {
+  const mine: MyTodo[] = [], unclaimed: MyTodo[] = [], today: MyTodo[] = []
   let open = 0
   // my personal to-dos: always mine, never anyone else's
-  for (const t of personalTasks(personalTodoRumors())) if (!t.done) { open++; mine.push({ title: t.title, id: t.id, t }) }
+  for (const t of personalTasks(personalTodoRumors())) {
+    if (!t.done) { open++; mine.push({ title: t.title, id: t.id, t }) } else if (doneToday(t, nowMs)) today.push({ title: t.title, id: t.id, t })
+  }
   for (const g of groups()) {
     if (!g.members.has(me()) && !isTownChannel(g.id)) continue
     for (const t of tasklist(g.id).tasks) {
-      if (t.done) continue
+      // CH-104: done today (viewer's midnight), when it was on me or I did it
+      if (t.done) { if (doneToday(t, nowMs) && (t.assignee === me() || doneBy(t)?.who === me())) today.push({ g, title: t.title, id: t.id, t }); continue }
       open++
       if (t.assignee === me()) mine.push({ g, title: t.title, id: t.id, t })
       else if (!t.assignee) unclaimed.push({ g, title: t.title, id: t.id, t })
     }
   }
   unclaimed.sort((a, b) => b.t.at - a.t.at)
-  return { mine, unclaimed, open }
+  today.sort((a, b) => (doneBy(b.t)?.at ?? 0) - (doneBy(a.t)?.at ?? 0))
+  return { mine, unclaimed, open, doneToday: today }
 }
 
 /** My part in an event, in words (no buttons on rows: the event screen holds the actions). */
@@ -709,7 +715,19 @@ export function GroupsScreen() {
 export function TodosScreen() {
   useVersion()
   const now = useNow()
-  const { mine, unclaimed } = myTodos()
+  const { mine, unclaimed, doneToday: today } = myTodos(now * 1000)
+  const doneRow = (x: MyTodo) => {
+    const d = doneBy(x.t)
+    const line = [todoPlace(x), d ? `${d.who === me() ? 'you' : displayName(d.who)}, ${fmtTime(d.at)}` : ''].filter(Boolean).join(' · ')
+    return (
+      <div key={x.t.id} className="home-row todo-row done">
+        <Btn className="check done" aria-label={`Mark “${x.t.title}” as not done`} onClick={() => todoUndone(x)}>✓</Btn>
+        <button className="todo-open" onClick={() => go(todoPath(x))}>
+          <span className="t"><b>{x.t.title}</b><small>{line}</small></span><ChevronRightIcon />
+        </button>
+      </div>
+    )
+  }
   const row = (x: MyTodo) => {
     const { t } = x
     const busy = isWorking(t, now)
@@ -730,7 +748,7 @@ export function TodosScreen() {
     <div className="screen">
       <div className="topbar"><button className="icon-btn" aria-label="Back" onClick={() => back('home')}>‹</button><h1>To-dos</h1></div>
       <div className="scroll todos-screen">
-        {mine.length === 0 && unclaimed.length === 0 && <div className="empty">Nothing to do. To-dos from your channels and groups show up here.</div>}
+        {mine.length === 0 && unclaimed.length === 0 && today.length === 0 && <div className="empty">Nothing to do. To-dos from your channels and groups show up here.</div>}
         {mine.length > 0 && <>
           <div className="place-section"><h3>On you</h3></div>
           <div className="home-card">{mine.map(row)}</div>
@@ -740,6 +758,10 @@ export function TodosScreen() {
           <div className="home-card">{unclaimed.map(row)}</div>
         </>}
         {(mine.length > 0 || unclaimed.length > 0) && <p className="hint todos-foot">Open to-dos in the channels and groups you are in. Tap the ring to tick one off; tap the row to open it.</p>}
+        {today.length > 0 && <>
+          <div className="place-section todo-done-today"><h3>Done today</h3></div>
+          <div className="home-card">{today.map(doneRow)}</div>
+        </>}
       </div>
     </div>
   )

@@ -19,7 +19,7 @@ import { setArchived, mayPickAddress, setInbox, setVisibility, setWebPage } from
 import { inboxKnown, isInbox, isPublicChannel, mailLocal, publicPeriods, slugify, webPage, WEB_RESERVED, type ChannelVisibility, type Group, type WebPage, nameOf } from '../core/model'
 import { NAME, PRIMARY } from '../config'
 import { addTask, admit, assignTask, commentTask, decline, DEFAULT_PROMPT, editChannel, editPod, joinGroup, leaveGroup, setMemberLabels, taskAction } from '../core/actions'
-import { parseMedia, allGroups, archivable, authorOf, followsIt, channelIcon, displayName, group, groups, guestJoins, memberLabels, messages, onIt, recentlyActive, tasklist, isWorking, workingSince, type Task } from '../core/model'
+import { parseMedia, allGroups, archivable, authorOf, followsIt, channelIcon, displayName, group, groups, guestJoins, memberLabels, messages, onIt, doneBy, doneToday, recentlyActive, tasklist, isWorking, workingSince, type Task } from '../core/model'
 import { isGuest } from '../core/invite'
 import { useVersion } from '../core/store'
 import { DropBox } from './Drop'
@@ -412,21 +412,27 @@ export function Tasks({ groupId }: { groupId: string }) {
   useVersion()
   const { tasks } = tasklist(groupId)
   const [title, setTitle] = useState('')
+  const now = useNow()
   const todo = tasks.filter((t) => !t.done)
-  const done = tasks.filter((t) => t.done)
+  // CH-104: done ones stay under "Done today" until midnight (viewer's time), newest first
+  const done = tasks.filter((t) => doneToday(t, now * 1000)).sort((a, b) => (doneBy(b)?.at ?? 0) - (doneBy(a)?.at ?? 0))
   return (
     <div>
       <Form className="row pad todo-add" onSubmit={async (e) => { e.preventDefault(); if (title.trim() && !todoOver(title)) { await addTask(groupId, title.trim()); setTitle('') } }}>
         <TodoField label="Add a to-do" placeholder="Add a to-do…" value={title} onChange={setTitle} />
         <button className="btn small" disabled={!title.trim() || todoOver(title) > 0}>Add</button>
       </Form>
-      {tasks.length === 0 && <div className="empty">No to-dos yet.</div>}
-      {[...todo, ...done].map((t) => (
-        <TaskRow key={t.id} t={t} groupId={groupId} />
-      ))}
+      {todo.length + done.length === 0 && <div className="empty">No to-dos yet.</div>}
+      {todo.length + done.length > 0 && <p className="hint pad-x todo-cap">{[`${todo.length} open`, done.length ? `${done.length} done` : ''].filter(Boolean).join(' · ')}</p>}
+      {todo.map((t) => <TaskRow key={t.id} t={t} groupId={groupId} />)}
+      {done.length > 0 && <div className="place-section todo-done-today"><h3>Done today</h3></div>}
+      {done.map((t) => <TaskRow key={t.id} t={t} groupId={groupId} />)}
     </div>
   )
 }
+
+/** A done row's line: who did it · when ("Emma Lind · 14:05"; you: "You · 14:05"). */
+const doneLine = (t: Task) => { const d = doneBy(t); return d ? `${d.who === me() ? 'You' : displayName(d.who)} · ${fmtTime(d.at)}` : 'Done' }
 
 /** The ring: a tap ticks it off (or back); it turns while someone is working on it now. */
 function TaskRing({ t, groupId, now }: { t: Task; groupId: string; now: number }) {
@@ -449,7 +455,7 @@ function TaskRow({ t, groupId }: { t: Task; groupId: string }) {
       <button className="task-open" onClick={open} aria-label={`Open the to-do “${t.title}”`}>
         <span className="t">
           <span className="title">{t.title}</span>
-          <small>{onIt(t, busy)}{t.comments.length ? ` · ${t.comments.length} ${t.comments.length === 1 ? 'comment' : 'comments'}` : ''}</small>
+          <small>{t.done ? doneLine(t) : onIt(t, busy)}{t.comments.length ? ` · ${t.comments.length} ${t.comments.length === 1 ? 'comment' : 'comments'}` : ''}</small>
         </span>
         <ChevronRightIcon />
       </button>
