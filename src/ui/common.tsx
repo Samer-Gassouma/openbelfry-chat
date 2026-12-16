@@ -57,7 +57,28 @@ export function useRoute(): string[] {
 
 export const go = (path: string) => { location.hash = '#/' + path }
 export const profileHref = (pubkey: string) => 'u/' + nip19.npubEncode(pubkey)
-export const openProfile = (pubkey: string, inGroup?: string) => go(profileHref(pubkey) + (inGroup ? '/in/' + encodeURIComponent(inGroup) : ''))
+/** The conversation a profile can open beside (a channel or group, a direct conversation), or ''. */
+export function besideOf(hash = location.hash): string {
+  const [s = '', a = ''] = hash.replace(/^#\/?/, '').split('/')
+  return a && (s === 'c' || (s === 'dm' && a !== 'requests' && a !== 'unlock')) ? `${s}/${a}` : ''
+}
+/** Room on the stage for a 420 column beside the columns already there (an open profile or thread
+ *  column aside), without sliding the conversation under the sidebar. */
+function roomBeside(): boolean {
+  const stage = document.querySelector<HTMLElement>('.layout.wide .stage')
+  if (!stage) return false
+  const used = [...stage.querySelectorAll<HTMLElement>('.cols > .col:not(.col-thread)')].reduce((n, c) => n + c.offsetWidth, 0)
+  return stage.clientWidth - used >= 420
+}
+/** A person's profile. From a conversation on a screen with room (≥1100 px, as a thread), it opens as
+ *  a column right of it (Xavier, 16 Dec: "open another column to the right if there is enough space");
+ *  else as its own screen. */
+export const openProfile = (pubkey: string, inGroup?: string) => {
+  const base = besideOf()
+  const tail = (inGroup ? '/in/' + encodeURIComponent(inGroup) : '')
+  if (base && window.matchMedia(WIDE3).matches && roomBeside()) go(base + '/' + profileHref(pubkey) + tail)
+  else go(profileHref(pubkey) + tail)
+}
 
 export function Tabs<T extends string>({ tab, setTab, tabs }: { tab: T; setTab: (t: T) => void; tabs?: [T, string][] }) {
   const list = tabs ?? ([['about', 'About'], ['members', 'Members'], ['tasks', 'To-dos'], ['files', 'Files'], ['log', 'Activity log']] as [T, string][])

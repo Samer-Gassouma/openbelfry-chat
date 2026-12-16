@@ -448,7 +448,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   // a member link just used: their name and username first (board onboarding/member-link-name)
   if (places && askName && !reading()) return <MemberNameScreen email={askName.email} onDone={() => nameTick((x) => x + 1)} />
   if (places && welcomeDue() && route[0] !== 'welcome' && !card) { replaceHash('#/welcome'); return null }
-  const [section = places ? 'home' : 'c', a, b, c, d] = route
+  const [section = places ? 'home' : 'c', a, b, c, d, e] = route
   let view
   let pane // a large screen: an open thread in a third column, its channel stays in the middle
   if (card) view = <CardScreen id={card} signedIn={profiles().get(me())?.name || session.email || displayName(me())} signedEmail={session.email || profiles().get(me())?.nip05 || undefined} onSignOut={onSignOut} onIn={() => {}}
@@ -464,6 +464,10 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   else if (section === 'dm' && a === 'unlock') view = <ShowHowScreen />
   else if (section === 'dm' && a === 'requests') view = <RequestsScreen />
   else if (section === 'dm' && a && b === 'lock') view = <EncryptionScreen conv={a} />
+  else if (section === 'dm' && a && b === 'u' && c) { // a profile opened from the conversation: a column right of it with room (openProfile)
+    const prof = <ProfileView key={c + (d === 'in' ? e : '')} id={c} inGroup={d === 'in' ? e : undefined} pane={wide && three ? 'dm/' + encodeURIComponent(a) : undefined} />
+    if (wide && three) { view = <MessageThread conv={a} />; pane = prof } else view = prof
+  }
   else if (section === 'dm' && a) view = <MessageThread conv={a} />
   else if (section === 'dm') view = <MessagesList />
   else if (section === 'mentions') view = <MentionsScreen />
@@ -493,7 +497,10 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   else {
     const id = chanId
     const evOf = eventOfGroup(id) // an event's chat opens as the event
-    if (group(id)?.archived && b && ARCHIVED_READS.has(b)) view = <ChannelInfo key={b} id={id} initial={b === 'info' ? (c === 'members' ? 'members' : 'about') : INFO_PAGES[b] === 'tasks' ? 'about' : INFO_PAGES[b]} />
+    if (b === 'u' && c) { // a profile opened from the channel: a column right of it with room (openProfile)
+      const prof = <ProfileView key={c + (d === 'in' ? e : '')} id={c} inGroup={d === 'in' ? e : undefined} pane={wide && three ? 'c/' + encodeURIComponent(id) : undefined} />
+      if (wide && three) { view = evOf ? <EventScreen key={id} coord={evOf.coord} /> : <ChannelView id={id} />; pane = prof } else view = prof
+    } else if (group(id)?.archived && b && ARCHIVED_READS.has(b)) view = <ChannelInfo key={b} id={id} initial={b === 'info' ? (c === 'members' ? 'members' : 'about') : INFO_PAGES[b] === 'tasks' ? 'about' : INFO_PAGES[b]} />
     else if (b === 'todo' && c) view = <TodoScreen key={c} groupId={id} taskId={c} />
     else if (group(id)?.archived && b && b !== 'm' && b !== 't' && b !== 'thread' && b !== 'group') view = <ChannelView id={id} /> // its to-dos, its events: the channel itself, read only
     else if (evOf && (!b || b === 'm' || (b === 'thread' && wide && three && c))) {
@@ -552,7 +559,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
           {list && <section className="col col-list" aria-label="List" onPointerDownCapture={tapIn('list')} onClickCapture={tapIn('list')} onKeyDownCapture={tapIn('list')}><Suspense fallback={<div className="screen" />}>{list}</Suspense></section>}
           {!todayAlone && <main className={'main screen col col-main' + (section === 'c' && b === 'todo' ? ' col-todo' : '')} onPointerDownCapture={tapIn('main')} onClickCapture={tapIn('main')} onKeyDownCapture={tapIn('main')}>{content}</main>}
           {xl && <div id="form-slot-main" className="form-slot" />}
-          {pane && <aside className="thread-pane col col-thread" aria-label="Thread" onPointerDownCapture={tapIn('pane')} onClickCapture={tapIn('pane')} onKeyDownCapture={tapIn('pane')}><Suspense fallback={<div className="screen" />}>{pane}</Suspense></aside>}
+          {pane && <aside className={'thread-pane col col-thread' + (b === 'u' ? ' col-profile' : '')} aria-label={b === 'u' ? 'Profile' : 'Thread'} onPointerDownCapture={tapIn('pane')} onClickCapture={tapIn('pane')} onKeyDownCapture={tapIn('pane')}><Suspense fallback={<div className="screen" />}>{pane}</Suspense></aside>}
           {xl && <div id="form-slot-side" className="form-slot" />}
         </div>
         {xl && member && (room || todayAlone) && <aside className="wgs-wrap" aria-label="Today" onPointerDownCapture={tapIn('widgets')} onClickCapture={tapIn('widgets')} onKeyDownCapture={tapIn('widgets')}><TodayWidgets /></aside>}

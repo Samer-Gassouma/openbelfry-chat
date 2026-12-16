@@ -17,7 +17,7 @@ import { BELFRY, NAME, THEME, isOwnDomain, PRIMARY } from '../config'
 import { useCommunityName } from './community'
 import { CHECK_ERRORS, CheckFailed, eventRoles, groupRole, removeFromGroup, setGroupRole, type GroupRole } from '../core/checkin'
 import { keepsSafe, runsGroup } from '../core/access'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { nip19 } from 'nostr-tools'
 import { allGroups, channelIcon, displayName, realName, eventOfGroup, group, groups, guestJoins, profiles } from '../core/model'
 import { aboutOf, addPlace, allTags, cleanTag, countries, extras, isBelfryAdmin, placeLabel, saveExtras, saveProfile, searchPlaces, type Place, type Share } from '../core/people'
@@ -32,7 +32,7 @@ import { isLocalOnly, me, setAvatar } from '../core/sync'
 import { Avatar, back, fmtDay, go, openProfile, profileHref, Sheet, Form, Btn } from './common'
 export { openProfile, profileHref }
 import { Markdown } from './markdown'
-import { CheckIcon, ChevronRightIcon, CopyIcon, MailIcon, MessageIcon, PencilIcon, PinIcon, ShareIcon, TrashIcon } from './icons'
+import { CheckIcon, ChevronRightIcon, CloseIcon, CopyIcon, MailIcon, MessageIcon, PencilIcon, PinIcon, ShareIcon, TrashIcon } from './icons'
 
 export function decodeProfileId(id?: string): string | undefined {
   if (!id) return undefined
@@ -44,7 +44,17 @@ export function decodeProfileId(id?: string): string | undefined {
 // profile by USERNAME, resolved from the profiles here (nip05 <username>@<domain>) or this belfry's
 // NIP-05; "Nobody here by that name" when unknown. An npub or a hex key (old links) as before.
 const USERNAME = /^[a-z0-9](?:[a-z0-9._-]{0,28}[a-z0-9])?$/
-export function ProfileView({ id, inGroup }: { id?: string; inGroup?: string }) {
+/** Shown as a column beside a conversation: ✕ goes back to it (PATH), instead of ‹. */
+const PaneOf = createContext<string>('')
+function ProfileBack() {
+  const pane = useContext(PaneOf)
+  return pane
+    ? <button className="icon-btn" aria-label="Close the profile" onClick={() => back(pane)}><CloseIcon /></button>
+    : <button className="icon-btn" aria-label="Back" onClick={() => back('c')}>‹</button>
+}
+
+export function ProfileView({ id, inGroup, pane }: { id?: string; inGroup?: string; /** beside this conversation (its path) */ pane?: string }) {
+  if (pane) return <PaneOf.Provider value={pane}><ProfileView id={id} inGroup={inGroup} /></PaneOf.Provider>
   if (!id || decodeProfileId(id) || !USERNAME.test(id.toLowerCase())) return <ProfileByKey id={id} inGroup={inGroup} />
   return <ProfileByName name={id.toLowerCase()} inGroup={inGroup} />
 }
@@ -69,7 +79,7 @@ function ProfileByName({ name, inGroup }: { name: string; inGroup?: string }) {
   const pk = local ?? found
   if (pk) return <ProfileByKey id={pk} inGroup={inGroup} />
   return (
-    <div className="screen"><div className="topbar"><button className="icon-btn" aria-label="Back" onClick={() => back('c')}>‹</button><h1>Profile</h1></div>
+    <div className="screen"><div className="topbar"><ProfileBack /><h1>Profile</h1></div>
       {unreached && found === undefined ? <div className="empty">No connection to the belfry: this profile opens as soon as it is back.</div> : found === undefined ? <div className="spinner" aria-label="Looking for this person" /> : <div className="empty">Nobody here by that name</div>}
     </div>
   )
@@ -88,7 +98,7 @@ function ProfileByKey({ id, inGroup }: { id?: string; inGroup?: string }) {
   useEffect(() => { if (isAdmin() && !rolesLoaded()) void loadRoles() }, [])
   // a guest's tags come from whois (they have no kind 30078 here): asked once per guest
   useEffect(() => { if (pk && isGuest(pk)) void loadGuestTags(pk) }, [pk])
-  if (!pk) return <div className="screen"><div className="topbar"><button className="icon-btn" aria-label="Back" onClick={() => back('c')}>‹</button><h1>Profile</h1></div><div className="empty">This link doesn't point to a person.</div></div>
+  if (!pk) return <div className="screen"><div className="topbar"><ProfileBack /><h1>Profile</h1></div><div className="empty">This link doesn't point to a person.</div></div>
   const mine = pk === me()
   const p = profiles().get(pk)
   const x = extras().get(pk)
@@ -125,7 +135,7 @@ function ProfileByKey({ id, inGroup }: { id?: string; inGroup?: string }) {
   return (
     <div className="screen">
       <div className="topbar">
-        <button className="icon-btn" aria-label="Back" onClick={() => back('c')}>‹</button>
+        <ProfileBack />
         <h1>{mine ? 'You' : displayName(pk)}</h1>
         {mine && <button className="btn small ghost" onClick={() => setEditing(true)}>Edit</button>}
       </div>
