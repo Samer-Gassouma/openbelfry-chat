@@ -26,7 +26,7 @@ const WORDS: Record<string, string> = {
   unknown_password: 'That password is already gone.',
   last_password: 'This is your last password: to stop, turn the mail client off.',
   unlock_needed: 'Type one of your passwords first.',
-  wrong_unlock: 'That password doesn’t work. Type one you use in a mail client.',
+  wrong_unlock: 'That password doesn’t open your mailbox. Type one your mail clients already use.',
   imap_unavailable: 'The mail server didn’t answer. Nothing was changed. Try again in a moment.',
 }
 export class ImapFailed extends Error { constructor(readonly code: string) { super(WORDS[code] ?? 'That didn’t work. Try again.') } }

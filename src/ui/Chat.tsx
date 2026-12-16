@@ -1218,6 +1218,8 @@ function MailMsg({ it, groupId, reactions: rx, onAct }: { it: MailItem; groupId:
           {!out && !it.verified && <span className="dm-warn" title="The sender's provider did not prove this address (no DKIM or SPF)">unverified sender</span>}
         </div>
         <RichText text={mailText(m.text, { subject: it.subject }) || '(empty)'} groupId={groupId} />
+        {/* sent from a mail app (docs/imap.md §11: ["via", "mail-client"]; board home/mail-client-group-reply) */}
+        {out && m.ev.tags.some((t) => t[0] === 'via' && t[1] === 'mail-client') && <p className="hint mail-via">Sent from a mail client · as {g ? mailLocal(g) : groupId}@{PRIMARY}</p>}
         <MessageButtons ev={m.ev} groupId={groupId} disabled={frozen} />
         <MediaGrid media={m.media} />
         <ReactionChips chips={rx.map((r) => ({ emoji: r.emoji, who: r.at, mine: !!r.mine }))} disabled={frozen}

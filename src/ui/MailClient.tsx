@@ -57,6 +57,7 @@ export function MailClientScreen() {
   const [setup, setSetup] = useState<'' | 'made' | 'any'>('')
   const [offAsk, setOffAsk] = useState(false)
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null)
+  const [last, setLast] = useState(false) // board -remove-last
   const [sheetErr, setSheetErr] = useState('')
   const load = () => imapStatus().then((s) => { setSt(s); setErr('') }, (e) => setErr(words(e)))
   useEffect(() => { void load() }, [again])
@@ -126,8 +127,9 @@ export function MailClientScreen() {
         onConfirm={async () => { setSheetErr(''); try { await imapOff(); setOffAsk(false); await load() } catch (e) { setSheetErr(words(e)) } }}>
         <p>Your mail clients stop getting mail and their passwords stop working. The mailbox is deleted from the belfry; your messages and groups in Belfry stay. Turning on again starts an empty mailbox.</p>
       </ConfirmSheet>}
+      {last && <Sheet title="This is your last password" onClose={() => setLast(false)}><p>To stop, turn the mail client off.</p><button className="btn" onClick={() => setLast(false)}>OK</button></Sheet>}
       {removing && <ConfirmSheet title={`Remove “${removing.name}”?`} onClose={() => setRemoving(null)} danger confirmLabel="Remove" error={sheetErr}
-        onConfirm={async () => { setSheetErr(''); try { await imapDelete(removing.id); setRemoving(null); await load() } catch (e) { setSheetErr(words(e)) } }}>
+        onConfirm={async () => { setSheetErr(''); try { await imapDelete(removing.id); setRemoving(null); await load() } catch (e) { if (e instanceof ImapFailed && e.code === 'last_password') { setRemoving(null); setLast(true) } else setSheetErr(words(e)) } }}>
         <p>That mail client stops getting mail. The others keep working.</p>
       </ConfirmSheet>}
     </div>
@@ -140,21 +142,23 @@ function NameSheet({ first, onClose, onMade }: { first: boolean; onClose: () => 
   const [name, setName] = useState('')
   const [unlock, setUnlock] = useState('') // state only; gone with the sheet
   const [err, setErr] = useState('')
+  const [wrong, setWrong] = useState(false) // board -name-unlock-wrong: the field red, the words under it
   const ok = name.trim().length > 0 && name.trim().length <= 60 && (first || unlock.trim().length > 0)
   return (
     <Sheet title="New password" onClose={onClose}>
       <Form className="mc-name" onSubmit={async () => {
         if (!ok) return
         setErr('')
-        try { await onMade(first ? await imapOn(name) : await imapCreate(name, unlock)) } catch (e) { setErr(words(e)) }
+        setWrong(false)
+        try { await onMade(first ? await imapOn(name) : await imapCreate(name, unlock)) } catch (e) { setErr(words(e)); setWrong(e instanceof ImapFailed && e.code === 'wrong_unlock') }
       }}>{(busy) => <>
         <p>Each mail client gets its own password. Name it so you know which is which.</p>
         <label className="field"><span>Name</span><input className="input" aria-label="Name" value={name} maxLength={60} autoFocus placeholder="Thunderbird on laptop" onChange={(e) => setName(e.target.value)} /></label>
         <div className="mc-suggest">{SUGGEST.map((s) => <button key={s} type="button" className="chip" onClick={() => setName(s)}>{s}</button>)}</div>
         {!first && <label className="field"><span>A password you already use</span>
-          <input className="input" type="password" aria-label="A password you already use" autoComplete="off" value={unlock} onChange={(e) => setUnlock(e.target.value)} />
-          <small className="hint">It unlocks your mailbox for the new one. Belfry doesn’t keep it.</small></label>}
-        {err && <p className="error" role="alert">{err}</p>}
+          <input className={'input' + (wrong ? ' invalid' : '')} type="password" aria-label="A password you already use" aria-invalid={wrong || undefined} autoComplete="off" value={unlock} onChange={(e) => { setUnlock(e.target.value); setWrong(false) }} />
+          {wrong ? <small className="error" role="alert">{err}</small> : <small className="hint">It unlocks your mailbox for the new one. Belfry doesn’t keep it.</small>}</label>}
+        {err && !wrong && <p className="error" role="alert">{err}</p>}
         <button className="btn mc-make-btn" disabled={!ok || busy}>{busy ? 'Making…' : 'Make a password'}</button>
       </>}</Form>
     </Sheet>
@@ -166,6 +170,7 @@ function NameSheet({ first, onClose, onMade }: { first: boolean; onClose: () => 
 export function MailPasswordsSection() {
   const [st, setSt] = useState<ImapStatus | null>(null)
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null)
+  const [last, setLast] = useState(false) // board -remove-last
   const [err, setErr] = useState('')
   const load = () => imapStatus().then(setSt, () => setSt(null))
   useEffect(() => { if (mailClientsOn() && !isGuest(me()) && !agentOwner(me()) && !isAgent(me())) void load() }, [])
@@ -180,8 +185,9 @@ export function MailPasswordsSection() {
         ))}
       </div>
       <p className="hint">Read only your mailbox. Remove one and that mail client stops getting mail. Make one in <button type="button" className="link" onClick={() => go('me/mail')}>Mail client</button>.</p>
+      {last && <Sheet title="This is your last password" onClose={() => setLast(false)}><p>To stop, turn the mail client off.</p><button className="btn" onClick={() => setLast(false)}>OK</button></Sheet>}
       {removing && <ConfirmSheet title={`Remove “${removing.name}”?`} onClose={() => setRemoving(null)} danger confirmLabel="Remove" error={err}
-        onConfirm={async () => { setErr(''); try { await imapDelete(removing.id); setRemoving(null); await load() } catch (e) { setErr(words(e)) } }}>
+        onConfirm={async () => { setErr(''); try { await imapDelete(removing.id); setRemoving(null); await load() } catch (e) { if (e instanceof ImapFailed && e.code === 'last_password') { setRemoving(null); setLast(true) } else setErr(words(e)) } }}>
         <p>That mail client stops getting mail. The others keep working.</p>
       </ConfirmSheet>}
     </section>

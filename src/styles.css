@@ -2958,3 +2958,4 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 @media (min-width: 900px) {
   .mail-client .mc-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
 }
+.input.invalid, .input[aria-invalid="true"] { border-color: var(--danger, #d33); }
