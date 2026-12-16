@@ -47,6 +47,11 @@ export async function loadCohostInvites(force = false): Promise<void> {
   if (owner !== m) { owner = m; list = []; at = 0 }
   if (asking || (!force && Date.now() - at < 60_000)) return
   asking = true
+  // every try counts, answered or not: a refused or failed ask waits its minute like any other (a
+  // failure that set nothing used to ask again at once from the next render, and touch() made that
+  // render: a loop of signed requests that starved the app, encrypted conversations included)
+  at = Date.now()
+  let changed = false
   try {
     let got: unknown
     if (isLocalOnly()) got = (window as unknown as { __demoCohostInvites?: unknown }).__demoCohostInvites ?? []
@@ -55,9 +60,10 @@ export async function loadCohostInvites(force = false): Promise<void> {
       if (!r.ok) return
       got = ((await r.json().catch(() => null)) as { invites?: unknown } | null)?.invites
     }
-    list = (Array.isArray(got) ? got : []).filter(fresh).map((x) => ({ ...x, link: x.link || x.d }))
-    at = Date.now()
-  } catch { /* offline: what was there stays */ } finally { asking = false; touch() }
+    const next = (Array.isArray(got) ? got : []).filter(fresh).map((x) => ({ ...x, link: x.link || x.d }))
+    changed = JSON.stringify(next) !== JSON.stringify(list)
+    list = next
+  } catch { /* offline: what was there stays */ } finally { asking = false; if (changed) touch() }
 }
 
 // ---- what this device knows ------------------------------------------------------------------
