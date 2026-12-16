@@ -13,7 +13,7 @@ import { demoCheckedIn, demoCode, demoSteward } from './checkin'
 import { demoEvent } from './demoevent'
 import { demoSealed } from './demosealed'
 import { usernameLine, welcomeName } from './direct'
-import { convFor, demoDmAt, demoMail, demoPersonKey, demoReceipt, lastChannelMail, sendAsChannel } from './dm'
+import { convFor, demoConvTodo, demoDmTodos, demoDmAt, demoMail, demoPersonKey, demoReceipt, lastChannelMail, sendAsChannel } from './dm'
 import { demoApply, demoGuest, safeCheckout } from './events'
 import { signedInFrom } from './guestjoin'
 import { makeInviteLink } from './invite'
@@ -138,7 +138,7 @@ export function installDemo() {
     demoGroup, demoEvent, demoCheckedIn, demoSteward, demoCode, demoApplyStatus, demoCharter, demoSetAgents,
     demoSealed, demoAsk, demoAdded, demoLinked, demoUnlockHere, demoFreshElsewhere,
     __demoTyping: demoTyping, __demoTypingSent: () => demoTypingSent, __demoMe: () => me(), __storeAll: () => all(me()),
-    __demoOrder: () => orderContent(), __demoDomains: demoDomains, demoDmAt, demoPersonKey, demoReceipt, demoOutsideOn, demoOutside, demoOutsideReport, demoLastOutside, demoLastOutsideRid, __outsidePeople: outsidePeople, __threads: () => threads().map((t) => t.conv),
+    __demoOrder: () => orderContent(), __demoDomains: demoDomains, demoDmAt, demoConvTodo, demoDmTodos, demoPersonKey, demoReceipt, demoOutsideOn, demoOutside, demoOutsideReport, demoLastOutside, demoLastOutsideRid, __outsidePeople: outsidePeople, __threads: () => threads().map((t) => t.conv),
     __privReceipts: privReceiptsAll, __privSent: privSentAll, __settings: settingsNow, __demoPhoneSettings: demoPhoneSettings,
   })
 }

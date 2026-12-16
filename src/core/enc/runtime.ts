@@ -413,7 +413,7 @@ async function neverEncrypted(conv: string): Promise<boolean> {
  *  confirmed out yet): no receipt. */
 export class NoReceiptKey extends Error { constructor() { super('error: no key, no receipt') } }
 
-export async function encryptFor(rumor: E.Rumor, people: string[], opts: { receipt?: boolean } = {}): Promise<{ events: NostrEvent[]; missing: string[] } | null> {
+export async function encryptFor(rumor: E.Rumor, people: string[], opts: { receipt?: boolean; silent?: (a: string) => boolean } = {}): Promise<{ events: NostrEvent[]; missing: string[] } | null> {
   const m = me()
   const all = [...new Set([m, ...people])].sort()
   // guests first (a guest's session runs no runtime: the lead): unencrypted, or held when encrypted here before
@@ -475,7 +475,7 @@ export async function encryptFor(rumor: E.Rumor, people: string[], opts: { recei
     }
   }
   const to = all.filter((a) => !missing.includes(a))
-  out.push(...E.peopleMessage(device.secret, rumor, key.K, to, m, undefined, !!opts.receipt))
+  out.push(...E.peopleMessage(device.secret, rumor, key.K, to, m, undefined, !!opts.receipt, opts.silent))
   noteConv(conv, key.at)
   return { events: out, missing }
 }

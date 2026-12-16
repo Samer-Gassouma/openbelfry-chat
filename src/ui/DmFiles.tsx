@@ -89,7 +89,7 @@ export function FilesBody({ files }: { files: Dm[] }) {
 }
 
 /** messages/attach-plus: the + of a conversation. Photos (several at once), File, Audio recording. */
-export function AttachSheet({ onFiles, onRecord, onClose }: { onFiles: (f: File[]) => void; onRecord: () => void; onClose: () => void }) {
+export function AttachSheet({ onFiles, onRecord, onClose, onTodo }: { onFiles: (f: File[]) => void; onRecord: () => void; onClose: () => void; /** a people conversation: To-do, last (messages/dm-todos-add-menu) */ onTodo?: () => void }) {
   const photos = useRef<HTMLInputElement>(null)
   const any = useRef<HTMLInputElement>(null)
   const take = (e: React.ChangeEvent<HTMLInputElement>) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (f.length) { onFiles(f); onClose() } }
@@ -101,6 +101,7 @@ export function AttachSheet({ onFiles, onRecord, onClose }: { onFiles: (f: File[
         <button className="act" onClick={() => photos.current?.click()}><span>Photos<small>Pictures from this device</small></span></button>
         <button className="act" onClick={() => any.current?.click()}><span>File<small>A document or a video, from this device</small></span></button>
         {canRecord() && <button className="act" onClick={() => { onClose(); onRecord() }}><span>Audio recording<small>Record here; kept on this device until sent</small></span></button>}
+        {onTodo && <button className="act" onClick={() => { onClose(); onTodo() }}><span>To-do<small>Something one of you will do</small></span></button>}
       </div>
     </Sheet>
   )

@@ -37,7 +37,7 @@ import { BELFRY, isOwnDomain, PRIMARY } from '../config'
 import { refreshChains } from '../core/sealedrt'
 import { LOCKED_LINE, outOfHead, waitingForSibling, anyLockedHere, deviceLines, isSealed, lockedHere, lockedMsg, sealedAt, sharedBy, type DeviceLine, myDevices } from '../core/sealed'
 import { AddedBanner, DeviceLineRow, LockButton, LockedBanner, LockedBlock, LockedHereText, ShareHistorySheet, SharedByLine, DoubleLock } from './Sealed'
-import { Avatar, Btn, up, fmtDay, fmtTime, go, isOpen, Sheet, Form, PersonName, useNow, Pictures, PictureRow } from './common'
+import { back, Avatar, Btn, up, fmtDay, fmtTime, go, isOpen, Sheet, Form, PersonName, useNow, Pictures, PictureRow } from './common'
 import { placesOn } from './Places'
 import { useCommunityName } from './community'
 import { MarkButton, dayOf, receiptsPart, sendPart, timeOf, type MarkInfo, type StepRow } from './Sending'
@@ -47,6 +47,7 @@ import { manualTries } from '../core/sync'
 import { useTyping, WritingBubble, writingListWords, writingWords } from './Typing'
 import { cleared, messageSent, onTyping, typed, typingIn, type Place } from '../core/typing'
 import { isAgent } from '../core/invite'
+import { DmTodoList, NewDmTodoSheet, TodoHeadLine, dmTodoFeed } from './DmTodos'
 
 // Direct messages and e-mail in one place (#/dm, #/dm/<conv>): members by NIP-17, anyone else
 // by e-mail through the belfry. Your address here is name@domain; mail to it lands here too.
@@ -206,7 +207,7 @@ function NewMessage({ onClose }: { onClose: () => void }) {
   )
 }
 
-export function MessageThread({ conv }: { conv: Conv }) {
+export function MessageThread({ conv, pulled = false }: { conv: Conv; pulled?: boolean }) {
   useVersion()
   const [notesLock, setNotesLock] = useState(false)
   // boards messages/encryption-locked-thread (v84): a device not yet allowed reads no sealed
@@ -246,7 +247,9 @@ export function MessageThread({ conv }: { conv: Conv }) {
     .map((b) => ({ d: b.files[0]?.d ?? b.caption!.d, files: b.files.map((f) => f.d), caption: b.caption?.d, t: b.at * 1000 }))
   // Notes to myself: my personal to-dos as cards, at the time they were made (CH-102)
   const todoRows = notes ? personalTasks(personalTodoRumors()).map((k) => ({ k, t: k.at * 1000 })) : []
-  const rows: ({ d: Dm; files: Dm[]; caption?: Dm } | { l: DeviceLine } | { k: Task })[] = [...bs, ...lines.map((l) => ({ l, t: l.at })), ...todoRows].sort((a, b) => a.t - b.t)
+  // a people conversation's to-dos (CH-103): a card when one is made, a line for each step
+  const convTodoRows = !notes && !mail && conv.startsWith('n:') ? dmTodoFeed(conv).map((x) => ({ x, t: x.at * 1000 })) : []
+  const rows: ({ d: Dm; files: Dm[]; caption?: Dm } | { l: DeviceLine } | { k: Task } | { x: { at: number; key: string; node: JSX.Element } })[] = [...bs, ...lines.map((l) => ({ l, t: l.at })), ...todoRows, ...convTodoRows].sort((a, b) => a.t - b.t)
   const [sharing, setSharing] = useState<DeviceLine | null>(null)
   const onShare = (l: DeviceLine) => setSharing(l)
   let day = ''
@@ -261,10 +264,11 @@ export function MessageThread({ conv }: { conv: Conv }) {
             {notesLock && <LockPathSheet kind="e2e" onClose={() => setNotesLock(false)} onWho={() => { setNotesLock(false); go('dm/' + enc(conv) + '/lock') }} />}</>
           : outside ? <OutsideHead conv={conv} />
           : !mail && peers(conv).length === 1
-          ? <PersonHead pubkey={peers(conv)[0]} sealed={sealed ? conv : undefined} writing={writers.length > 0} />
-          : <><Who conv={conv} size={30} /><h1><span className="seal-title">{title}{mail ? <BelfryLockButton conv={conv} /> : sealed && <LockButton conv={conv} />}</span>{writers.length ? <small className="writing-text">{writingWords(writers)}</small> : sub && <small>{sub}</small>}</h1></>}
+          ? <PersonHead pubkey={peers(conv)[0]} sealed={sealed ? conv : undefined} writing={writers.length > 0} conv={conv} />
+          : <><Who conv={conv} size={30} /><h1><span className="seal-title">{title}{mail ? <BelfryLockButton conv={conv} /> : sealed && <LockButton conv={conv} />}</span>{writers.length ? <small className="writing-text">{writingWords(writers)}</small> : sub && <small>{sub}</small>}</h1>{!mail && <TodoHeadLine conv={conv} />}</>}
         {mail && !isNewMail(conv) && <button className="icon-btn" aria-label={`New e-mail to ${who}`} title="New e-mail (a new thread)" onClick={() => go('dm/' + enc('m:' + addr))}>＋</button>}
       </div>
+      {pulled && <div className="dmt-pulled"><DmTodoList conv={conv} /><button type="button" className="dmt-handle" aria-label="Close the to-dos" onClick={() => back('dm/' + enc(conv))} /></div>}
       <div className="scroll" ref={scroller}>
         <div className="messages dm-list">
           {notes && <div className="notes-line" role="note">{sealed ? NOTES_SEALED : NOTES_OPEN}</div>}
@@ -274,9 +278,10 @@ export function MessageThread({ conv }: { conv: Conv }) {
           {list.length === 0 && !locked && !notes && <div className="empty">{mail ? `A new e-mail to ${addr}: its subject names the thread. It goes out from ${address() || 'your address here'}; answers land in the thread.` : outside ? 'No messages yet. They travel through your belfry.' : 'No messages yet. Only you two can read them.'}</div>}
           {(() => { notBeforeShown = false; return null })()}
           {rows.map((r) => {
-            const t = 'd' in r ? r.d.at * 1000 : 'l' in r ? r.l.at : r.k.at * 1000
+            const t = 'd' in r ? r.d.at * 1000 : 'l' in r ? r.l.at : 'x' in r ? r.x.at * 1000 : r.k.at * 1000
             const dd = fmtDay(new Date(t))
             const sep = dd !== day ? (day = dd) : ''
+            if ('x' in r) { shareRun = undefined; return <div key={'x' + r.x.key} className="dm-item dmt-item">{sep && <div className="day" role="separator"><span>{sep}</span></div>}{r.x.node}</div> }
             if ('k' in r) { shareRun = undefined; return <div key={'k' + r.k.id} className="dm-item">{sep && <div className="day" role="separator"><span>{sep}</span></div>}<PersonalTodoCard t={r.k} /></div> }
             if ('l' in r) { shareRun = undefined; return <div key={r.l.id} className="dm-item seal-item">{sep && <div className="day" role="separator"><span>{sep}</span></div>}<DeviceLineRow conv={conv} l={r.l} onShare={onShare} /></div> }
             const d = r.d
@@ -310,7 +315,7 @@ const sameSubject = (a?: string, b?: string) => baseSubject(a).toLowerCase().rep
 
 /** Board home/conversation (2026-11-19): the other person's face and name at the top, a tap
  *  pushes their profile. */
-function PersonHead({ pubkey, sealed, writing = false }: { pubkey: string; sealed?: Conv; writing?: boolean }) {
+function PersonHead({ pubkey, sealed, writing = false, conv }: { pubkey: string; sealed?: Conv; writing?: boolean; conv?: Conv }) {
   const name = displayName(pubkey)
   const head = (
     <button className="dm-person" aria-label={`Open ${name}’s profile`} onClick={() => openProfile(pubkey)}>
@@ -319,7 +324,8 @@ function PersonHead({ pubkey, sealed, writing = false }: { pubkey: string; seale
     </button>
   )
   // board messages/encryption-thread: the small lock by the name opens the Encryption screen
-  return sealed ? <span className="dm-person-wrap">{head}<LockButton conv={sealed} /></span> : head
+  const todos = conv ? <TodoHeadLine conv={conv} /> : null
+  return sealed || todos ? <span className="dm-person-wrap">{head}{sealed && <LockButton conv={sealed} />}{todos}</span> : head
 }
 
 /** A message and, under it on its side, its reactions (the same chips as in channels). A hold or
@@ -616,6 +622,7 @@ function DmComposer({ conv, needsSubject }: { conv: Conv; needsSubject: boolean 
   const [files, setFiles] = useState<File[]>([])
   const [menu, setMenu] = useState(false)
   const [recording, setRecording] = useState(false)
+  const [todo, setTodo] = useState(false)
   const [busy, setBusy] = useState(false)
   const ta = useRef<HTMLTextAreaElement>(null)
   // a held message cancelled: its text back here
@@ -695,7 +702,8 @@ function DmComposer({ conv, needsSubject }: { conv: Conv; needsSubject: boolean 
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer: fine)').matches) { e.preventDefault(); void send() } }} />
         <button className="send" aria-label="Send" aria-busy={busy || undefined} disabled={busy || (!text.trim() && !files.length)} onClick={() => void send()}>↑</button>
       </div>
-      {menu && <AttachSheet onFiles={add} onRecord={() => setRecording(true)} onClose={() => setMenu(false)} />}
+      {menu && <AttachSheet onFiles={add} onRecord={() => setRecording(true)} onClose={() => setMenu(false)} onTodo={conv.startsWith('n:') && !isNotes(conv) && peers(conv).length > 0 ? () => setTodo(true) : undefined} />}
+      {todo && <NewDmTodoSheet conv={conv} onClose={() => setTodo(false)} />}
       {recording && <DmRecordSheet conv={conv} onClose={() => setRecording(false)} onSend={(file, seconds) => sendDmFiles(conv, [{ file, duration: seconds }])} />}
     </div>
     </>

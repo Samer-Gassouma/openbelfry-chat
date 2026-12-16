@@ -2987,3 +2987,45 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .ev-addr-b { flex: none; width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--bg, #fff); color: inherit; display: grid; place-items: center; cursor: pointer; padding: 0; }
 .ev-addr-b svg { width: 16px; height: 16px; }
 .ev-addr-b.ok { color: var(--ok, #1a7f37); }
+
+/* ---- to-dos in a direct conversation (CH-103, boards messages/dm-todos-*) ---- */
+.dmt-head { display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; padding: 2px 6px; border-radius: 999px; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; flex: none; }
+.dmt-head svg { width: 16px; height: 16px; }
+.dmt-head.on-me { color: var(--accent, #2f6fde); }
+.dmt-head .dmt-face { position: relative; display: inline-flex; }
+.dmt-head .dmt-badge { position: absolute; right: -4px; top: -4px; min-width: 14px; height: 14px; border-radius: 7px; background: var(--accent, #2f6fde); color: #fff; font-size: 10px; line-height: 14px; text-align: center; padding: 0 3px; }
+.dmt-ring circle { fill: none; stroke: var(--line); stroke-width: 2.5; }
+.dmt-ring circle.fill { stroke: var(--accent, #2f6fde); transform: rotate(-90deg); transform-origin: 50% 50%; }
+.dmt-pulled { border-bottom: 1px solid var(--line); background: var(--bg); max-height: 60vh; overflow: auto; padding: 4px 14px 0; }
+.dmt-handle { display: block; margin: 6px auto 8px; width: 40px; height: 5px; border-radius: 3px; background: var(--line); border: 0; cursor: pointer; padding: 0; }
+.dmt-list { display: flex; flex-direction: column; }
+.dmt-cap { padding: 8px 0 4px; display: flex; gap: 8px; align-items: baseline; }
+.dmt-cap small, .dmt-sub { color: var(--muted); font-size: 13px; }
+.dmt-sub { padding: 12px 0 4px; font-weight: 600; }
+.dmt-row { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; border-top: 1px solid var(--line); padding: 10px 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.dmt-row .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dmt-row .t small { color: var(--muted); font-size: 13px; }
+.dmt-row.now { background: color-mix(in srgb, var(--accent, #2f6fde) 8%, transparent); border-radius: 8px; padding-inline: 8px; }
+.dmt-row.done b { text-decoration: line-through; color: var(--muted); font-weight: 500; }
+.dmt-row.pending { opacity: .7; }
+.dmt-add { background: none; border: 0; color: var(--accent, #2f6fde); font: inherit; text-align: left; padding: 12px 0; cursor: pointer; }
+.dmt-add.top { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; color: var(--muted); margin-bottom: 6px; }
+.dmt-pane .topbar h1 { flex: 1; display: flex; flex-direction: column; }
+.dmt-pane .topbar h1 small { color: var(--muted); font-size: 13px; font-weight: 400; }
+.dmt-line { display: flex; align-items: center; gap: 8px; justify-content: center; color: var(--muted); font-size: 13px; padding: 4px 0; flex-wrap: wrap; }
+.dmt-line time { font-size: 12px; }
+.dmt-line.now { color: inherit; }
+.dmt-now { background: var(--accent, #2f6fde); color: #fff; border-radius: 4px; padding: 0 5px; font-size: 11px; font-weight: 700; }
+.dmt-line.fold button { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.dmt-line.fold ul { flex-basis: 100%; margin: 4px 0 0; padding-left: 20px; text-align: left; }
+.dmt-made { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.dmt-made .ptodo { max-width: 420px; width: 100%; }
+.dmt-seg { display: flex; gap: 6px; flex-wrap: wrap; }
+.dmt-seg button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 6px 12px; font: inherit; color: inherit; cursor: pointer; }
+.dmt-seg button.on { border-color: var(--accent, #2f6fde); background: color-mix(in srgb, var(--accent, #2f6fde) 10%, transparent); }
+.dmt-pick { display: flex; flex-direction: column; }
+.dmt-pick-row { display: flex; align-items: center; gap: 10px; background: none; border: 0; border-top: 1px solid var(--line); padding: 10px 2px; font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; }
+.dmt-pick-row .t { flex: 1; display: flex; flex-direction: column; }
+.dmt-pick-row small { color: var(--muted); font-size: 13px; }
+.dmt-nobody { width: 28px; height: 28px; border-radius: 50%; background: var(--soft, #eee); display: grid; place-items: center; }
+.dmt-notes p { margin: 6px 0; font-size: 14px; }

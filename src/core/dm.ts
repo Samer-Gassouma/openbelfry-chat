@@ -1,4 +1,5 @@
 import { guestInfo } from './auth'
+import { convTodos, convTags, dropWhy, silentCopy, type ConvTodo, type TodoRumor } from './convtodos'
 import { outsidePeople, readReceiptsOff } from './settings'
 import { asReceiptCopy, hideWaitingCopy, privReceiptTags } from './receiptscore'
 const outerTags = (tags: string[][], receipt: boolean) => (receipt ? asReceiptCopy(tags) : tags)
@@ -90,6 +91,9 @@ const items = new Map<string, Dm>() // by rid
 /** Personal to-dos (CH-102, encrypted.md §30): the usual 2100–2103 as my own rumors in Notes to myself, no h tag.
  *  Kept apart from the messages (not a line in the conversation, no unread count): model.personalTasks() reads them. */
 const myTodos = new Map<string, NostrEvent & { pending?: boolean }>() // by rid
+/** To-dos in a people conversation (CH-103, encrypted.md §30b): their 2100/2101/2103 rumors, by rid,
+ *  with the conversation they came in. convtodos.ts decides what they say (and drops the wrong ones). */
+const convTodoRumors = new Map<string, NostrEvent & { pending?: boolean; conv: Conv }>()
 const seen = new Set<string>() // event ids already read (gift wraps, kind 4)
 // sealed wraps already read (or given up), kept apart: an older version's tab, which hands them to
 // the signer and fails, writes only 'dm-seen' and can't hide them from this one
@@ -202,6 +206,7 @@ async function loadOnce() {
   for (const id of (await kvGet<string[]>('dm-seen-sealed')) ?? []) seenSealed.add(id)
   for (const r of (await kvGet<DmReaction[]>('dm-reactions')) ?? []) dmReacts.set(r.rid, r)
   for (const r of (await kvGet<NostrEvent[]>('dm-todos')) ?? []) myTodos.set(r.id, r)
+  for (const r of (await kvGet<(NostrEvent & { conv: Conv })[]>('dm-conv-todos')) ?? []) convTodoRumors.set(r.id, r)
   for (const [k, v] of Object.entries((await kvGet<Record<string, string>>('dm-reactions-gone')) ?? {})) dmReactsGone.set(k, v)
   for (const [k, v] of Object.entries((await kvGet<Record<string, Report>>('dm-reports')) ?? {})) reports.set(k, v)
   for (const h of await kvPrefix<Held>(KV_HELD).catch(() => [] as Held[])) held.set(h.rumor.id, h)
@@ -236,6 +241,7 @@ function persistDmState() {
   void kvSet('dm-reports', Object.fromEntries(reports))
   void kvSet('dm-reactions', [...dmReacts.values()])
   void kvSet('dm-todos', [...myTodos.values()])
+  void kvSet('dm-conv-todos', [...convTodoRumors.values()])
   void kvSet('dm-reactions-gone', Object.fromEntries(dmReactsGone))
 }
 function save() {
@@ -310,6 +316,11 @@ async function fromRumor(rumor: NostrEvent): Promise<Dm | null> {
     if (rumor.pubkey === self && !others.length && !tag(rumor, 'h')) {
       const id = rumor.id || getEventHash(rumor)
       myTodos.set(id, { ...rumor, id })
+      save()
+    } else if (others.length && !tag(rumor, 'h')) { // a conversation's to-do (§30b): kept by its conversation, judged when read
+      const id = rumor.id || getEventHash(rumor)
+      const conv = 'n:' + [...new Set([rumor.pubkey, ...tagsOf(rumor, 'p')])].filter((p) => p !== self).sort().join(',')
+      convTodoRumors.set(id, { ...rumor, id, conv }) // (my own copy back: no longer pending)
       save()
     }
     return null
@@ -499,19 +510,19 @@ async function process() {
  *  (format 2) are not re-read: they would ask the signer (an extension, a bunker) once per wrap. */
 let rereading = false
 async function rereadTodos(self: string) {
-  if (rereading || !self || isLocalOnly() || (await kvGet<boolean>('dm-todos-reread'))) return
+  if (rereading || !self || isLocalOnly() || (await kvGet<boolean>('dm-todos-reread2'))) return
   rereading = true
   try {
     let found = 0
     for (const e of all(self)) {
       if (e.pending || e.kind !== ENC_MSG || !wasSeen(e) || e.tags.some((t) => t[0] === 'h') || !e.tags.some((t) => t[0] === 'p' && t[1] === self)) continue
-      if (encConvOfCopy(e) !== self) continue // Notes to myself only, its key already here (no relay read, nothing asked)
+      if (!encConvOfCopy(e)) continue // a conversation whose key is already here (no relay read, nothing asked): Notes, and since CH-103 any people conversation
       try {
         const o = await openEnc(e)
         if (o.ok && o.rumor.kind >= 2100 && o.rumor.kind <= 2103) { await fromRumor(o.rumor as unknown as NostrEvent); found++ }
       } catch { /* not openable: as before */ }
     }
-    await kvSet('dm-todos-reread', true)
+    await kvSet('dm-todos-reread2', true)
     if (found) { save(); touch() }
   } finally { rereading = false }
 }
@@ -724,12 +735,15 @@ export const notesShownHere = (): number => { try { return Number(localStorage.g
 
 const backdate = () => Math.floor(Date.now() / 1000) - Math.floor(Math.random() * 2 * 86400)
 
+/** which copies of RUMOR go silent (no push): mine; for a conversation's to-do (§30b) every copy but
+ *  the one an assignment gives to someone else (convtodos.silentCopy) */
+const silentFor = (rumor: { pubkey: string; kind: number; tags: string[][] }) => (p: string) => p === me() || (rumor.kind >= 2100 && rumor.kind <= 2103 && silentCopy(rumor, p))
 async function giftWrap(rumor: NostrEvent, to: string, receipt = false): Promise<NostrEvent> {
   const s = currentSigner()!
   const seal = await s.sign({ kind: 13, created_at: backdate(), tags: [], content: await s.encrypt(to, JSON.stringify(rumor)) })
   const one = generateSecretKey()
   return finalizeEvent({
-    kind: 1059, created_at: backdate(), tags: outerTags([['p', to], ...(to === me() ? [['silent', '1']] : [])], receipt), // my own copy: silent (sealed.md §4); a receipt's copy: receipts.md §3
+    kind: 1059, created_at: backdate(), tags: outerTags([['p', to], ...(silentFor(rumor)(to) ? [['silent', '1']] : [])], receipt), // my own copy: silent (sealed.md §4); a receipt's copy: receipts.md §3
     content: nip44.v2.encrypt(JSON.stringify(seal), nip44.v2.utils.getConversationKey(one, to)),
   }, one)
 }
@@ -832,7 +846,7 @@ async function enqueueWraps(wraps: NostrEvent[], rid: string, to: string[], uplo
  *  first message copy); kept until the relay took its copies, held again when the relay refuses one
  *  for good (its date, §18.1). False: it went the NIP-17 way (a conversation that starts over 100 devices). */
 async function sendEnc(rumor: Rumor, to: string[], self: boolean, conv: Conv, upload?: Blob): Promise<boolean> {
-  const r = await encryptFor(rumor, [...new Set([...to, me()])])
+  const r = await encryptFor(rumor, [...new Set([...to, me()])], { silent: silentFor(rumor) })
   if (!r) {
     const wraps = await Promise.all([...new Set([...to, ...(self ? [me()] : [])])].map((p) => giftWrap(rumor as unknown as NostrEvent, p)))
     await enqueueWraps(wraps, rumor.id, to, upload)
@@ -1285,6 +1299,31 @@ export async function reactDm(d: Dm, emoji: string, mine?: DmReaction) {
   save()
 }
 
+/** A people conversation's to-dos (§30b): its kept rumors read by convtodos.ts, the conversation's
+ *  people being me and its peers. */
+export function dmTodos(conv: Conv): ConvTodo[] {
+  if (!conv.startsWith('n:') || isNotes(conv)) return []
+  const rs = [...convTodoRumors.values()].filter((r) => r.conv === conv)
+  return rs.length ? convTodos(rs, [me(), ...peers(conv)]) : []
+}
+/** a conversation's to-do rumors themselves (the feed's activity lines) */
+export const dmTodoRumors = (conv: Conv): TodoRumor[] => [...convTodoRumors.values()].filter((r) => r.conv === conv && dropWhy(r, [me(), ...peers(conv)]) === null)
+/** Send a to-do rumor in CONV (§30b): p = every participant, no h; like a message of it (saved, the
+ *  outbox sends it), every copy silent but an assignment's to someone else. */
+export async function sendConvTodo(conv: Conv, kind: 2100 | 2101 | 2103, tags: string[][], content = ''): Promise<string> {
+  await load()
+  const others = peers(conv)
+  if (!conv.startsWith('n:') || !others.length || isNotes(conv)) throw new Error('not a people conversation')
+  const rumor = rumorOf(kind, convTags([me(), ...others], tags), content)
+  convTodoRumors.set(rumor.id, { ...rumor, conv, pending: !isLocalOnly() })
+  save(); touch()
+  try { await deliver(rumor, others, true, conv) } catch (e) { convTodoRumors.delete(rumor.id); save(); touch(); throw e }
+  const r = convTodoRumors.get(rumor.id)
+  if (r) r.pending = false
+  save()
+  return rumor.id
+}
+
 /** My personal to-dos' rumors (§30), for model.personalTasks(). */
 export function personalTodoRumors(): (NostrEvent & { pending?: boolean })[] {
   if (!loadDone) void load().then(() => touch()) // Today may ask before this has loaded (or while it loads)
@@ -1607,3 +1646,18 @@ export async function demoDm(people: string[], text: string, at: number, sk?: Ui
   addEvents([finalizeEvent({ kind: 1059, created_at: at, tags: [['p', me()]], content: nip44.v2.encrypt(JSON.stringify(seal), nip44.v2.utils.getConversationKey(one, me())) }, one)])
   return rumor.id
 }
+
+/** Demo mode only (tests, CH-103): a to-do rumor (2100/2101/2103) from SKHEX in the conversation of me
+ *  and PEOPLE (p = every participant), as the relay would hold its silent copy to me. */
+export async function demoConvTodo(skHex: string, people: string[], kind: number, tags: string[][], content = '', at = Math.floor(Date.now() / 1000)) {
+  if (!isLocalOnly()) return
+  const sk = hexToBytes(skHex), from = getPublicKey(sk)
+  const rumor = { kind, pubkey: from, created_at: at, content, tags: convTags([...people, me(), from], tags) } as unknown as NostrEvent
+  rumor.id = getEventHash(rumor)
+  const seal = finalizeEvent({ kind: 13, created_at: at, tags: [], content: nip44.v2.encrypt(JSON.stringify(rumor), nip44.v2.utils.getConversationKey(sk, me())) }, sk)
+  const one = generateSecretKey()
+  addEvents([finalizeEvent({ kind: 1059, created_at: at, tags: [['p', me()], ['silent', '1']], content: nip44.v2.encrypt(JSON.stringify(seal), nip44.v2.utils.getConversationKey(one, me())) }, one)])
+  return rumor.id
+}
+/** Demo mode only (tests): a conversation's to-dos as the shared rule reads them, and the rumors I sent in it. */
+export const demoDmTodos = (conv: Conv) => ({ todos: dmTodos(conv), mine: [...convTodoRumors.values()].filter((r) => r.conv === conv && r.pubkey === me()).map((r) => ({ kind: r.kind, tags: r.tags, content: r.content })) })
