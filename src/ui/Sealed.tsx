@@ -1,6 +1,7 @@
 // Sealed conversations, the screens (canvas "Messages · encryption", approved 20 Nov). Data:
 // core/sealed.ts (demo only until the lead's docs/sealed.md). Never a key, npub or id as text;
 // only my own devices are named.
+import { MailPasswordsSection } from './MailClient'
 import { plainError } from '../core/net'
 import { devicesOf, encConvHere, encOn, encOnlyDevice } from '../core/enc/runtime'
 import { EncDevicesScreen, WhoCanRead } from './WhoCanRead'
@@ -440,6 +441,7 @@ function DevicesScreenV1() {
         <p className="hint">The devices signed in to your account.</p>
         <div className="home-card"><MyDeviceRows list={myDevices()} /></div>
         <p className="seal-only">A device you remove is signed out and can’t read anything new.</p>
+        <MailPasswordsSection />
       </div>
     </div>
   )

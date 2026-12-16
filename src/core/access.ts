@@ -72,6 +72,10 @@ export async function loadAccessInfo(): Promise<AccessInfo | null> {
       const om = (doc as { outside?: { messages?: unknown } }).outside
       outsideMsgs = !!om && typeof om === 'object' && om.messages === true
       try { localStorage.setItem(OUTSIDE_KEY, outsideMsgs ? '1' : '0') } catch { /* private mode */ }
+      // mail clients (docs/imap.md §4): only where belfry.json has an "imap" block
+      const im = (doc as { imap?: unknown }).imap
+      imapBelfry = !!im && typeof im === 'object'
+      try { localStorage.setItem(IMAP_KEY, imapBelfry ? '1' : '0') } catch { /* private mode */ }
     }
     if (res.ok) setDomains((doc as { domains?: unknown }).domains) // the belfry's names: primary, also, redirects (config.ts)
     if (res.ok) setConsole((doc as { console?: unknown }).console) // the console's address (pass.<domain> retired)
@@ -146,6 +150,10 @@ const REMOTE_KEY = 'belfry-remote-apps'
 let remoteBunker = (() => { try { return localStorage.getItem(REMOTE_KEY) === '1' } catch { return false } })()
 /** belfry.json remote_apps.bunker: the belfry makes bunker links (Accounts › Use another Nostr app). */
 export const remoteAppsOn = () => remoteBunker
+const IMAP_KEY = 'belfry-imap'
+let imapBelfry = (() => { try { return localStorage.getItem(IMAP_KEY) === '1' } catch { return false } })()
+/** This belfry offers mail clients (belfry.json "imap"). */
+export const mailClientsOn = () => imapBelfry
 /** Tests and the demo only. */
 export function demoSetRemoteApps(on: boolean) { remoteBunker = on }
 const OUTSIDE_KEY = 'belfry-outside-messages'

@@ -25,8 +25,8 @@ import { SIGNED_IN_AS, startAt, takeSignedInAs } from '../core/signedin'
 import { releaseApplicantKey } from '../core/direct'
 import type { SignedIn } from '../core/guestjoin'
 import { CheckIcon, FoldLeftIcon, FoldRightIcon } from './icons'
-import { accessState, agentOwner, isAdmin, loadAccessInfo, myGrant, onAccessInfo, remoteAppsOn } from '../core/access'
-import { isGuest } from '../core/invite'
+import { accessState, agentOwner, isAdmin, loadAccessInfo, myGrant, onAccessInfo, remoteAppsOn, mailClientsOn } from '../core/access'
+import { isAgent, isGuest } from '../core/invite'
 import { wipe } from '../core/db'
 import { accounts, activeId, allAccounts, discardActiveFor, dropActive, dropSlot, forgetAll, noteAccount, outboxCountOf, readOf, slotAge, takeAlready } from '../core/accounts'
 import { roleBadge } from '../core/roles'
@@ -70,6 +70,7 @@ const AboutBelfry = lazyOf(() => import('./Accounts'), 'AboutBelfry')
 const AccountsScreen = lazyOf(() => import('./Accounts'), 'AccountsScreen')
 const Diagnostics = lazyOf(() => import('./Accounts'), 'Diagnostics')
 const RemoteAppsScreen = lazyOf(() => import('./RemoteApps'), 'RemoteAppsScreen')
+const MailClientScreen = lazyOf(() => import('./MailClient'), 'MailClientScreen')
 const BelfryEventsScreen = lazyOf(() => import('./BelfryEvents'), 'BelfryEventsScreen')
 const BrandingScreen = lazyOf(() => import('./Branding'), 'BrandingScreen')
 const ChannelInfo = lazyOf(() => import('./ChannelInfo'), 'ChannelInfo')
@@ -478,6 +479,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   else if (section === 'me' && a === 'devices') view = <DevicesScreen />
   else if (section === 'me' && a === 'signin') view = <SignInMethods />
   else if (section === 'me' && a === 'privacy') view = <Privacy />
+  else if (section === 'me' && a === 'mail' && mailClientsOn() && !isGuest(me()) && !agentOwner(me()) && !isAgent(me())) view = <MailClientScreen />
   else if (section === 'me' && a === 'branding' && THEME === 'belfry') view = <BrandingScreen />
   else if (section === 'me') view = <Me session={session} onSignOut={onSignOut} />
   else if (section === 'accounts' && a === 'apps' && remoteAppsOn() && !isGuest(me()) && !agentOwner(me())) view = <RemoteAppsScreen key={b ?? ''} id={b ? decodeURIComponent(b) : undefined} />
@@ -699,6 +701,14 @@ function Me({ session, onSignOut }: { session: Session; onSignOut: () => void | 
           <div>
             <div style={{ fontWeight: 600 }}>Devices</div>
             <div className="hint" style={{ fontSize: 14 }}>Where you’re signed in</div>
+          </div>
+          <span className="hint" aria-hidden="true">›</span>
+        </button>}
+        {/* board home/mail-client-account: members only, where the belfry offers mail clients (belfry.json "imap") */}
+        {mailClientsOn() && !guestInfo() && !isGuest(me()) && !agentOwner(me()) && !isAgent(me()) && <button className="card row me-mail" style={{ width: '100%', textAlign: 'left', justifyContent: 'space-between' }} onClick={() => go('me/mail')}>
+          <div>
+            <div style={{ fontWeight: 600 }}>Mail client</div>
+            <div className="hint" style={{ fontSize: 14 }}>Thunderbird, Apple Mail, Outlook…</div>
           </div>
           <span className="hint" aria-hidden="true">›</span>
         </button>}

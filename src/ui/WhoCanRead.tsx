@@ -2,6 +2,7 @@
 // v19: a trash icon on each of my own devices and my agent). Format 3 (docs/encrypted.md): my own
 // devices by name (from my /api/me/sessions), this device marked; everyone else only as a person
 // with a count of devices, never which (Xavier, 23 Nov). The header lock opens it.
+import { MailPasswordsSection } from './MailClient'
 import { useEffect, useState } from 'react'
 import { BELFRY } from '../config'
 import { devicesOf, encDevice, groupCantCheck } from '../core/enc/runtime'
@@ -143,6 +144,7 @@ export function EncDevicesScreen() {
         </div>
         <p className="seal-only">{agent ? 'Removing your agent here turns its access off.' : 'A device you remove is signed out and can’t read anything new.'}</p>
         {done && <p className="hint" role="status">{done}</p>}
+        <MailPasswordsSection />
       </div>
       {removing && <RemoveSheet r={removing} onClose={() => setRemoving(null)} onDone={(t) => { setRemoving(null); setDone(t); void mySessions(0).then((r) => setRows(r ?? [])) }} />}
     </div>
