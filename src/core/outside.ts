@@ -35,13 +35,18 @@ async function call<T>(path: string, method: string, body?: unknown): Promise<T>
 // ---- profiles (kept a day here; the belfry keeps its own copy too) ----
 const profiles = new Map<string, { p: OutsideProfile | null; at: number }>()
 const asking = new Set<string>()
+const triedAt = new Map<string, number>()
 const DAY = 86_400_000, HOUR = 3_600_000
 const HEX = /^[0-9a-f]{64}$/
 /** What to show of outside person PK; undefined while it is asked (a redraw follows). */
 export function outsideProfile(pk: string): OutsideProfile | null | undefined {
   const c = profiles.get(pk)
   if (c && Date.now() - c.at < (c.p ? DAY : HOUR)) return c.p
+  // a failed ask waits a minute like any other: set at the start of each try (no loop of asks from
+  // each redraw while the belfry is unreachable; the lesson of cohost.ts 3cb8e28)
+  if ((triedAt.get(pk) ?? 0) > Date.now() - 60_000) return c?.p
   if (!asking.has(pk) && HEX.test(pk) && outsideHere()) {
+    triedAt.set(pk, Date.now())
     asking.add(pk)
     call<OutsideProfile>(`/outside-profile?pubkey=${pk}`, 'GET')
       .then((p) => profiles.set(pk, { p: { pubkey: pk, name: clean(p.name, 80), about: clean(p.about, 300), picture: ownPicture(p.picture), nip05: clean(p.nip05, 120) }, at: Date.now() }))
