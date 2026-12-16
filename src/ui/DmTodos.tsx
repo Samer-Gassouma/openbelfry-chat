@@ -11,6 +11,7 @@ import { me } from '../core/sync'
 import { plainError } from '../core/net'
 import { Avatar, Btn, ConfirmSheet, Form, Sheet, back, fmtTime, go } from './common'
 import { TodoIcon } from './icons'
+import { TodoStateIcon } from './Activity'
 
 const enc = (c: Conv) => encodeURIComponent(c)
 const short = (pk: string) => (pk === me() ? 'You' : displayName(pk).split(' ')[0])
@@ -247,7 +248,7 @@ export function dmTodoFeed(conv: Conv): { at: number; key: string; node: JSX.Ele
       : h.what === 'claim' && h.who !== t.author ? <>{name} took <b>{t.title}</b></>
       : h.what === 'assign' && h.text && h.at > t.at + 60 ? <>{name} gave <b>{t.title}</b> to {h.text === me() ? 'you' : displayName(h.text)}</>
       : null
-    if (what) out.push({ at: h.at, key: `${t.id}-${h.what}-${h.at}-${h.who}`, node: <div className={'dmt-line' + (h.what === 'working' && working(t) ? ' now' : '')}><span>{what}</span>{h.what === 'working' && working(t) && <span className="dmt-now">NOW</span>}<time>{fmtTime(h.at)}</time></div> })
+    if (what) out.push({ at: h.at, key: `${t.id}-${h.what}-${h.at}-${h.who}`, node: <div className={'dmt-line' + (h.what === 'working' && working(t) ? ' now' : '')}><TodoStateIcon state={h.what === 'done' ? 'done' : h.what === 'working' ? 'on' : 'open'} /><span>{what}</span>{h.what === 'working' && working(t) && <span className="dmt-now">NOW</span>}<time>{fmtTime(h.at)}</time></div> })
   }
   return out
 }
@@ -256,7 +257,7 @@ function FoldedLine({ who, tasks }: { who: string; tasks: Task[] }) {
   const [open, setOpen] = useState(false)
   return (
     <div className="dmt-line fold">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '⌄' : '›'} {who === me() ? 'You' : displayName(who)} made {tasks.length} to-dos</button><time>{fmtTime(tasks[0].at)}</time>
+      <TodoStateIcon state="open" /><button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '⌄' : '›'} {who === me() ? 'You' : displayName(who)} made {tasks.length} to-dos</button><time>{fmtTime(tasks[0].at)}</time>
       {open && <ul>{tasks.map((t) => <li key={t.id}>{t.title}</li>)}</ul>}
     </div>
   )
@@ -268,7 +269,7 @@ function DmTodoCard({ conv, t }: { conv: Conv; t: Task }) {
   const due = (t as Task & { due?: number }).due
   return (
     <div className="dmt-made">
-      <div className="dmt-line"><span>{t.author === me() ? 'You' : displayName(t.author)} made a to-do</span><time>{fmtTime(t.at)}</time></div>
+      <div className="dmt-line"><TodoStateIcon state="open" /><span>{t.author === me() ? 'You' : displayName(t.author)} made a to-do</span><time>{fmtTime(t.at)}</time></div>
       <div className={'ptodo' + (t.done ? ' done' : '') + (t.pending ? ' pending' : '')}>
         <Btn className={'check' + (t.done ? ' on' : '')} aria-label={t.done ? `Mark “${t.title}” as not done` : `Mark “${t.title}” as done`} aria-pressed={t.done} onClick={toggle}>{t.done ? '✓' : ''}</Btn>
         <span className="t"><b>{t.title}</b><small>{stateLine(t)}{due ? ` · due ${new Date(due * 1000).toLocaleDateString(undefined, { weekday: 'short' })}` : ''}</small></span>

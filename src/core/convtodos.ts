@@ -76,5 +76,13 @@ export function silentCopy(r: { pubkey: string; kind: number; tags: string[][] }
   return true
 }
 
+/** Whether the copy of R (any rumor of a people conversation, sent by ME) to RECIPIENT goes silent:
+ *  my own copy always; a to-do's (2100–2103) every copy but an assignment's to someone else (§30b); any
+ *  other kind (a message) only mine. What dm.ts puts on each outer copy. */
+export function copyIsSilent(r: { pubkey: string; kind: number; tags: string[][] }, recipient: string, me: string): boolean {
+  if (recipient === me) return true
+  return r.kind >= TODO && r.kind <= TODO_COMMENT && silentCopy(r, recipient)
+}
+
 /** The tags of a to-do rumor in the conversation of PEOPLE: p = every participant, then the rest. */
 export const convTags = (people: string[], more: string[][] = []) => [...[...new Set(people)].sort().map((p) => ['p', p]), ...more]

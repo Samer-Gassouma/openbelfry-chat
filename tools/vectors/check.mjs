@@ -568,6 +568,13 @@ console.log(bad ? `vectors: ${bad} failed` : 'vectors: all ok')
   }
   for (const d of v.drop.cases) check(`dm-todos drop: ${d.why}`, C.dropWhy(d.rumor, v.drop.people) !== null)
   for (const sc of v.silent.cases) check(`dm-todos silent: ${sc.name}`, Object.entries(sc.copies).every(([p, want]) => C.silentCopy(sc.rumor, p) === want))
+  // what goes on each outer copy when this device sends it (dm.ts silentFor = copyIsSilent with me = the sender):
+  // the sender's copy always silent, the others as the vector says; a message (kind 14) with the same tags: only the sender's
+  for (const sc of v.silent.cases) {
+    const me = sc.rumor.pubkey
+    check(`dm-todos outer copies: ${sc.name}`, Object.entries(sc.copies).every(([p, want]) => C.copyIsSilent(sc.rumor, p, me) === (p === me ? true : want)) && C.copyIsSilent(sc.rumor, me, me), Object.fromEntries(Object.keys(sc.copies).map((p) => [p.slice(0, 6), C.copyIsSilent(sc.rumor, p, me)])))
+    check(`dm-todos outer copies, a message instead: ${sc.name}`, Object.keys(sc.copies).every((p) => C.copyIsSilent({ ...sc.rumor, kind: 14 }, p, me) === (p === me)))
+  }
   console.log('dm-todos.json sha256 ' + createHash('sha256').update(readFileSync(f)).digest('hex'))
   // personal-todos.json: the conversation of one (people = [me]) gives the same
   const pv = JSON.parse(readFileSync(path.join(root, 'vectors/personal-todos.json'), 'utf8'))

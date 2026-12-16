@@ -14,7 +14,7 @@ import { calendar, displayName, eventLink, proposals, reactions, tasklist, type 
 import { me } from '../core/sync'
 import { Avatar, fmtTime, go } from './common'
 import { EmojiSheet, ReactionChips, type Chip } from './Reactions'
-import { ChevronRightIcon, ReplyIcon, SmilePlusIcon, TodoIcon } from './icons'
+import { ChevronRightIcon, ReplyIcon, SmilePlusIcon } from './icons'
 
 const first = (pk: string) => { const n = displayName(pk); return n.endsWith('’s agent') || n.endsWith("'s agent") ? n : n.split(' ')[0] }
 const chipsOf = (rx: Reaction[]): Chip[] => rx.map((r) => ({ emoji: r.emoji, who: r.at, mine: !!r.mine }))
@@ -41,7 +41,18 @@ export function runWords(a: Activity, n: number): React.ReactNode {
   return <>{x}<b className="n">{b}</b>{y}</>
 }
 
-const Ico = ({ a }: { a: Activity }) => <span className={'act-ico ' + a.verb} aria-hidden="true">{'todo' in a.item ? <TodoIcon /> : 'event' in a.item ? '📅' : '🗳'}</span>
+/** A to-do step's state (channels/activity-folded): an empty ring when made (or given, taken), a green
+ *  tick when done, an orange part-ring while someone is on it. One icon for channels and conversations. */
+export function TodoStateIcon({ state }: { state: 'open' | 'done' | 'on' }) {
+  return (
+    <svg viewBox="0 0 18 18" className={'todo-st ' + state} aria-hidden="true">
+      {state === 'done' ? <><circle cx="9" cy="9" r="8" /><path d="m5.5 9.2 2.4 2.4 4.6-5" /></>
+        : state === 'on' ? <><circle cx="9" cy="9" r="7" className="bg" /><circle cx="9" cy="9" r="7" className="arc" strokeDasharray="26 44" /></>
+        : <circle cx="9" cy="9" r="7" />}
+    </svg>
+  )
+}
+const Ico = ({ a }: { a: Activity }) => <span className={'act-ico ' + a.verb} aria-hidden="true">{'todo' in a.item ? <TodoStateIcon state={a.verb === 'done' ? 'done' : 'open'} /> : 'event' in a.item ? '📅' : '🗳'}</span>
 
 /** One activity line. ONREPLY: the channel's composer with an @mention of its author (no thread). */
 export function ActivityLine({ a, groupId, onReply, inRun = false, disabled = false }: { a: Activity; groupId: string; onReply: (pk: string) => void; inRun?: boolean; disabled?: boolean }) {

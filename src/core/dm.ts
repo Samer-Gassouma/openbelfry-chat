@@ -1,5 +1,5 @@
 import { guestInfo } from './auth'
-import { convTodos, convTags, dropWhy, silentCopy, type ConvTodo, type TodoRumor } from './convtodos'
+import { convTodos, convTags, copyIsSilent, dropWhy, type ConvTodo, type TodoRumor } from './convtodos'
 import { outsidePeople, readReceiptsOff } from './settings'
 import { asReceiptCopy, hideWaitingCopy, privReceiptTags } from './receiptscore'
 const outerTags = (tags: string[][], receipt: boolean) => (receipt ? asReceiptCopy(tags) : tags)
@@ -737,7 +737,7 @@ const backdate = () => Math.floor(Date.now() / 1000) - Math.floor(Math.random() 
 
 /** which copies of RUMOR go silent (no push): mine; for a conversation's to-do (§30b) every copy but
  *  the one an assignment gives to someone else (convtodos.silentCopy) */
-const silentFor = (rumor: { pubkey: string; kind: number; tags: string[][] }) => (p: string) => p === me() || (rumor.kind >= 2100 && rumor.kind <= 2103 && silentCopy(rumor, p))
+const silentFor = (rumor: { pubkey: string; kind: number; tags: string[][] }) => (p: string) => copyIsSilent(rumor, p, me())
 async function giftWrap(rumor: NostrEvent, to: string, receipt = false): Promise<NostrEvent> {
   const s = currentSigner()!
   const seal = await s.sign({ kind: 13, created_at: backdate(), tags: [], content: await s.encrypt(to, JSON.stringify(rumor)) })

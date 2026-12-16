@@ -3029,3 +3029,9 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .dmt-pick-row small { color: var(--muted); font-size: 13px; }
 .dmt-nobody { width: 28px; height: 28px; border-radius: 50%; background: var(--soft, #eee); display: grid; place-items: center; }
 .dmt-notes p { margin: 6px 0; font-size: 14px; }
+/* a to-do step's state icon (channels/activity-folded), channels and conversations alike */
+.todo-st { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.6; }
+.todo-st.done circle { fill: var(--ok, #16a34a); stroke: var(--ok, #16a34a); }
+.todo-st.done path { stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.todo-st.on .bg { stroke: color-mix(in srgb, #f59e0b 30%, transparent); }
+.todo-st.on .arc { stroke: #f59e0b; stroke-width: 2.2; transform: rotate(-90deg); transform-origin: 50% 50%; stroke-linecap: round; }
