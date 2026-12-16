@@ -29,7 +29,7 @@ import { Avatar, back, fmtDay, go, Lightbox, openProfile, Sheet, Btn, Form, useM
 import { Conversation, useCommunityName } from './Chat'
 import { FollowButton } from './Follow'
 import { Markdown } from './markdown'
-import { CalendarIcon, CheckCircleIcon, ExternalIcon, CloseIcon, CopyIcon, QrIcon, DocIcon, GlobeIcon, LinkIcon, MoreIcon, PencilIcon, PeopleIcon, TrashIcon, ChevronDownIcon, ChevronUpIcon, ChevronRightIcon, ImageIcon, MessageIcon, PersonPlusIcon, PinIcon, ScanIcon, TicketIcon } from './icons'
+import { ShareIcon, CheckIcon, CalendarIcon, CheckCircleIcon, ExternalIcon, CloseIcon, CopyIcon, QrIcon, DocIcon, GlobeIcon, LinkIcon, MoreIcon, PencilIcon, PeopleIcon, TrashIcon, ChevronDownIcon, ChevronUpIcon, ChevronRightIcon, ImageIcon, MessageIcon, PersonPlusIcon, PinIcon, ScanIcon, TicketIcon } from './icons'
 import { EventFormSheet, DateChip, when, LABEL, severalDays, spanWords } from './Calendar'
 import { addByName, attendance, checkIn, handOver, mayRemove, removeFromMeeting, removedFromMeeting } from '../core/meetings'
 import { guestJoins } from '../core/model'
@@ -113,6 +113,7 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
   // the belfry's me.host when it answered (EV-14: creator and co-hosts only); accepted here = a host at once
   const host = answeredHere(e.d) === 'accepted' || (v ? v.host : isHost(e))
   const [copied, setCopied] = useState(false)
+  const copyT = useRef<ReturnType<typeof setTimeout>>()
   const nowS = useNow(30_000)
   const g = group(e.groupId)
   const plain = tks.length === 1 && tks[0].implicit
@@ -265,9 +266,14 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
                 {joinNow && e.links[0] && <a className="btn small evr-join" href={e.links[0]} target="_blank" rel="noopener noreferrer">Join</a>}</div>}
               {e.website && <div className="evr"><span className="evr-t"><b>Event website</b><small>{e.website.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, '')}</small></span>
                 <a className="icon-btn evr-ic" href={e.website} target="_blank" rel="noopener noreferrer" aria-label="Open the event website"><ExternalIcon /></a></div>}
-              <div className="evr"><span className="evr-t"><b>Our page</b><small>{eventUrl(e).replace(/^https:\/\//, '')}</small></span>
-                <button className="icon-btn evr-ic" aria-label={copied ? 'Copied' : 'Copy the link'} onClick={() => { void navigator.clipboard?.writeText(eventUrl(e)); setCopied(true); setTimeout(() => setCopied(false), 1500) }}>{copied ? <span className="evr-copied">Copied</span> : <CopyIcon />}</button>
-                <button className="icon-btn evr-ic" aria-label="Show the link as a QR code" onClick={() => setSheet('qr')}><QrIcon /></button></div>
+              {/* the address row (Xavier 16 Dec; events/event-full-top, meeting-full, meeting-full-started): one grey line, cut with …, then Copy · Share · QR */}
+              <div className="evr evr-page"><span className="evr-t"><b>Our page</b></span>
+                <div className="ev-addr"><span className="ev-addr-t" title={eventUrl(e)}>{eventUrl(e).replace(/^https?:\/\//, '')}</span>
+                  {copied && <span className="ev-addr-ok" aria-live="polite">Copied</span>}
+                  <button className={'ev-addr-b' + (copied ? ' ok' : '')} aria-label="Copy link" onClick={() => { void copyText(eventUrl(e)); setCopied(true); clearTimeout(copyT.current); copyT.current = setTimeout(() => setCopied(false), 2000) }}>{copied ? <CheckIcon /> : <CopyIcon />}</button>
+                  <button className="ev-addr-b" aria-label="Share" onClick={async () => { const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> }; if (nav.share) { try { await nav.share({ title: e.title, url: eventUrl(e) }) } catch { /* cancelled */ } } else { await copyText(eventUrl(e)); setCopied(true); clearTimeout(copyT.current); copyT.current = setTimeout(() => setCopied(false), 2000) } }}><ShareIcon /></button>
+                  <button className="ev-addr-b" aria-label="QR code" onClick={() => setSheet('qr')}><QrIcon /></button>
+                </div></div>
             </div>
             {!inside && e.description && level === 1 && <Markdown className="ev-about evh-teaser" text={e.description} />}
             {level === 2 && <>

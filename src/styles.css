@@ -2978,3 +2978,12 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .ap-foot.over .ap-count { color: var(--danger, #d33); }
 .ap-acts { justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .ap-screen .topbar h1 { flex: 1; }
+
+/* the event's address row (Xavier 16 Dec): one grey line, cut with …, three small round icons */
+.evr-page { flex-direction: column; align-items: stretch; gap: 6px; }
+.ev-addr { display: flex; align-items: center; gap: 6px; background: var(--soft, #f2f2f2); border-radius: 12px; padding: 4px 4px 4px 12px; min-width: 0; }
+.ev-addr-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 14px; }
+.ev-addr-ok { color: var(--ok, #1a7f37); font-size: 13px; flex: none; }
+.ev-addr-b { flex: none; width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--bg, #fff); color: inherit; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.ev-addr-b svg { width: 16px; height: 16px; }
+.ev-addr-b.ok { color: var(--ok, #1a7f37); }
