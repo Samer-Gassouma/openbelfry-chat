@@ -16,7 +16,7 @@ const key = (b) => getPublicKey(new Uint8Array(32).fill(b))
 const me = key(1), b = key(2), c = key(3), x = key(4) // x: someone outside every conversation
 const T0 = 1797400000
 const rumor = (pubkey, at, kind, tags, content = '') => { const r = { pubkey, created_at: at, kind, tags, content }; return { ...r, id: getEventHash(r) } }
-const after = (todos, id) => { const t = todos.find((y) => y.id === id); return t ? { title: t.title, done: t.done, assignee: t.assignee, comments: t.comments.length } : null }
+const after = (todos, id) => { const t = todos.find((y) => y.id === id); return t ? { title: t.title, done: t.done, assignee: t.assignee, comments: t.comments.length, ...(t.due !== undefined ? { due: t.due } : {}) } : null }
 
 /** a conversation's steps: each rumor, then the to-do's state and the header's state after it */
 function steps(people, list) {
@@ -46,6 +46,8 @@ const one = steps(P1, [
 const P3 = [me, b, c]
 const t2 = rumor(c, T0 + 1000, 2100, C.convTags(P3), 'Bring the projector')
 const t3 = rumor(me, T0 + 1010, 2100, C.convTags(P3), 'Print the badges')
+const t4 = rumor(b, T0 + 1400, 2100, C.convTags(P3, [['due', String(T0 + 7 * 86400)]]), 'Send the invoices')
+const t5 = rumor(c, T0 + 1500, 2100, C.convTags(P3, [['due', 'friday']]), 'Water the plants')
 const group = steps(P3, [
   ['c adds a to-do', t2, t2.id],
   ['me adds another', t3, t3.id],
@@ -54,6 +56,8 @@ const group = steps(P3, [
   ['b unassigns b: not the assignee any more, nothing changes', rumor(b, T0 + 1180, 2101, C.convTags(P3, [['e', t2.id], ['action', 'unassign'], ['to', b]])), t2.id],
   ['me unassigns c', rumor(me, T0 + 1240, 2101, C.convTags(P3, [['e', t2.id], ['action', 'unassign'], ['to', c]])), t2.id],
   ['b marks the second done', rumor(b, T0 + 1300, 2101, C.convTags(P3, [['e', t3.id], ['action', 'done']])), t3.id],
+  ['b adds a to-do with a due date', t4, t4.id],
+  ['a due tag that isn’t a number: the to-do is kept, without a due date', t5, t5.id],
 ])
 
 // ---- dropped (in the group conversation me, b, c) ---------------------------------------------------
@@ -81,7 +85,7 @@ const silent = [
 ].map(([name, r, to]) => ({ name, rumor: r, copies: Object.fromEntries(to.map((p) => [p, C.silentCopy(r, p)])) }))
 
 const doc = {
-  about: 'To-dos in any private conversation (open-belfry/server CH-103, docs/encrypted.md §30b), extending personal-todos.json (a conversation of one). Written by belfry-webapp 2026-12-16 from src/core/convtodos.ts for web, iPhone and Android. The usual 2100 (content = title) / 2101 (e, action = claim | unclaim | working | idle | done | undone | assign | unassign | delete) / 2103 (e, content = comment) as RUMORS of a people conversation (format 3: one 8572 copy per person), p = every participant of the conversation (exactly that set), no h, no t. assign / unassign carry ["to", <account>]: exactly one, a participant. A rumor is dropped when its author is not a participant, its p are not exactly the conversation’s people, it has h or t, its to is missing, repeated or outside, its action is unknown, or its title or comment is empty. Kept rumors apply in date order (the same second: by id): any participant adds, claims, assigns, unassigns and updates; claim = the claimer becomes the assignee; unclaim / unassign only clear the assignee when it is that person; only the author deletes (a delete by anyone else changes nothing). header = {open, assigned (of the open), done}. Outer ["silent","1"] on every copy except the copy to the person an assign gives the to-do to, when that person is not its sender. Keys: me = pubkey of 32 bytes of 0x01 (as personal-todos.json), b = 0x02…, c = 0x03…, x = 0x04… (outside). Ids are NIP-01 hashes of the rumor (no sig). drop = null means kept; a dropped rumor’s drop is a reason in words for people, apps compare only kept (null) or dropped (non-null).',
+  about: 'To-dos in any private conversation (open-belfry/server CH-103, docs/encrypted.md §30b), extending personal-todos.json (a conversation of one). Written by belfry-webapp 2026-12-16 from src/core/convtodos.ts for web, iPhone and Android. The usual 2100 (content = title) / 2101 (e, action = claim | unclaim | working | idle | done | undone | assign | unassign | delete) / 2103 (e, content = comment) as RUMORS of a people conversation (format 3: one 8572 copy per person), p = every participant of the conversation (exactly that set), no h, no t. assign / unassign carry ["to", <account>]: exactly one, a participant. A rumor is dropped when its author is not a participant, its p are not exactly the conversation’s people, it has h or t, its to is missing, repeated or outside, its action is unknown, or its title or comment is empty. Kept rumors apply in date order (the same second: by id): any participant adds, claims, assigns, unassigns and updates; claim = the claimer becomes the assignee; unclaim / unassign only clear the assignee when it is that person; only the author deletes (a delete by anyone else changes nothing). header = {open, assigned (of the open), done}. A 2100 may carry ["due", <unix seconds>] as on a channel’s to-do: one tag of digits gives the to-do its due date (shown in after as due, absent when none); anything else is ignored and the to-do kept. Outer ["silent","1"] on every copy except the copy to the person an assign gives the to-do to, when that person is not its sender. Keys: me = pubkey of 32 bytes of 0x01 (as personal-todos.json), b = 0x02…, c = 0x03…, x = 0x04… (outside). Ids are NIP-01 hashes of the rumor (no sig). drop = null means kept; a dropped rumor’s drop is a reason in words for people, apps compare only kept (null) or dropped (non-null).',
   keys: { me, b, c, x },
   one_to_one: { people: P1, steps: one },
   group: { people: P3, steps: group },

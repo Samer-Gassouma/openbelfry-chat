@@ -8,7 +8,7 @@ const HEX = /^[0-9a-f]{64}$/
 const ACTIONS = new Set(['claim', 'unclaim', 'working', 'idle', 'done', 'undone', 'assign', 'unassign', 'delete'])
 
 export interface TodoRumor { id: string; pubkey: string; created_at: number; kind: number; tags: string[][]; content: string }
-export interface ConvTodo { id: string; title: string; author: string; at: number; done: boolean; assignee: string | null; comments: { author: string; text: string; at: number }[] }
+export interface ConvTodo { id: string; title: string; author: string; at: number; done: boolean; assignee: string | null; comments: { author: string; text: string; at: number }[]; /** the 2100's ["due", <unix seconds>], when it has one valid tag */ due?: number }
 
 const vals = (r: { tags: string[][] }, k: string) => r.tags.filter((t) => t[0] === k).map((t) => t[1])
 const one = (r: { tags: string[][] }, k: string) => { const v = vals(r, k); return v.length === 1 ? v[0] : undefined }
@@ -42,7 +42,12 @@ export function convTodos(rumors: TodoRumor[], people: string[]): ConvTodo[] {
   const kept = rumors.filter((r) => dropWhy(r, people) === null).sort((a, b) => a.created_at - b.created_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   const todos = new Map<string, ConvTodo>()
   for (const r of kept) {
-    if (r.kind === TODO) { if (!todos.has(r.id)) todos.set(r.id, { id: r.id, title: r.content.trim().slice(0, 300), author: r.pubkey, at: r.created_at, done: false, assignee: null, comments: [] }); continue }
+    if (r.kind === TODO) {
+      if (todos.has(r.id)) continue
+      const d = one(r, 'due') // a due date as on a channel's to-do: one tag of unix seconds, else none (the to-do is kept)
+      todos.set(r.id, { id: r.id, title: r.content.trim().slice(0, 300), author: r.pubkey, at: r.created_at, done: false, assignee: null, comments: [], ...(d && /^[1-9][0-9]{0,11}$/.test(d) ? { due: Number(d) } : {}) })
+      continue
+    }
     const t = todos.get(one(r, 'e')!)
     if (!t) continue
     if (r.kind === TODO_COMMENT) { t.comments.push({ author: r.pubkey, text: r.content.slice(0, 2000), at: r.created_at }); continue }
