@@ -28,7 +28,7 @@ import { kvDel } from '../core/db'
 import { Avatar, back, fmtDay, go, Lightbox, openProfile, Sheet, Btn, Form, useMediaUrl, useNow } from './common'
 import { Conversation, useCommunityName } from './Chat'
 import { AnswerSheet, AskingRows, HostApplication, MyApplication, QuestionsForm, WithdrawSheet } from './Applications'
-import { applyThreaded, askedFor, hostsList, myAnswers, myRecord, sendAnswers, forgetRecord, type AppRecord } from '../core/applications'
+import { applyThreaded, askedFor, ensureHostsGroup, hostsList, myAnswers, myRecord, sendAnswers, forgetRecord, type AppRecord } from '../core/applications'
 import { threadedApplications } from '../core/access'
 import { FollowButton } from './Follow'
 import { Markdown } from './markdown'
@@ -120,6 +120,8 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
   }, [link])
   // the belfry's me.host when it answered (EV-14: creator and co-hosts only); accepted here = a host at once
   const host = answeredHere(e.d) === 'accepted' || (v ? v.host : isHost(e))
+  // §5 "The first key": a host's app asks for the hosts group (its device then makes key n = 1)
+  useEffect(() => { if (threaded && host && e.isNew) ensureHostsGroup(e.d) }, [threaded, host, e.d, e.isNew])
   const [copied, setCopied] = useState(false)
   const copyT = useRef<ReturnType<typeof setTimeout>>()
   const nowS = useNow(30_000)

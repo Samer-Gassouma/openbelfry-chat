@@ -101,6 +101,27 @@ export function askedFor(e: Parameters<typeof eventForm>[0] & { coord?: string }
 }
 export { unanswered }
 
+// ---- the hosts (§5 "The first key") -------------------------------------------------------------------
+
+const hostsGroups = new Set<string>() // event d asked this session
+/** A host's app, opening (or having just made or saved) event D on a threaded belfry: ask the belfry for the
+ *  hosts group (POST /events/<d>/hosts-group, §9). Its 39002 then reaches this device and threads.ts makes
+ *  key n = 1 at once (rotate: no key yet), so the first applicant's answers aren't held. Once per event and
+ *  device (kv); a failure asks again on the next open. */
+export function ensureHostsGroup(d: string) {
+  if (!d || isLocalOnly() || !me() || hostsGroups.has(d)) return
+  hostsGroups.add(d)
+  void (async () => {
+    if (await kvGet<string>('hosts-group:' + d)) return
+    try {
+      const r = await signedFetch(`${BELFRY.api}/events/${encodeURIComponent(d)}/hosts-group`, 'POST', { client_id: 'hg-' + d })
+      if (!r.ok) { hostsGroups.delete(d); return }
+      const j = await r.json() as { group?: unknown }
+      if (typeof j.group === 'string' && j.group.startsWith('pod-hosts-')) await kvSet('hosts-group:' + d, j.group)
+    } catch { hostsGroups.delete(d) }
+  })()
+}
+
 // ---- the participant ------------------------------------------------------------------------------
 
 const records = new Map<string, { at: number; r: AppRecord | null }>() // link → my record
