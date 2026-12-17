@@ -18,10 +18,12 @@ import { plainError } from '../core/net'
 import { isTownChannel } from './Places'
 import { DESCRIPTION_MAX, type TodoEdit } from '../core/convtodos'
 import { Avatar, Btn, ConfirmSheet, Sheet, back, fmtTime, go, useNow } from './common'
-import { ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, MoreIcon, PencilIcon, PlusIcon, TodoIcon, TrashIcon } from './icons'
+import { ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, LinkIcon, MoreIcon, PencilIcon, PlusIcon, TodoIcon, TrashIcon } from './icons'
 import { TodoStateIcon } from './Activity'
 import { AttachSheet, DmRecordSheet } from './DmFiles'
 import { dmTasks } from './DmTodos'
+import { ArrowIcon, MoveColumn, MovedBar, MovedFoot, MovedHere } from './TodoMove'
+import { movingTo } from '../core/todomove'
 
 type T = Task & { due?: number; files?: string[][]; edits?: TodoEdit[]; description?: string }
 const enc = encodeURIComponent
@@ -202,7 +204,8 @@ export function ConvTodosColumn({ conv, todo }: { conv: Conv; todo?: string }) {
   const [sel, setSel] = useState<string | null>(null) // a face (pubkey) or 'nobody'
   const tasks = dmTasks(conv) as T[]
   const listPath = 'dm/' + enc(conv) + '/todos'
-  if (todo) { const t = tasks.find((x) => x.id === todo); if (t) return <TodoScreen conv={conv} t={t} onBack={() => back(listPath)} /> }
+  // CH-109: a to-do moved away is out of the list; its own screen still opens (a link, the feed)
+  if (todo) { const t = (dmTasks(conv, true) as T[]).find((x) => x.id === todo); if (t) return <TodoScreen key={t.id} conv={conv} t={t} onBack={() => back(listPath)} /> }
   const people = [me(), ...peers(conv)]
   const shown = sel === 'nobody' ? tasks.filter((t) => !t.done && !t.assignee) : sel ? tasks.filter((t) => (t.done ? (doneBy(t)?.who ?? t.assignee) === sel : t.assignee === sel)) : tasks
   const many = people.length > 5
@@ -395,6 +398,10 @@ function TodoScreen({ conv, t, onBack }: { conv: Conv; t: T; onBack: () => void 
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
   const [recording, setRecording] = useState(false)
+  const [moving, setMoving] = useState(false)
+  const [copied, setCopied] = useState(false)
+  /** CH-109: moved away (or on its way): readable, nothing more */
+  const ro = !!t.moved || !!movingTo(t.id)
   const files = t.files ?? []
   const pics = files.filter(isImage), others = files.filter((m) => !isImage(m))
   const act = (action: string, more2: string[][] = []) => sendConvTodo(conv, 2101, [['e', t.id], ['action', action], ...more2])
@@ -422,54 +429,61 @@ function TodoScreen({ conv, t, onBack }: { conv: Conv; t: T; onBack: () => void 
       : h.what === 'unassign' || h.what === 'unclaim' ? 'left it to nobody' : h.what === 'working' ? 'started it' : h.what === 'done' ? 'marked it done' : h.what === 'undone' ? 'opened it again' : null
     if (w) feed.push({ at: h.at, key: `h${h.at}${h.what}${h.who}`, node: <div className="tc-ev"><TodoStateIcon state={h.what === 'done' ? 'done' : h.what === 'working' ? 'on' : 'open'} /><span><b>{name(h.who)} {w}</b><small>{when(h.at)}</small></span></div> })
   }
-  if (!t.history.some((h) => h.what === 'created')) feed.push({ at: t.at, key: 'made', node: <div className="tc-ev"><TodoStateIcon state="open" /><span><b>{name(t.author)} made it</b><small>{when(t.at)}</small></span></div> })
+  if (t.movedFrom) { const i = feed.findIndex((x) => x.key.startsWith(`h${t.at}created`)); if (i >= 0) feed.splice(i, 1) }
+  else if (!t.history.some((h) => h.what === 'created')) feed.push({ at: t.at, key: 'made', node: <div className="tc-ev"><TodoStateIcon state="open" /><span><b>{name(t.author)} made it</b><small>{when(t.at)}</small></span></div> })
   for (const { e, before, after } of vs) for (const w of editWords(e, before, after)) feed.push({ at: e.at, key: `e${e.at}${e.who}${w}`, node: <div className="tc-ev edit"><PencilIcon /><span><b>{name(e.who)} {w}</b><small>{when(e.at)}</small></span></div> })
   t.comments.forEach((c, i) => feed.push({ at: c.at, key: 'c' + i, node: <div className="tc-cm"><Avatar pubkey={c.author} size={28} /><span><b>{name(c.author)}</b><small>{when(c.at)}</small><p>{c.text}</p></span></div> }))
   feed.sort((a, b) => a.at - b.at)
   const place = peers(conv).length > 1 ? convName(conv) : `DM with ${displayName(peers(conv)[0] ?? '')}`
+  if (moving && !ro) return <MoveColumn from={{ k: 'conv', conv }} t={t} onBack={() => setMoving(false)} onMoved={(path) => { setMoving(false); if (path) go(path) }} />
   return (
     <div className="screen tcol tc-todo" aria-label="To-do">
       <Bar title="To-do" sub={place} onClose={onBack} label="Back to the to-dos"
-        right={<button className="icon-btn" aria-label="More" aria-expanded={more} onClick={() => setMore(!more)}><MoreIcon /></button>} />
-      {more && <div className="tc-menu" role="menu">
-        {t.author === me() ? <button role="menuitem" className="danger" onClick={() => { setMore(false); setDeleting(true) }}><TrashIcon /> Delete the to-do</button>
-          : <p className="hint">Only {displayName(t.author)}, who made it, can delete it.</p>}
+        right={ro ? <span className="icon-btn" aria-hidden="true" /> : <button className="icon-btn" aria-label="More" aria-expanded={more} onClick={() => setMore(!more)}><MoreIcon /></button>} />
+      {more && !ro && <div className="tc-menu" role="menu">
+        <button role="menuitem" onClick={() => { setMore(false); setMoving(true) }}><ArrowIcon /> Move to…</button>
+        <button role="menuitem" onClick={() => { void navigator.clipboard?.writeText(`${location.origin}${location.pathname}#/dm/${enc(conv)}/todos/${enc(t.id)}`).then(() => { setCopied(true); setTimeout(() => { setCopied(false); setMore(false) }, 1200) }, () => setMore(false)) }}><LinkIcon /> {copied ? 'Link copied' : 'Copy link'}</button>
+        {t.author === me() && <button role="menuitem" className="danger" onClick={() => { setMore(false); setDeleting(true) }}><TrashIcon /> Delete</button>}
       </div>}
       <div className="scroll tc-sc">
         <div className="tc-t1">
-          <Btn className={'tc-check' + (t.done ? ' on' : '')} aria-label={t.done ? `Mark “${t.title}” as not done` : `Mark “${t.title}” as done`} aria-pressed={t.done} onClick={() => act(t.done ? 'undone' : 'done')}>
+          {ro ? <span className={'tc-check' + (t.done ? ' on' : '')}><TodoStateIcon state={t.done ? 'done' : working(t) ? 'on' : 'open'} /></span>
+            : <Btn className={'tc-check' + (t.done ? ' on' : '')} aria-label={t.done ? `Mark “${t.title}” as not done` : `Mark “${t.title}” as done`} aria-pressed={t.done} onClick={() => act(t.done ? 'undone' : 'done')}>
             <TodoStateIcon state={t.done ? 'done' : working(t) ? 'on' : 'open'} />
-          </Btn>
-          {editing !== 'title' && <button type="button" className="tc-title" aria-label={`Rename “${t.title}”`} onClick={() => setEditing('title')}><h2>{t.title}</h2></button>}
+          </Btn>}
+          {ro ? <div className="tc-title"><h2>{t.title}</h2></div> : editing !== 'title' && <button type="button" className="tc-title" aria-label={`Rename “${t.title}”`} onClick={() => setEditing('title')}><h2>{t.title}</h2></button>}
         </div>
-        {editing === 'title' && <InPlace label="Title" value={t.title} max={300} single onCancel={() => setEditing('')} onSave={async (v) => { if (v && v !== t.title) await edit({ title: v }); setEditing('') }} />}
-        <button type="button" className={'tc-sum' + (open ? ' in' : '')} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <MovedBar t={t} />
+        {editing === 'title' && !ro && <InPlace label="Title" value={t.title} max={300} single onCancel={() => setEditing('')} onSave={async (v) => { if (v && v !== t.title) await edit({ title: v }); setEditing('') }} />}
+        {ro ? <div className="tc-sum">{t.assignee ? <Avatar pubkey={t.assignee} size={22} /> : <span className="mav none" />}<span>{sumLine}</span></div>
+          : <button type="button" className={'tc-sum' + (open ? ' in' : '')} aria-expanded={open} onClick={() => setOpen(!open)}>
           {t.assignee ? <Avatar pubkey={t.assignee} size={22} /> : <span className="mav none" />}<span>{sumLine}</span>{open ? <ChevronUpIcon /> : <ChevronDownIcon />}
-        </button>
-        {open && <div className="tc-kv">
+        </button>}
+        {open && !ro && <div className="tc-kv">
           <button type="button" onClick={() => setSheet('status')}><span>Status</span><b>{status}</b><ChevronRightIcon /></button>
           <button type="button" onClick={() => setSheet('who')}><span>On it</span><b>{t.assignee ? <><Avatar pubkey={t.assignee} size={20} />{displayName(t.assignee)}</> : 'Nobody yet'}</b><ChevronRightIcon /></button>
           <button type="button" onClick={() => setSheet('due')}><span>Due</span><b>{t.due ? dueLong(t.due) : 'No due date'}</b><ChevronRightIcon /></button>
-          <div className="ro"><span>In</span><b>{place}</b></div>
+          <button type="button" onClick={() => setMoving(true)}><span>In</span><b>{place}</b><ChevronRightIcon /></button>
         </div>}
         {/* CH-108 (todo-column/todo-desc-edit): anyone who may do it edits it in place */}
-        {editing === 'description' ? <InPlace label="Description" value={t.description ?? ''} max={DESCRIPTION_MAX} onCancel={() => setEditing('')} onSave={async (v) => { if (v !== (t.description ?? '')) await edit({ description: v }); setEditing('') }} />
+        {ro ? (t.description ? <div className="tc-desc"><span>{t.description}</span></div> : null)
+          : editing === 'description' ? <InPlace label="Description" value={t.description ?? ''} max={DESCRIPTION_MAX} onCancel={() => setEditing('')} onSave={async (v) => { if (v !== (t.description ?? '')) await edit({ description: v }); setEditing('') }} />
           : t.description ? <button type="button" className="tc-desc" aria-label="Edit the description" onClick={() => setEditing('description')}><span>{t.description}</span><PencilIcon /></button>
           : <button type="button" className="tc-desc ph" onClick={() => setEditing('description')}><PencilIcon /> Add a description</button>}
         {pics.length > 0 && <div className="tc-grid">
           {pics.map((m, i) => <Pic key={imetaFields(m).url} imeta={m} onClick={() => setViewing(i)} label={`Open picture ${i + 1} of ${pics.length}`} />)}
-          <button type="button" className="tc-pic tc-add" onClick={() => setSheet('add')} aria-label="Add a picture or a file"><PlusIcon /><span>Add</span></button>
+          {!ro && <button type="button" className="tc-pic tc-add" onClick={() => setSheet('add')} aria-label="Add a picture or a file"><PlusIcon /><span>Add</span></button>}
         </div>}
         {others.map((m) => { const f = imetaFields(m); const nm = f.alt || 'File'; return (
           <div key={f.url} className="tc-file"><span className="tfi">{(nm.split('.').pop() || 'file').slice(0, 4).toUpperCase()}</span>
             <span className="tfn"><b>{nm}</b><span>{(f.m ?? '').split('/').pop()?.toUpperCase()}{f.size ? ` · ${Math.max(1, Math.round(Number(f.size) / 1000))} KB` : ''}</span></span>
-            <button type="button" className="icon-btn" aria-label={`More for ${nm}`} onClick={() => setFileMenu(m)}><MoreIcon /></button></div>) })}
-        {!pics.length && <button type="button" className="tc-ph" onClick={() => setSheet('add')}><PlusIcon /> Add a picture or a file</button>}
+            {!ro && <button type="button" className="icon-btn" aria-label={`More for ${nm}`} onClick={() => setFileMenu(m)}><MoreIcon /></button>}</div>) })}
+        {!pics.length && !ro && <button type="button" className="tc-ph" onClick={() => setSheet('add')}><PlusIcon /> Add a picture or a file</button>}
         {busy && <p className="hint" role="status">{busy}</p>}
         {err && <p className="error" role="alert">{err}</p>}
-        <div className="tc-feed">{feed.map((x) => <div key={x.key}>{x.node}</div>)}</div>
+        <div className="tc-feed">{t.movedFrom && <MovedHere t={t} />}{feed.map((x) => <div key={x.key}>{x.node}</div>)}</div>
       </div>
-      <TodoComposer placeholder="Comment" files={false} onSend={async (text) => { await sendConvTodo(conv, 2103, [['e', t.id]], text) }} />
+      {ro ? <MovedFoot /> : <TodoComposer placeholder="Comment" files={false} onSend={async (text) => { await sendConvTodo(conv, 2103, [['e', t.id]], text) }} />}
       {sheet === 'add' && <AttachSheet onFiles={(fs) => void addFiles(fs)} onRecord={() => setRecording(true)} onClose={() => setSheet('')} />}
       {recording && <DmRecordSheet conv="" onClose={() => setRecording(false)} onSend={async (f) => { setRecording(false); await addFiles([f]) }} />}
       {sheet === 'status' && <Sheet title="Status" onClose={() => setSheet('')}>
@@ -556,4 +570,22 @@ export function convEditLines(conv: Conv, tasks: T[]): { at: number; key: string
     }
   }
   return out
+}
+
+/** CH-109: what a to-do carries beyond its title, read-only (a channel's to-do screen: a to-do must not
+ *  lose what it shows by being moved): its due date, its description, its pictures and files. */
+export function TodoExtras({ due, description, files }: { due?: number; description?: string; files: string[][] }) {
+  const pics = files.filter(isImage), others = files.filter((m) => !isImage(m))
+  const open = (m: string[]) => void todoFileUrl(m).then((u) => { const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; a.download = imetaFields(m).alt || 'file'; a.click() }, () => {})
+  if (!due && !description && !files.length) return null
+  return (
+    <div className="tc-extras">
+      {due ? <p className="tc-due">Due {dueLong(due)}</p> : null}
+      {description ? <div className="tc-desc"><span>{description}</span></div> : null}
+      {pics.length > 0 && <div className="tc-grid">{pics.map((m, i) => <Pic key={imetaFields(m).url} imeta={m} onClick={() => open(m)} label={`Open picture ${i + 1} of ${pics.length}`} />)}</div>}
+      {others.map((m) => { const f = imetaFields(m); const nm = f.alt || 'File'; return (
+        <button key={f.url} type="button" className="tc-file" onClick={() => open(m)} aria-label={`Open ${nm}`}><span className="tfi">{(nm.split('.').pop() || 'file').slice(0, 4).toUpperCase()}</span>
+          <span className="tfn"><b>{nm}</b><span>{(f.m ?? '').split('/').pop()?.toUpperCase()}{f.size ? ` · ${Math.max(1, Math.round(Number(f.size) / 1000))} KB` : ''}</span></span></button>) })}
+    </div>
+  )
 }

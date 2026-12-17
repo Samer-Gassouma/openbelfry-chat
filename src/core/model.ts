@@ -973,10 +973,11 @@ export function personalTasks(rumors: (Omit<Ev, 'sig' | 'pending'> & { pending?:
   return [...reduceTasks(rumors as unknown as Ev[]).tasks.values()]
 }
 
-export const tasklist: (groupId: string) => { name?: string; tasks: Task[] } = perLogMap((groupId) => {
+/** A channel's to-dos. `tasks`: the ones that live here; `moved`: the ones moved away (CH-109: read-only, out of every list and count). */
+export const tasklist: (groupId: string) => { name?: string; tasks: Task[]; moved: Task[] } = perLogMap((groupId) => {
   const idx = logIndex()
   const raw = idx.tasksByList.get(listIdFor(groupId))
-  if (!raw?.length) return { name: undefined, tasks: [] }
+  if (!raw?.length) return { name: undefined, tasks: [], moved: [] }
   const { name, tasks } = reduceTasks(raw)
   // edits (kind 1010, e = the to-do; the latest wins, as for messages): the title and the timeline (CH-87);
   // CH-106: by anyone who may do it (anyone writing in the channel), not only its author
@@ -992,7 +993,8 @@ export const tasklist: (groupId: string) => { name?: string; tasks: Task[] } = p
     for (const t of tasks.values()) t.history.sort((a, b) => a.at - b.at)
   }
   for (const t of tasks.values()) delete (t as Task & { _beat?: number })._beat
-  return { name, tasks: [...tasks.values()] }
+  const list = [...tasks.values()]
+  return { name, tasks: list.filter((t) => !t.moved), moved: list.filter((t) => t.moved) }
 })
 
 /** The badge: done / total among the latest 20 to-dos (by when they were made). */

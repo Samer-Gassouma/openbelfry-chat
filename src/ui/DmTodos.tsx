@@ -12,14 +12,16 @@ import { plainError } from '../core/net'
 import { Avatar, Btn, ConfirmSheet, Form, Sheet, back, fmtTime, go } from './common'
 import { TodoIcon } from './icons'
 import { TodoStateIcon } from './Activity'
+import { placeWords } from './TodoMove'
 
 const enc = (c: Conv) => encodeURIComponent(c)
 const short = (pk: string) => (pk === me() ? 'You' : displayName(pk).split(' ')[0])
 
 /** The conversation's to-dos as the channel's rows know them (their history, heartbeats, comments),
  *  who is on each and whether it is done as the shared rule says (convtodos.ts, vectors/dm-todos.json). */
-export function dmTasks(conv: Conv): Task[] {
-  const rule = dmTodos(conv)
+export function dmTasks(conv: Conv, withMoved = false): Task[] {
+  // CH-109: a to-do moved away is out of every list and count here; its own screen and the feed still read it
+  const rule = dmTodos(conv).filter((c) => withMoved || !c.moved)
   if (!rule.length) return []
   // a conversation's assign names its person in `to` (its p are the participants): the channel shape for the timeline
   const shaped = dmTodoRumors(conv).map((r) => {
@@ -137,7 +139,7 @@ export function NewDmTodoSheet({ conv, onClose }: { conv: Conv; onClose: () => v
 /** The feed: a card when a to-do is made, then a line for each step (made, on it, given, done), as in
  *  channels (CH-85). Several made by one person within a minute fold into one line ("made 5 to-dos"). */
 export function dmTodoFeed(conv: Conv): { at: number; key: string; node: JSX.Element }[] {
-  const tasks = dmTasks(conv)
+  const tasks = dmTasks(conv, true)
   if (!tasks.length) return []
   const out: { at: number; key: string; node: JSX.Element }[] = []
   const made = [...tasks].sort((a, b) => a.at - b.at)
@@ -155,6 +157,7 @@ export function dmTodoFeed(conv: Conv): { at: number; key: string; node: JSX.Ele
     const what = h.what === 'done' ? <>{name} marked <b>{t.title}</b> done</>
       : h.what === 'working' ? <>{name} {h.who === me() ? 'are' : 'is'} on <b>{t.title}</b></>
       : h.what === 'claim' && h.who !== t.author ? <>{name} took <b>{t.title}</b></>
+      : h.what === 'moved' ? <>{name} moved <b>{t.title}</b>{t.moved?.place ? <> to {placeWords(t.moved.place)}</> : null}</>
       : h.what === 'assign' && h.text && h.at > t.at + 60 ? <>{name} gave <b>{t.title}</b> to {h.text === me() ? 'you' : displayName(h.text)}</>
       : null
     if (what) out.push({ at: h.at, key: `${t.id}-${h.what}-${h.at}-${h.who}`, node: <div className={'dmt-line' + (h.what === 'working' && working(t) ? ' now' : '')}><TodoStateIcon state={h.what === 'done' ? 'done' : h.what === 'working' ? 'on' : 'open'} /><span>{what}</span>{h.what === 'working' && working(t) && <span className="dmt-now">NOW</span>}<time>{fmtTime(h.at)}</time></div> })
@@ -178,10 +181,10 @@ function DmTodoCard({ conv, t }: { conv: Conv; t: Task }) {
   const due = (t as Task & { due?: number }).due
   return (
     <div className="dmt-made">
-      <div className="dmt-line"><TodoStateIcon state="open" /><span>{t.author === me() ? 'You' : displayName(t.author)} made a to-do</span><time>{fmtTime(t.at)}</time></div>
+      <div className="dmt-line"><TodoStateIcon state="open" /><span>{t.author === me() ? 'You' : displayName(t.author)} {t.movedFrom ? 'moved a to-do here' : 'made a to-do'}</span><time>{fmtTime(t.at)}</time></div>
       <div className={'ptodo' + (t.done ? ' done' : '') + (t.pending ? ' pending' : '')}>
-        <Btn className={'check' + (t.done ? ' on' : '')} aria-label={t.done ? `Mark “${t.title}” as not done` : `Mark “${t.title}” as done`} aria-pressed={t.done} onClick={toggle}>{t.done ? '✓' : ''}</Btn>
-        <span className="t"><b>{t.title}</b><small>{stateLine(t)}{due ? ` · due ${new Date(due * 1000).toLocaleDateString(undefined, { weekday: 'short' })}` : ''}</small></span>
+        <Btn className={'check' + (t.done ? ' on' : '')} disabled={!!t.moved} aria-label={t.done ? `Mark “${t.title}” as not done` : `Mark “${t.title}” as done`} aria-pressed={t.done} onClick={toggle}>{t.done ? '✓' : ''}</Btn>
+        <span className="t"><b>{t.title}</b><small>{t.moved ? 'Moved' : stateLine(t)}{due && !t.moved ? ` · due ${new Date(due * 1000).toLocaleDateString(undefined, { weekday: 'short' })}` : ''}</small></span>
       </div>
     </div>
   )

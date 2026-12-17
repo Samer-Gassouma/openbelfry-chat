@@ -1,4 +1,7 @@
 import { keptGet, keptNow, keptSet } from '../core/keep'
+import { ArrowIcon, MoveColumn, MovedBar, MovedFoot, MovedHere } from './TodoMove'
+import { groupVersion, movingTo } from '../core/todomove'
+import { TodoExtras } from './TodoColumn'
 import { acceptedHere } from '../core/requests'
 import { DecisionMark } from './Pending'
 import { TodoField, todoOver } from './TodoField'
@@ -471,8 +474,9 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
   const now = useNow()
   const [assigning, setAssigning] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [moving, setMoving] = useState(false)
   const g = group(groupId)
-  const t = tasklist(groupId).tasks.find((x) => x.id === taskId)
+  const tl = tasklist(groupId), t = tl.tasks.find((x) => x.id === taskId) ?? tl.moved.find((x) => x.id === taskId)
   const where = g ? (g.isPod ? g.name : '#' + g.name) : ''
   const top = (
     <div className="topbar"><button className="icon-btn" aria-label="Back" onClick={() => back(`c/${encodeURIComponent(groupId)}/todos`)}>‹</button>
@@ -481,18 +485,24 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
   if (!t) return <div className="screen todo-screen">{top}<div className="empty">This to-do isn’t here (deleted, or still syncing).</div></div>
   const busy = isWorking(t, now)
   const mine = t.assignee === me()
-  const ro = !!g?.archived
-  if (t.done) return <DoneTodo t={t} groupId={groupId} ro={ro} where={where} />
+  // CH-109: moved away (or on its way): readable, nothing more
+  const gone = !!t.moved || !!movingTo(t.id)
+  const ro = !!g?.archived || gone
+  const extras = groupVersion(groupId, t.id)
+  if (moving && !ro) return <MoveColumn from={{ k: 'group', id: groupId }} t={{ ...t, ...extras }} onBack={() => setMoving(false)} onMoved={(path) => { setMoving(false); if (path) go(path) }} />
+  if (t.done) return <DoneTodo t={t} groupId={groupId} ro={ro} where={where} extras={extras} onMove={ro ? undefined : () => setMoving(true)} />
   const sheet = deleting && <DeleteTodo t={t} groupId={groupId} onClose={() => setDeleting(false)} />
   return (
     <div className="screen todo-screen">
       {top}
       <div className="scroll">
-        <div className="todo-head"><TaskRing t={t} groupId={groupId} now={now} /><h2 className={t.done ? 'done' : ''}><Linkify text={t.title} /></h2></div>
+        <div className={'todo-head' + (gone ? ' tm-ring-ro' : '')}><TaskRing t={t} groupId={groupId} now={now} /><h2 className={t.done ? 'done' : ''}><Linkify text={t.title} /></h2></div>
+        <MovedBar t={t} />
         <div className="todo-who">
           {t.assignee ? <Avatar pubkey={t.assignee} size={28} /> : <span className="todo-nobody" aria-hidden="true" />}
           <span className="t"><b>{onIt(t, busy)}</b><small>Made by {t.author === me() ? 'you' : displayName(t.author)}</small></span>
         </div>
+        <TodoExtras {...extras} />
         {!ro && (
           <div className="home-card todo-acts">
             <Btn className="home-row" onClick={() => taskAction(groupId, t.id, mine ? 'unclaim' : 'claim')}>
@@ -517,6 +527,9 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
             {t.source && <button className="home-row" onClick={() => go(`c/${encodeURIComponent(groupId)}/thread/${t.source}`)}>
               <span className="row-ico"><ThreadIcon /></span><span className="t"><b>Open the message it came from</b></span><ChevronRightIcon />
             </button>}
+            <button className="home-row" onClick={() => setMoving(true)}>
+              <span className="row-ico"><ArrowIcon /></span><span className="t"><b>Move to…</b></span><ChevronRightIcon />
+            </button>
             {t.author === me() && <Btn className="home-row danger" onClick={() => setDeleting(true)}>
               <span className="row-ico"><TrashIcon /></span><span className="t"><b>Delete the to-do</b></span>
             </Btn>}
@@ -524,10 +537,11 @@ export function TodoScreen({ groupId, taskId }: { groupId: string; taskId: strin
         )}
         {ro && t.source && <button className="link pad-x" onClick={() => go(`c/${encodeURIComponent(groupId)}/thread/${t.source}`)}>Open the message it came from</button>}
         <div className="place-section"><h3>Discussion</h3></div>
-        {t.comments.length === 0 && <p className="hint pad-x">No comments yet.</p>}
+        {t.movedFrom && <div className="pad-x"><MovedHere t={t} /></div>}
+        {t.comments.length === 0 && !t.movedFrom && <p className="hint pad-x">No comments yet.</p>}
         {t.comments.map((c, i) => <TodoComment key={c.ev?.id ?? i} c={c} groupId={groupId} />)}
       </div>
-      {!ro && <TodoCommentBox groupId={groupId} taskId={t.id} />}
+      {gone ? <MovedFoot /> : !ro && <TodoCommentBox groupId={groupId} taskId={t.id} />}
       {sheet}
     </div>
   )
@@ -565,7 +579,7 @@ export function todoTimeline(t: Task): { at: number; parts: (string | { k: strin
 /** CH-87 (Xavier 30 Nov: "When a todo is done, it shouldn't show the ability to reassign, instead,
  *  just show the timeline"): the title with its green tick, a Done box (who, the day), the timeline,
  *  then the discussion (comments still open). No assign rows anywhere; ⋯ has Reopen (the tick too). */
-function DoneTodo({ t, groupId, ro, where }: { t: Task; groupId: string; ro: boolean; where: string }) {
+function DoneTodo({ t, groupId, ro, where, extras, onMove }: { t: Task; groupId: string; ro: boolean; where: string; extras: { due?: number; description?: string; files: string[][] }; onMove?: () => void }) {
   const now = useNow()
   const [menu, setMenu] = useState<Anchor | null | undefined>(undefined)
   const [deleting, setDeleting] = useState(false)
@@ -579,7 +593,9 @@ function DoneTodo({ t, groupId, ro, where }: { t: Task; groupId: string; ro: boo
         {!ro && <button className="icon-btn" aria-label="More" aria-haspopup="menu" onClick={(e) => { const el = e.currentTarget; setMenu({ rect: () => el.getBoundingClientRect(), el }) }}><MoreIcon /></button>}
       </div>
       <div className="scroll">
-        <div className="todo-head"><TaskRing t={t} groupId={groupId} now={now} /><h2 className="done"><Linkify text={t.title} /></h2></div>
+        <div className={'todo-head' + (t.moved ? ' tm-ring-ro' : '')}><TaskRing t={t} groupId={groupId} now={now} /><h2 className="done"><Linkify text={t.title} /></h2></div>
+        <MovedBar t={t} />
+        <TodoExtras {...extras} />
         {done && <div className="todo-donebox" role="status">
           <span className="lbl">Done</span>
           <span className="r"><Avatar pubkey={done.who} size={28} /><span className="t"><b>{displayName(done.who)}</b><small>Did it on {stepWhen(done.at).replace(/ at .*/, '')}</small></span></span>
@@ -591,12 +607,14 @@ function DoneTodo({ t, groupId, ro, where }: { t: Task; groupId: string; ro: boo
           ))}
         </ol>
         <div className="place-section"><h3>Discussion</h3></div>
-        {t.comments.length === 0 && <p className="hint pad-x">No comments yet.</p>}
+        {t.movedFrom && <div className="pad-x"><MovedHere t={t} /></div>}
+        {t.comments.length === 0 && !t.movedFrom && <p className="hint pad-x">No comments yet.</p>}
         {t.comments.map((c, i) => <TodoComment key={c.ev?.id ?? i} c={c} groupId={groupId} />)}
       </div>
-      {!ro && <TodoCommentBox groupId={groupId} taskId={t.id} />}
+      {t.moved ? <MovedFoot /> : !ro && <TodoCommentBox groupId={groupId} taskId={t.id} />}
       {menu !== undefined && <SheetOrPopover title="To-do" anchor={menu} onClose={() => setMenu(undefined)}>
         <div className="home-card todo-acts">
+          {onMove && <button className="home-row" onClick={() => { setMenu(undefined); onMove() }}><span className="row-ico"><ArrowIcon /></span><span className="t"><b>Move to…</b></span></button>}
           <Btn className="home-row" onClick={async () => { await taskAction(groupId, t.id, 'undone'); setMenu(undefined) }}>
             <span className="row-ico">↺</span><span className="t"><b>Reopen</b></span>
           </Btn>

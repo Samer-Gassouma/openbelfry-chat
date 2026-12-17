@@ -3317,3 +3317,37 @@ html:has(.layout.wide), html:has(.layout.wide) body { overflow: hidden; overscro
 html.col-resizing, html.col-resizing * { cursor: col-resize !important; user-select: none !important; }
 .belfry-pane .scroll { padding: 16px; }
 .belfry-pane .topbar h1 { flex: 1; min-width: 0; }
+
+/* CH-109: moving a to-do (todo-column/todo-move, -moved-old, -moved-new) */
+.tm-search { display: flex; align-items: center; gap: 8px; margin: 10px 12px; padding: 0 12px; height: 40px; border-radius: 12px; background: var(--surface-2); color: var(--muted); }
+.tm-search svg { width: 18px; height: 18px; flex: none; }
+.tm-search input { flex: 1; min-width: 0; border: 0; background: none; font: inherit; color: var(--text); outline: none; }
+.tm-h { margin: 14px 16px 4px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.tm-me { margin-top: 8px; }
+.tm-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 16px; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.tm-row:hover:not(:disabled) { background: var(--surface-2); }
+.tm-row:disabled { cursor: default; }
+.tm-row .tm-face { flex: none; width: 32px; height: 32px; display: grid; place-items: center; }
+.tm-row .tm-hash { width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 50%; display: grid; place-items: center; color: var(--muted); }
+.tm-row .tm-hash svg { width: 16px; height: 16px; }
+.tm-row .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tm-row .t b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm-row .t small { color: var(--muted); font-size: 13px; }
+.tm-row .t small.moving { color: var(--seal-blue); }
+.tm-check { color: var(--seal-blue); font-weight: 700; }
+.tm-spin { width: 18px; height: 18px; }
+.tm-hint { margin: 16px; font-size: 13px; }
+.tm-none { margin: 16px; }
+.tm-bar { display: flex; align-items: center; gap: 8px; margin: 4px 12px 8px; padding: 8px 12px; border-radius: 12px; background: var(--surface-2); font-size: 14px; }
+.tm-bar > span { flex: 1; min-width: 0; }
+.tm-bar svg { flex: none; color: var(--muted); }
+.tm-bar .btn.primary { background: var(--seal-blue); color: #fff; border-color: transparent; border-radius: 999px; }
+.tm-foot { margin: 0; padding: 14px 16px; text-align: center; color: var(--muted); border-top: 1px solid var(--line); font-size: 14px; }
+.tm-here { display: grid; grid-template-columns: 20px 1fr; column-gap: 8px; align-items: center; padding: 6px 0; }
+.tm-here .tm-dot { width: 14px; height: 14px; border: 1.5px dashed var(--muted); border-radius: 50%; }
+.tm-here small { color: var(--muted); margin-left: 8px; }
+.tm-here p { grid-column: 2; margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.tc-extras { margin: 0 4px 8px; }
+.tc-extras .tc-due { margin: 4px 12px 8px; color: var(--muted); font-size: 14px; }
+.tc-extras button.tc-file { width: calc(100% - 16px); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.todo-screen .tm-ring-ro { pointer-events: none; }

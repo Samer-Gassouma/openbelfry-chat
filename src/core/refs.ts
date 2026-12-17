@@ -178,7 +178,7 @@ export function resolveRef(r: Ref, me: string): Resolved {
     const g = group(r.group)
     if (!g) return { kind: 'todo', state: deletedGroup(r.group) ? 'deleted' : 'loading' }
     if (shut(g, me)) return { kind: 'todo', state: 'locked', group: g }
-    const t = tasklist(r.group).tasks.find((x) => x.id === r.task)
+    const tl = tasklist(r.group), t = tl.tasks.find((x) => x.id === r.task) ?? tl.moved.find((x) => x.id === r.task)
     return t ? { kind: 'todo', state: 'ok', group: g, task: t, route: `c/${encodeURIComponent(g.id)}/todo/${encodeURIComponent(t.id)}` } : { kind: 'todo', state: 'loading', group: g }
   }
   if (r.type === 'message') {
