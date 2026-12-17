@@ -104,6 +104,15 @@ export { unanswered }
 // ---- the questions builder (D, §11) ----------------------------------------------------------------------
 
 export const NEW_QUESTION = 'New question from the hosts'
+/** How many questions wait for this person (§11 "A question added later"): every question when they
+ *  have not answered at all; else the required ones without an answer, and the ones the hosts added
+ *  after their answers (a form version newer than them, a question they never saw). */
+export function toAnswer(form: Form, a: Answers | null): number {
+  if (!a) return form.fields.length
+  const ids = new Set(unanswered(form, a))
+  if (form.at > a.at) for (const f of form.fields) if (!(f.id in a.values)) ids.add(f.id)
+  return ids.size
+}
 const FIELD_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789'
 /** a new field id: 6 of [a-z0-9] (§11: 4–8), none of TAKEN, never "prompt" */
 export function newFieldId(taken: Iterable<string>): string {

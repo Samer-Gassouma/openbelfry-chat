@@ -4,7 +4,7 @@
 // EV-74 events/answers-*: a buyer answers after paying, in the chat). Core: core/applications.ts.
 import { readByPeople } from './readline'
 import { useState } from 'react'
-import { askedFor, decideThreaded, hostsList, isHeld, myAnswers, answersOf, sendAnswers, shownAnswers, unanswered, withdrawThreaded, type AppRecord } from '../core/applications'
+import { askedFor, NEW_QUESTION, toAnswer, decideThreaded, hostsList, isHeld, myAnswers, answersOf, sendAnswers, shownAnswers, unanswered, withdrawThreaded, type AppRecord } from '../core/applications'
 import { safeCheckout, eventEnd, eventLinkOf, type Ticket } from '../core/events'
 import { valuesOf, type Field, type Form as QForm, type Values } from '../core/forms'
 import { displayName, group, type CalEvent } from '../core/model'
@@ -156,6 +156,8 @@ export function MyApplication({ e, rec, tks, onApplyAgain, onEdit }: { e: CalEve
       {rec.state && <div className={'myapp-state ' + rec.state}><span>{STATE[rec.state]}</span>
         {pay && <a className="btn small" href={pay} target="_blank" rel="noopener noreferrer">Pay</a>}
         {rec.state === 'withdrawn' && live && <button className="btn small ghost" onClick={onApplyAgain}>Apply again</button>}</div>}
+      {/* §11: a question added after my answers: said here, with the way to answer it */}
+      {a && live && toAnswer(form, a) > 0 && <div className="myapp-state newq" role="status"><span>{toAnswer(form, a) === 1 ? NEW_QUESTION : `${toAnswer(form, a)} new questions from the hosts`}</span><button className="btn small" onClick={onEdit}>Answer</button></div>}
       <div className="myapp-conv"><Conversation id={rec.thread} placeholder="Message the hosts"
         lead={<div className="app-lead"><ApplicationCard form={shown.form} values={shown.a?.values ?? null} kind={holder ? 'holder' : 'application'} ticket={t && !t.implicit ? t.title : undefined} held={held}
           onOpen={() => (a || shown.a || held || !form.fields.length ? setOpen('answers') : onEdit())} /><p className="hint app-rule">{READ_RULE}</p></div>}

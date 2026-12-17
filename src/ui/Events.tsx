@@ -29,7 +29,7 @@ import { Avatar, back, fmtDay, go, Lightbox, openProfile, Sheet, Btn, Form, useM
 import { Conversation, useCommunityName } from './Chat'
 import { AnswerSheet, AskingRows, HostApplication, MyApplication, QuestionsForm, WithdrawSheet } from './Applications'
 import { QuestionsBuilder } from './QuestionsBuilder'
-import { applyThreaded, askedFor, ensureHostsGroup, hostsList, myAnswers, myRecord, sendAnswers, forgetRecord, type AppRecord } from '../core/applications'
+import { applyThreaded, askedFor, toAnswer, ensureHostsGroup, hostsList, myAnswers, myRecord, sendAnswers, forgetRecord, type AppRecord } from '../core/applications'
 import { threadedApplications } from '../core/access'
 import { ordersHere } from '../core/orders'
 import { OrderSheet } from './OrderSheet'
@@ -244,7 +244,7 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
             {open && <RsvpRow e={e} p={p} tks={tks} st={st} onPick={pick} onWithdraw={() => withdraw(e)} asked={asked} />}
             {code && !e.meeting && <button className="btn small ghost ev-ticket-link" onClick={() => setSheet('ticket')}><TicketIcon /> Show my ticket</button>}
           </>}
-      {rec && inside && askedFor(e, tks.find((t) => t.d === rec.ticket) ?? null).fields.length > 0 && !myAnswers(rec.thread, e.d) && open && <button className="btn small ev-answer" onClick={() => setSheet('answer')}>Answer the hosts’ questions</button>}
+      {rec && inside && open && (() => { const a = myAnswers(rec.thread, e.d), n = toAnswer(askedFor(e, tks.find((t) => t.d === rec.ticket) ?? null), a); return n > 0 && <button className="btn small ev-answer" onClick={() => setSheet('answer')}>{a ? (n === 1 ? 'Answer the hosts’ new question' : `Answer the hosts’ ${n} new questions`) : 'Answer the hosts’ questions'}</button> })()}
       {asking > 0 && <button className="btn small ghost ev-asking" onClick={() => setSheet('guests')}><PeopleIcon /> {asking} {asking === 1 ? 'person asks' : 'people ask'} to come · Review</button>}
       {may && !e.meeting && onTheDay(e) && e.status !== 'cancelled' && <button className="btn ev-checkin" onClick={() => setSheet('checkin')}><ScanIcon /> Check people in</button>}
     </div>
