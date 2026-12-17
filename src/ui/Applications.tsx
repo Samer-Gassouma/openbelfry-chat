@@ -70,9 +70,10 @@ export function AnswersCard({ form, values, mine, onEdit, held, sent }: { form: 
   return (
     <section className="qcard">
       <div className="qc-h"><b>{mine ? 'Your answers' : 'Answers'}</b>
-        {held ? <span className="qc-st held">Ready, not sent yet</span> : sent ? <span className="qc-st">Sent</span> : null}
+        {!held && sent ? <span className="qc-st">Sent</span> : null}
         {mine && onEdit && <button type="button" className="link qc-edit" onClick={onEdit}><PencilIcon /> Edit</button>}</div>
-      {held && <p className="hint">Your answers are ready. They’ll be sent as soon as a host opens the app.</p>}
+      {/* held (no hosts' key yet): nothing about hosts or keys (Xavier, 17 Dec: not the applicant's problem); the app sends quietly */}
+      {held && <p className="hint">Your application is in.</p>}
       {!mine && missing.size > 0 && <p className="qc-miss">Hasn’t answered {plural(missing.size, 'question', 'questions')}</p>}
       <dl>{form.fields.map((f) => {
         const w = answerWords(f, values[f.id])
@@ -120,7 +121,7 @@ export function ApplicationCard({ form, values, kind, ticket, held, onOpen }: { 
   const preview = answered.slice(0, 2).map((f) => `${f.label} ${answerWords(f, values![f.id])}`).join(' · ')
   const title = (kind === 'holder' ? 'Answers' : 'Application') + (ticket ? ` · ${ticket}` : '')
   const sub = values ? [plural(answered.length, 'answer', 'answers'), missing ? `${missing} required not answered` : ''].filter(Boolean).join(' · ')
-    : held ? 'Ready, not sent yet' : form.fields.length ? 'Answers not received yet' : 'No questions asked'
+    : held ? 'Your application is in' : form.fields.length ? 'Answers not received yet' : 'No questions asked'
   return (
     <button type="button" className="ref-pv app-pv" aria-label={`Open the ${kind === 'holder' ? 'answers' : 'application'}`} onClick={onOpen}>
       <span className="ib" aria-hidden="true"><TicketIcon /></span>
