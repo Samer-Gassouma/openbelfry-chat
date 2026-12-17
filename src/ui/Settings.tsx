@@ -200,7 +200,7 @@ function RolesPanel({ id, wide = false }: { id?: string; wide?: boolean }) {
   )
   if (!wide) return list
   return (
-    <div className="settings-split">
+    <div className={'settings-split' + (editing ? '' : ' one')}>
       {list}
       {editing && (
         <section className="role-edit" aria-label={editing === 'new' ? 'New role' : `Edit ${roleById(editing)?.label}`}>

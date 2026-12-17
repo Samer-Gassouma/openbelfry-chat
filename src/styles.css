@@ -2897,25 +2897,29 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .wg.fold { padding: 12px 16px; }
 .wg.fold .wh2 { margin-bottom: 0; }
 
-/* The left bar as a 40 px rail (WEB-36, branding/rail, rail-hover, rail-dark): icons only; hover (or focus)
-   shows the whole bar OVER the page, without pushing it */
+/* The left bar folded to a rail (WEB-36, branding/rail, rail-hover; Xavier 17 Dec): the SAME menu, clipped to
+   its icon column. Nothing moves when it unfolds: every row keeps its height and its icon its place (the
+   words only appear); hover (or focus) shows the whole bar over the page, with « Keep it open » in its header. */
 .layout.wide .side .rail-fold { margin-left: auto; width: 30px; height: 30px; color: var(--muted); flex: none; }
 .layout.wide .side .rail-fold svg { width: 17px; height: 17px; }
-.layout.wide .side.rail { flex: 0 0 40px; max-width: 40px; position: relative; z-index: 30; overflow: visible; }
-.layout.wide .side.rail > .screen { position: absolute; left: 0; top: 0; bottom: 0; width: 40px; overflow: hidden; background: inherit; transition: width .14s ease-out, box-shadow .14s; }
-.layout.wide .side.rail:hover > .screen, .layout.wide .side.rail:focus-within > .screen { width: 260px; box-shadow: 12px 0 40px rgba(0,0,0,.22); border-right: 1px solid var(--line); }
-.layout.wide .side.rail:not(:hover):not(:focus-within) > .screen :is(.t, .section-title, .topbar h1, .topbar .icon-btn, .badge, .hint, .btn, .side-user > :not(.avatar):not(:first-child)) { visibility: hidden; }
-.layout.wide .side.rail:not(:hover):not(:focus-within) > .screen .chan { width: 32px; margin: 2px 4px; padding-left: 0; padding-right: 0; justify-content: center; overflow: hidden; }
-.layout.wide .side.rail:not(:hover):not(:focus-within) > .screen .chan .hash { margin: 0 auto; }
+/* one icon column for every row, expanded or not: icons centred 30 px from the left edge */
+.layout.wide .side :is(.chan, .side-place) { padding-left: 8px; }
+.layout.wide .side .topbar h1 { padding-left: 11px !important; }
+.layout.wide .side .topbar .brand-logo { width: 32px; height: 32px; border-radius: 8px; margin-right: 10px; }
+.layout.wide .side .side-user { padding-left: 14px; }
+/* hover: every row of the menu */
+.layout.wide .side :is(.chan, .side-place):not(.on):hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.layout.wide .side :is(.chan, .side-place) { transition: background .12s; cursor: pointer; }
+.layout.wide .side.rail { flex: 0 0 60px; max-width: 60px; position: relative; z-index: 30; overflow: visible; }
+.layout.wide .side.rail > .screen { position: absolute; left: 0; top: 0; bottom: 0; width: 260px; overflow: hidden; background: inherit; clip-path: inset(0 200px 0 0); transition: clip-path .16s ease-out, box-shadow .16s; }
+.layout.wide .side.rail:hover > .screen, .layout.wide .side.rail:focus-within > .screen { clip-path: inset(0 -60px 0 0); box-shadow: 12px 0 40px rgba(0,0,0,.22); border-right: 1px solid var(--line); }
+/* folded: the words, badges and buttons are hidden, never removed (they keep their room: no jump) */
+.layout.wide .side.rail > .screen :is(.t, .section-title, .topbar h1 > :not(.brand-logo):not(.brand-mark), .topbar > .icon-btn, .badge, .hint, .btn, .side-user > :not(.avatar):not(:first-child), .chan-section-add) { transition: opacity .12s; }
+.layout.wide .side.rail:not(:hover):not(:focus-within) > .screen :is(.t, .section-title, .topbar h1 > :not(.brand-logo):not(.brand-mark), .topbar > .icon-btn, .badge, .hint, .btn, .side-user > :not(.avatar):not(:first-child), .chan-section-add) { opacity: 0; pointer-events: none; }
 .layout.wide .side.rail:not(:hover):not(:focus-within) > .screen .scroll { scrollbar-width: none; }
-.rail-unfold { position: absolute; left: 4px; bottom: 70px; width: 32px; height: 32px; border-radius: 9px; border: 0; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; z-index: 1; }
-.rail-unfold svg { width: 17px; height: 17px; }
-.rail-unfold:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
-.layout.wide .side.rail:hover .rail-unfold { visibility: hidden; }
-.layout.wide .side.rail:not(:hover):not(:focus-within) > .screen :is(.chan, .side-place) { width: 32px; min-width: 0; height: 34px; margin: 2px 4px; padding: 0; gap: 0; justify-content: center; border-radius: 9px; }
-.layout.wide .side.rail:not(:hover):not(:focus-within) > .screen :is(.chan, .side-place) > :not(.hash) { display: none; }
-.layout.wide .side.rail:not(:hover):not(:focus-within) > .screen .side-user { padding-left: 4px; padding-right: 0; }
-.layout.wide .side.rail:not(:hover):not(:focus-within) > .screen .side-places { padding-left: 0; padding-right: 0; }
+.layout.wide .side.rail:not(:hover):not(:focus-within) > .screen .scroll::-webkit-scrollbar { display: none; }
+/* a belfry with no logo: its bell, so the rail never starts blank */
+.layout.wide .side .topbar .brand-mark { width: 32px; height: 32px; border-radius: 8px; margin-right: 10px; background: var(--accent); color: var(--on-accent); display: inline-grid; place-items: center; font-weight: 700; flex: none; vertical-align: middle; }
 
 /* The whole town (WEB-37, branding/town-full, town-profile): ‹ on the main column slides the columns away */
 .stage > .cols { transition: transform .25s ease-out, visibility 0s; }
@@ -3158,3 +3162,9 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .tc-ipb .cx { background: var(--surface-2); color: inherit; }
 .tc-ipb .sv { background: var(--accent); color: #fff; }
 .tc-ipb button:disabled { opacity: .55; cursor: default; }
+/* Roles (Xavier 17 Dec): the list uses the whole width until a role is open beside it */
+.settings-split.one { grid-template-columns: minmax(0, 1fr); }
+.role-rows .t b { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.role-rows .t b .tag { margin: 0; }
+/* Today alone: the faces over the houses take hover and taps (the mini profile), the rest of the drawing doesn't */
+.town.faces .town-face { pointer-events: auto; cursor: pointer; }

@@ -214,12 +214,14 @@ function along(pts: P[], f: number): { at: P; trail: P[] } {
 }
 
 /** The pencil town across the stage (FACES: 'all' on the full town, WEB-37; else only who just sent). */
-export function Backdrop() {
+/** FACES: Today alone (no column over the drawing) keeps a face over every owned house, as the whole
+ *  town does (Xavier, 17 Dec: "I don't see anymore the avatars of active people on the backdrop"). */
+export function Backdrop({ faces: facesOn = false }: { faces?: boolean } = {}) {
   const v = useVersion()
   const whole = useTownFull()
-  const faces: 'sender' | 'all' = whole ? 'all' : 'sender'
+  const faces: 'sender' | 'all' = whole || facesOn ? 'all' : 'sender'
   const [pop, setPop] = useState<{ pk: string; at: { x: number; y: number } } | null>(null)
-  useEffect(() => { if (!whole) setPop(null) }, [whole])
+  useEffect(() => { if (!whole && !facesOn) setPop(null) }, [whole, facesOn])
   const onFace = (pk: string, at: { x: number; y: number }) => setPop({ pk, at })
   const hi = pop?.pk
   const ref = useRef<HTMLDivElement>(null)
@@ -283,7 +285,7 @@ export function Backdrop() {
   const faceSize = (pk: string) => (faces === 'all' ? 40 - (rank.get(pk) ?? 0) * 2.2 : 36)
   const mesh = L.edges.map(([a, b]) => `M${L.pts[a][0].toFixed(1)} ${L.pts[a][1].toFixed(1)}L${L.pts[b][0].toFixed(1)} ${L.pts[b][1].toFixed(1)}`).join('')
   return (
-    <div className={'backdrop town' + (faces === 'all' ? ' full' : '')} ref={ref} aria-hidden={faces === 'all' ? undefined : true}>
+    <div className={'backdrop town' + (whole ? ' full' : faces === 'all' ? ' faces' : '')} ref={ref} aria-hidden={faces === 'all' ? undefined : true}>
       <svg className="glow" width={w} height={h} viewBox={`0 0 ${w} ${h}`}>
         <defs>
           <radialGradient id="town-glow"><stop offset="0" stopColor={dark ? '#FFC861' : '#FFE29A'} stopOpacity={dark ? 0.55 : 0.75} /><stop offset="1" stopColor={dark ? '#FFC861' : '#FFE29A'} stopOpacity="0" /></radialGradient>
@@ -331,7 +333,7 @@ export function Backdrop() {
           : <span key={pk} className="town-face rise" style={style}><Avatar pubkey={pk} size={s} /></span>
       })}
       {whole && <button type="button" className="town-pill" onClick={() => setTownFull(false)}><span aria-hidden="true">‹</span>{whole.title || 'Back'}</button>}
-      {whole && pop && (() => { const o = owners.find((x) => x.pubkey === pop.pk); return o ? <TownProfile pk={o.pubkey} count={o.count} last={o.last} at={pop.at} onClose={() => setPop(null)} /> : null })()}
+      {pop && (() => { const o = owners.find((x) => x.pubkey === pop.pk); return o ? <TownProfile pk={o.pubkey} count={o.count} last={o.last} at={pop.at} onClose={() => setPop(null)} /> : null })()}
     </div>
   )
 }

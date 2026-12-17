@@ -568,11 +568,11 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
       <aside className={'side' + (xl && rail ? ' rail' : '')} aria-label="Channels" onPointerDownCapture={tapIn('side')} onClickCapture={tapIn('side')} onKeyDownCapture={tapIn('side')}
         onMouseLeave={(e) => { if (rail) (e.currentTarget.querySelector(':focus') as HTMLElement | null)?.blur() }}>
         <ChannelList side current={current} section={section} top={places ? <SidePlaces place={place} /> : undefined}
-          fold={xl && !rail ? <button type="button" className="icon-btn rail-fold" aria-label="Fold the menu" title="Fold the menu" onClick={() => setRail(true)}><FoldLeftIcon /></button> : undefined} />
-        {xl && rail && <button type="button" className="rail-unfold" aria-label="Unfold the menu" title="Unfold the menu" onClick={() => setRail(false)}><FoldRightIcon /></button>}
+          fold={!xl ? undefined : !rail ? <button type="button" className="icon-btn rail-fold" aria-label="Fold the menu" title="Fold the menu" onClick={() => setRail(true)}><FoldLeftIcon /></button>
+            : <button type="button" className="icon-btn rail-fold" aria-label="Keep the menu open" title="Keep the menu open" onClick={() => setRail(false)}><FoldRightIcon /></button>} />
       </aside>
       <div className={'stage' + (townOn && wholeTown ? ' town-full' : '')} ref={stageRef}>
-        {xl && branding().background !== 'none' && <Backdrop />}
+        {xl && branding().background !== 'none' && <Backdrop faces={todayAlone} />}
         <div className={'cols' + (isListRoute(route) ? ' on-list' : '')} ref={colsRef}>
           {list && <section className="col col-list" aria-label="List" onPointerDownCapture={tapIn('list')} onClickCapture={tapIn('list')} onKeyDownCapture={tapIn('list')}><Suspense fallback={<div className="screen" />}>{list}</Suspense></section>}
           {!todayAlone && <main className={'main screen col col-main' + (section === 'c' && b === 'todo' ? ' col-todo' : '')} onPointerDownCapture={tapIn('main')} onClickCapture={tapIn('main')} onKeyDownCapture={tapIn('main')}>{content}</main>}

@@ -198,7 +198,7 @@ function TownList({ current, side = false, section, drawer = false, top, fold }:
     <div className="screen town-list">
       <div className="topbar">
         {drawer && <button className="icon-btn menu-btn drawer-close" aria-label="Close the town" aria-expanded="true" onClick={() => closeDrawer()}><MenuIcon /></button>}
-        <h1 style={{ paddingLeft: drawer ? 0 : 8 }}>{brand.logo && <img className="brand-logo" src={brand.logo} alt="" />}<span className="belfry-title">{community}</span><small>{members ? `${members} ${members === 1 ? 'member' : 'members'}` : ''}</small></h1>
+        <h1 style={{ paddingLeft: drawer ? 0 : 8 }}>{brand.logo ? <img className="brand-logo" src={brand.logo} alt="" /> : side ? <span className="brand-mark" aria-hidden="true">{community.trim().charAt(0).toUpperCase() || 'B'}</span> : null}<span className="belfry-title">{community}</span><small>{members ? `${members} ${members === 1 ? 'member' : 'members'}` : ''}</small></h1>
         {fold}
         {/* no Create sheet any more (Xavier, 2026-11-22): each thing is made where it lives (the
             composer's +, Calendar's +, Groups' +, a section's +, Messages' +) */}
