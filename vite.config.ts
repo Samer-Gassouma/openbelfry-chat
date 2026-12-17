@@ -5,6 +5,18 @@ import { execSync } from 'node:child_process'
 
 declare const process: { env: Record<string, string | undefined> }
 
+// The websites' library (src/lib/threads.ts, docs/event-applications.md §7) goes with every build:
+// <outDir>/lib/threads-<hash>.js + threads.json, served at chat.<domain>/lib/ (tools/build-lib.mjs).
+function websitesLib(): Plugin {
+  let out = 'dist'
+  return {
+    name: 'websites-lib',
+    apply: 'build',
+    configResolved(c) { out = c.build.outDir },
+    closeBundle() { execSync(`node tools/build-lib.mjs ${JSON.stringify(out)}`, { stdio: ['ignore', 'ignore', 'inherit'] }) },
+  }
+}
+
 // The Belfry look (VITE_THEME=belfry) is the community's chat, named "Chat": its own page title,
 // install name, colours and icon. Any other build keeps Open Source Village's.
 function belfryNames(): Plugin {
@@ -59,7 +71,7 @@ const version = (() => {
 
 export default defineConfig({
   base: process.env.VITE_THEME === 'belfry' ? '/' : './',
-  plugins: [react(), belfryNames()],
+  plugins: [react(), belfryNames(), websitesLib()],
   define: { __CHAT_VERSION__: JSON.stringify(version) },
   build: {
     rollupOptions: {

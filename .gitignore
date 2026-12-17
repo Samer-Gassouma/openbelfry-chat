@@ -6,3 +6,4 @@ tools/vectors/.direct.mjs
 dist-enctest
 dist-enc1
 tools/vectors/.*.mjs
+dist-lib-*

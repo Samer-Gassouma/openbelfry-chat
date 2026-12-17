@@ -499,6 +499,14 @@ console.log(bad ? `vectors: ${bad} failed` : 'vectors: all ok')
   let G, F
   try { G = await lib('src/core/enc/groupkeys.ts', 'gkc'); check('groupkeys.ts bundles alone (no app module)', true) } catch (e) { check('groupkeys.ts bundles alone (no app module)', false, String(e.message)) }
   try { F = await lib('src/core/forms.ts', 'fmc'); check('forms.ts bundles alone (no app module)', true) } catch (e) { check('forms.ts bundles alone (no app module)', false, String(e.message)) }
+  try { await lib('src/lib/threads.ts', 'tlc'); check('lib/threads.ts (the websites’ library) bundles alone (no app module)', true) } catch (e) { check('lib/threads.ts (the websites’ library) bundles alone (no app module)', false, String(e.message)) }
+  // VECTORS_LIB=dist/lib/threads-<hash>.js: the same vectors against the BUILT library's own copies
+  if (process.env.VECTORS_LIB) {
+    const B = await import(path.resolve(process.env.VECTORS_LIB))
+    G = B.groupkeys; F = B.forms
+    check('the built library exports groupkeys and forms', !!G && !!F)
+    console.log('groupkeys.json and forms.json below: against ' + path.basename(process.env.VECTORS_LIB))
+  }
   const hx = (x) => Uint8Array.from(Buffer.from(x, 'hex'))
   if (G) {
     const gf = path.join(root, 'vectors/groupkeys.json'), v = JSON.parse(readFileSync(gf, 'utf8'))
