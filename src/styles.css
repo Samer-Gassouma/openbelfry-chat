@@ -3063,8 +3063,12 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .tc-showing { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 8px 0; padding: 8px 12px; border-radius: 10px; background: var(--surface-2); font-size: 13px; color: var(--muted); }
 .tc-blk { margin-top: 10px; }
 .tc-h3 { font-size: 13px; font-weight: 600; color: var(--muted); padding: 6px 8px 4px; }
-.tc-r { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; border-radius: 10px; padding: 9px 8px; text-align: left; color: inherit; cursor: pointer; font: inherit; }
+.tc-r { display: flex; align-items: center; gap: 4px; width: 100%; border-radius: 10px; padding: 0 0 0 4px; }
 .tc-r:hover { background: var(--surface-2); }
+.tc-r > .todo-st { margin: 0 6px; }
+.tc-tap { background: none; border: 0; padding: 8px 6px; margin: 0; cursor: pointer; display: inline-flex; border-radius: 50%; }
+.tc-tap[aria-busy=true] .todo-st, .tc-tap:disabled .todo-st { opacity: .45; }
+.tc-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 9px 8px 9px 2px; text-align: left; color: inherit; cursor: pointer; font: inherit; }
 .tc-r .todo-st { width: 20px; height: 20px; }
 .tc-r .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .tc-r .tx b { font-weight: 550; overflow-wrap: anywhere; }

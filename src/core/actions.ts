@@ -250,7 +250,7 @@ export const addTask = (groupId: string, title: string, from?: string) =>
 export const pinMessage = (groupId: string, id: string, on: boolean) =>
   enqueue('groups', { kind: 1985, tags: [['h', groupId], ['L', PIN_NS], ['l', on ? 'pinned' : 'unpinned', PIN_NS], ['e', id]] })
 
-export const taskAction = (groupId: string, taskId: string, action: 'claim' | 'unclaim' | 'done' | 'undone' | 'delete') =>
+export const taskAction = (groupId: string, taskId: string, action: 'claim' | 'unclaim' | 'working' | 'done' | 'undone' | 'delete') =>
   enqueue('groups', { kind: 2101, tags: [['e', taskId], ['action', action], ...taskTags(groupId)] })
 
 /** Give a to-do to someone ("assign") or take them off it ("unassign"), SPEC 19.40. */

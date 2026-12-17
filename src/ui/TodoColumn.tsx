@@ -11,6 +11,7 @@ import { nip19 } from 'nostr-tools'
 import { convName, dmTodoRumors, imetaFields, peers, sealTodoFiles, sendConvTodo, sendConvTodoWithFiles, todoConvs, todoFileUrl, type Conv } from '../core/dm'
 import { BEAT_FRESH, displayName, doneBy, doneToday, group, groups, tasklist, type Task } from '../core/model'
 import { isAgent } from '../core/invite'
+import { taskAction } from '../core/actions'
 import { me } from '../core/sync'
 import { useVersion } from '../core/store'
 import { plainError } from '../core/net'
@@ -94,18 +95,32 @@ function Pic({ imeta, size, onClick, label }: { imeta: string[]; size?: number; 
 const isImage = (m: string[]) => (imetaFields(m).m ?? '').startsWith('image/')
 
 // ---- a row ----------------------------------------------------------------------------------------
-function Row({ t, sub, face, onOpen }: { t: T; sub: string; face?: string | null; onOpen: () => void }) {
+/** todo-column/taps (Xavier 17 Dec): the circle's next step: on me (unless it is), then start, then done;
+ *  a done one opens again. */
+export function nextTap(t: T): { action: 'claim' | 'working' | 'done' | 'undone'; label: string } {
+  if (t.done) return { action: 'undone', label: `Mark “${t.title}” as not done` }
+  if (t.assignee !== me()) return { action: 'claim', label: `Put “${t.title}” on you` }
+  if (!working(t)) return { action: 'working', label: `Start “${t.title}”` }
+  return { action: 'done', label: `Mark “${t.title}” as done` }
+}
+function Row({ t, sub, face, onOpen, onTap }: { t: T; sub: string; face?: string | null; onOpen: () => void; /** the circle (taps): sends the next step */ onTap?: (action: 'claim' | 'working' | 'done' | 'undone') => Promise<unknown> }) {
   const pic = (t.files ?? []).find(isImage)
+  const tap = nextTap(t)
+  const icon = <TodoStateIcon state={t.done ? 'done' : working(t) ? 'on' : 'open'} />
   return (
-    <button type="button" className={'tc-r' + (t.done ? ' fin' : '') + (t.pending ? ' pending' : '')} onClick={onOpen}>
-      <TodoStateIcon state={t.done ? 'done' : working(t) ? 'on' : 'open'} />
-      <span className="tx"><b>{t.title}</b><small>{sub}</small></span>
-      {pic && <Pic imeta={pic} size={36} />}
-      {face !== undefined && (face ? <Avatar pubkey={face} size={24} /> : <span className="mav none" title="Nobody yet" />)}
-      <span className="chev" aria-hidden="true"><ChevronRightIcon /></span>
-    </button>
+    <div className={'tc-r' + (t.done ? ' fin' : '') + (t.pending ? ' pending' : '')}>
+      {onTap ? <Btn className="tc-tap" aria-label={tap.label} onClick={() => onTap(tap.action)}>{icon}</Btn> : icon}
+      <button type="button" className="tc-open" onClick={onOpen}>
+        <span className="tx"><b>{t.title}</b><small>{sub}</small></span>
+        {pic && <Pic imeta={pic} size={36} />}
+        {face !== undefined && (face ? <Avatar pubkey={face} size={24} /> : <span className="mav none" title="Nobody yet" />)}
+        <span className="chev" aria-hidden="true"><ChevronRightIcon /></span>
+      </button>
+    </div>
   )
 }
+/** a step on a conversation's to-do (claim, working, done, undone) */
+const convStep = (conv: Conv, id: string, action: string) => sendConvTodo(conv, 2101, [['e', id], ['action', action]])
 /** a row's second line in a conversation: who, and how far */
 function convSub(t: T): string {
   const due = t.due && !t.done ? ` · due ${dueWords(t.due)}` : ''
@@ -198,7 +213,7 @@ export function ConvTodosColumn({ conv, todo }: { conv: Conv; todo?: string }) {
   const close = () => back('dm/' + enc(conv))
   const forWho = sel && sel !== 'nobody' ? sel : ''
   const place = peers(conv).length > 1 ? convName(conv) : ''
-  const row = (t: T) => <Row key={t.id} t={t} sub={convSub(t)} face={sel ? undefined : t.done ? (doneBy(t)?.who ?? t.assignee ?? null) : (t.assignee ?? null)} onOpen={() => go(listPath + '/' + enc(t.id))} />
+  const row = (t: T) => <Row key={t.id} t={t} sub={convSub(t)} face={sel ? undefined : t.done ? (doneBy(t)?.who ?? t.assignee ?? null) : (t.assignee ?? null)} onOpen={() => go(listPath + '/' + enc(t.id))} onTap={(a) => convStep(conv, t.id, a)} />
   return (
     <div className="screen tcol" aria-label="To-dos">
       <Bar title="To-dos" sub={tasks.length ? summary(tasks) : [place || displayName(peers(conv)[0] ?? ''), place ? 'and you' : ''].filter(Boolean).join(' ')} onClose={close} />
@@ -233,7 +248,7 @@ export function ConvTodosColumn({ conv, todo }: { conv: Conv; todo?: string }) {
 }
 
 // ---- one person's column (from a profile) ---------------------------------------------------------
-type Where = { t: T; where: string; open: () => void }
+type Where = { t: T; where: string; open: () => void; step: (a: 'claim' | 'working' | 'done' | 'undone') => Promise<unknown> }
 /** What I can see of PK's to-dos: on them (open) or done by them today, in my conversations with them
  *  and in my channels and groups. */
 export function personTodos(pk: string): Where[] {
@@ -242,11 +257,11 @@ export function personTodos(pk: string): Where[] {
   for (const c of todoConvs()) {
     if (pk !== me() && !peers(c).includes(pk)) continue
     const one = peers(c).length === 1
-    for (const t of dmTasks(c) as T[]) if (theirs(t)) out.push({ t, where: one ? (pk === me() ? `DM with ${displayName(peers(c)[0])}` : 'DM with you') : convName(c), open: () => go('dm/' + enc(c) + '/todos/' + enc(t.id)) })
+    for (const t of dmTasks(c) as T[]) if (theirs(t)) out.push({ t, where: one ? (pk === me() ? `DM with ${displayName(peers(c)[0])}` : 'DM with you') : convName(c), open: () => go('dm/' + enc(c) + '/todos/' + enc(t.id)), step: (a) => convStep(c, t.id, a) })
   }
   for (const g of groups()) {
     if (!g.members.has(me()) && !isTownChannel(g.id)) continue
-    for (const t of tasklist(g.id).tasks as T[]) if (theirs(t)) out.push({ t, where: g.isPod || g.closed ? g.name || g.id : '#' + (g.name || g.id), open: () => go(`c/${enc(g.id)}/todo/${enc(t.id)}`) })
+    for (const t of tasklist(g.id).tasks as T[]) if (theirs(t)) out.push({ t, where: g.isPod || g.closed ? g.name || g.id : '#' + (g.name || g.id), open: () => go(`c/${enc(g.id)}/todo/${enc(t.id)}`), step: (a) => taskAction(g.id, t.id, a) })
   }
   return out
 }
@@ -269,7 +284,7 @@ export function PersonTodosColumn({ id, backTo }: { id: string; backTo: string }
   const tasks = list.map((x) => x.t)
   const d = dayOf(tasks, pk)
   const agent = isAgent(pk)
-  const row = (t: T) => { const x = byId.get(t.id)!; return <Row key={t.id} t={t} sub={personSub(x)} onOpen={x.open} /> }
+  const row = (t: T) => { const x = byId.get(t.id)!; return <Row key={t.id} t={t} sub={personSub(x)} onOpen={x.open} onTap={x.step} /> }
   return (
     <div className="screen tcol" aria-label="To-dos">
       <Bar title="To-dos" sub={displayName(pk)} onClose={() => back(backTo)} label="Back" />
