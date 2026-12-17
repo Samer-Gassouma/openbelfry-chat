@@ -74,11 +74,22 @@ export function eventForm(e: Pick<CalEvent, 'd' | 'creator' | 'hosts'> & { quest
   const hosts = [e.creator, ...(e.hosts ?? [])]
   const local = currentForm(all(me()), e.d, hosts)
   if (local) return local
-  const q = e.questions
+  return parsedForm(e.questions)
+}
+const RENDERS = new Set(['shortText', 'paragraph', 'radioButton', 'checkboxes'])
+/** GET /events/<link>'s `questions`: the server's PARSED form (groupkeys.py parse_field per field; belfry 17 Dec),
+ *  or null. Each field is checked again here: one that breaks the shape is left out, never shown half. */
+export function parsedForm(q: unknown): Form | null {
   if (!q || typeof q !== 'object') return null
-  const ev = (q as { kind?: unknown }).kind === 30168 ? q : (q as { event?: unknown }).event
-  if (ev) { const f = currentForm([ev], e.d, [(ev as { pubkey: string }).pubkey]); if (f) return f }
-  return null
+  const f = q as Partial<Form>
+  if (typeof f.id !== 'string' || typeof f.author !== 'string' || typeof f.d !== 'string' || typeof f.coord !== 'string' || !Array.isArray(f.fields)) return null
+  const fields = (f.fields as unknown[]).filter((x): x is Form['fields'][number] => {
+    const y = x as Form['fields'][number]
+    return !!y && typeof y === 'object' && typeof y.id === 'string' && RENDERS.has(y.render) && typeof y.label === 'string' && !!y.label.trim() &&
+      Array.isArray(y.options) && y.options.every((o) => o && typeof o.id === 'string' && typeof o.label === 'string') && typeof y.required === 'boolean' &&
+      (!/^(radioButton|checkboxes)$/.test(y.render) || y.options.length > 0)
+  })
+  return { id: f.id, author: f.author, d: f.d, coord: f.coord, at: typeof f.at === 'number' ? f.at : 0, fields }
 }
 /** What the person is asked for TICKET: its own question, then the hosts' questions (EV-74 pick d). */
 export function askedFor(e: Parameters<typeof eventForm>[0] & { coord?: string }, t: Pick<Ticket, 'closed' | 'prompt'> | null): Form {
