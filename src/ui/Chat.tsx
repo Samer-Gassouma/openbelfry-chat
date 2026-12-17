@@ -1,4 +1,5 @@
 import { plainError } from '../core/net'
+import { newQuestionCard } from '../core/applications'
 import { MyFace } from './Pending'
 import { typingSlug } from '../core/cards'
 import { NO_PREVIEW, buildPreviewTags, outsideLink, shownFor } from '../core/linkpreview'
@@ -44,7 +45,7 @@ import { channelNewest, channelUnread, threadNewest, threadUnread, useVisible } 
 import { BELFRY, NAME, THEME, PRIMARY, OWN, ownOrigin } from '../config'
 
 /** The groups relay is connected: a send that is retried says so, not "waiting for connection". */
-import { ArchiveIcon, AtIcon, MicIcon, CalendarIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, DocIcon, HexIcon, ImageIcon, MegaphoneIcon, CopyIcon, GearIcon, GlobeIcon, LinkIcon, MailIcon, MenuIcon, MoreIcon, PencilIcon, PeopleIcon, PushPinIcon, PodShape, TodoIcon, InboxIcon, ReplyIcon, SearchIcon, SmilePlusIcon, ThreadIcon, TrashIcon, PlusIcon } from './icons'
+import { ArchiveIcon, AtIcon, BellIcon, MicIcon, CalendarIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, DocIcon, HexIcon, ImageIcon, MegaphoneIcon, CopyIcon, GearIcon, GlobeIcon, LinkIcon, MailIcon, MenuIcon, MoreIcon, PencilIcon, PeopleIcon, PushPinIcon, PodShape, TodoIcon, InboxIcon, ReplyIcon, SearchIcon, SmilePlusIcon, ThreadIcon, TrashIcon, PlusIcon } from './icons'
 import { closeDrawer, toggleDrawer } from './drawer'
 import { ChannelHeader } from './ChannelHeader'
 import { encOn, isPrivateGroup, messageIdFor } from '../core/enc/runtime'
@@ -803,7 +804,7 @@ export function MenuButton() {
   )
 }
 
-export function Conversation({ id, events = false, readOnly = false, topic, onTopic, focus, activeThread, empty, placeholder, lead, bar }: { /** the first item of the list (an application thread: the application card) */ lead?: ReactNode; /** above the composer (Approve · Decline) */ bar?: ReactNode; id: string; events?: boolean; readOnly?: boolean; topic?: string; onTopic?: (t?: string) => void; focus?: string; activeThread?: string; /** what an empty conversation shows instead of "… is new" (the event screen's one line and one button) */ empty?: ReactNode; /** the composer's placeholder ("Message the event") */ placeholder?: string }) {
+export function Conversation({ id, events = false, readOnly = false, topic, onTopic, focus, activeThread, empty, placeholder, lead, bar, onAnswer }: { /** an application thread, mine: Answer on a new-question card opens my answers */ onAnswer?: () => void; /** the first item of the list (an application thread: the application card) */ lead?: ReactNode; /** above the composer (Approve · Decline) */ bar?: ReactNode; id: string; events?: boolean; readOnly?: boolean; topic?: string; onTopic?: (t?: string) => void; focus?: string; activeThread?: string; /** what an empty conversation shows instead of "… is new" (the event screen's one line and one button) */ empty?: ReactNode; /** the composer's placeholder ("Message the event") */ placeholder?: string }) {
   const [newEvent, setNewEvent] = useState(false)
   const writingPlace = useMemo<Place>(() => ({ h: id }), [id])
   const [newMeeting, setNewMeeting] = useState(false)
@@ -854,13 +855,13 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
   // a shared inbox's e-mails: one row per e-mail thread, where its latest activity is (mailthreads.ts)
   const gkey = knownGroupsKey()
   const mt = mailThreads(id, gkey)
-  type Item = { t: 'msg'; m: Message; at: number } | { t: 'join'; j: GuestJoin; at: number } | { t: 'entered'; j: BelfryJoin; at: number } | { t: 'act'; root: Message; last: Message; at: number } | { t: 'mail'; th: MailThread; at: number } | { t: 'card'; m: Message; at: number } | { t: 'member'; e: Ev; at: number } | { t: 'line'; a: Activity; at: number }
+  type Item = { t: 'msg'; m: Message; at: number } | { t: 'join'; j: GuestJoin; at: number } | { t: 'entered'; j: BelfryJoin; at: number } | { t: 'act'; root: Message; last: Message; at: number } | { t: 'mail'; th: MailThread; at: number } | { t: 'card'; m: Message; at: number } | { t: 'newq'; m: Message; at: number } | { t: 'member'; e: Ev; at: number } | { t: 'line'; a: Activity; at: number }
   const items: Item[] = []
   // the groups key's "started this group from a printed card" line (core/cards.ts): a system line, never a person's message
   const msgById = new Map<string, Message>()
   for (const m of list) {
     msgById.set(m.ev.id, m)
-    if (!mt.of.has(m.ev.id)) items.push(isCardLine(m) ? { t: 'card', m, at: m.ev.created_at } : { t: 'msg', m, at: m.ev.created_at })
+    if (!mt.of.has(m.ev.id)) items.push(isCardLine(m) ? { t: 'card', m, at: m.ev.created_at } : newQuestionCard(m.ev, id) ? { t: 'newq', m, at: m.ev.created_at } : { t: 'msg', m, at: m.ev.created_at })
   }
   // CH-96: a thread from an unverified sender is not in the feed (only under the menu's Unverified senders)
   if (!topic) for (const x of mt.list) if (!x.unverified) items.push({ t: 'mail', th: x, at: x.last })
@@ -997,6 +998,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
             }
             if (it.t === 'join') return <JoinLine key={'j' + it.j.id} j={it.j} />
             if (it.t === 'card') return <CardLine key={'c' + it.m.ev.id} m={it.m} groupId={id} />
+            if (it.t === 'newq') return <NewQuestionCard key={'nq' + it.m.ev.id} m={it.m} groupId={id} onAnswer={onAnswer} />
             if (it.t === 'member') return <MemberLine key={'mb' + it.e.id} e={it.e} groupId={id} />
             if (it.t === 'entered') return <EnteredLine key={'e' + it.j.id} j={it.j} />
             if (it.t === 'mail') {
@@ -1825,6 +1827,23 @@ function MemberLine({ e, groupId }: { e: Ev; groupId: string }) {
         <p>When {byName} removed {name.split(' ')[0]}, a new key was made for {g?.name ?? 'the group'}. Messages sent from now on are encrypted with it, and {name.split(' ')[0]}’s devices never get it, so they can’t read them. What {name.split(' ')[0]} could read before stays on {name.split(' ')[0]}’s devices.</p>
         <button className="btn" onClick={() => setInfo(false)}>OK</button>
       </Sheet>}
+    </div>
+  )
+}
+
+/** "New question from the hosts" in an application thread (events/new-question-notice, approved 16 Dec): a
+ *  card with the question itself and, for the person asked, one button, Answer; the hosts see the same
+ *  card without the button. Once answered it says so. */
+function NewQuestionCard({ m, groupId, onAnswer }: { m: Message; groupId: string; onAnswer?: () => void }) {
+  const c = newQuestionCard(m.ev, groupId)
+  if (!c) return null
+  const by = authorOf(m.ev)
+  return (
+    <div className="newq-card" role="note">
+      <span className="newq-eye"><BellIcon /> {c.questions.length > 1 ? 'New questions from the hosts' : 'New question from the hosts'}</span>
+      {c.questions.map((q, i) => <b key={i} className="newq-q">{q}</b>)}
+      {c.mine && !c.answered && onAnswer && <button type="button" className="btn small newq-answer" onClick={onAnswer}>Answer</button>}
+      <small className="newq-meta">{c.answered ? 'Answered · ' : ''}{displayName(by)} · {fmtTime(m.ev.created_at)}</small>
     </div>
   )
 }

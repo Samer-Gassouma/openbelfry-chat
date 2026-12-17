@@ -36,6 +36,14 @@ export interface AppRecord {
   conversation_url?: string
   /** hosts only */ pubkey?: string
   /** hosts only */ email_known?: boolean
+  /** hosts only: the host who decided, and the interface when it was not an app (docs/airtable.md §4) */ decided_by?: { name?: string; picture?: string; slug?: string } | null
+  decided_via?: string | null
+}
+/** "Approved by Ada via Airtable" / "Declined by Ada": who decided, for the hosts; '' when the belfry didn't say. */
+export function decidedWords(r: Pick<AppRecord, 'state' | 'decided_by' | 'decided_via'>): string {
+  const name = typeof r.decided_by?.name === 'string' ? r.decided_by.name.trim().slice(0, 60) : ''
+  const verb = r.state === 'declined' ? 'Declined' : r.state === 'approved' || r.state === 'paid' || r.state === 'in' ? 'Approved' : ''
+  return name && verb ? `${verb} by ${name}${r.decided_via === 'airtable' ? ' via Airtable' : ''}` : ''
 }
 const THREAD = /^pod-apply-[a-z0-9-]{1,80}$/, HOSTS = /^pod-hosts-[a-z0-9-]{1,80}$/
 const STATES = new Set(['pending', 'approved', 'paid', 'in', 'declined', 'withdrawn'])
@@ -104,6 +112,24 @@ export { unanswered }
 // ---- the questions builder (D, §11) ----------------------------------------------------------------------
 
 export const NEW_QUESTION = 'New question from the hosts'
+/** The card of a "New question from the hosts" line in a thread (events/new-question-notice; the kind 9
+ *  with ["a", the form] a host's app posts in every thread, §11): the questions that were new for this
+ *  thread's person then (the form's questions their newest answers before the line don't have; every
+ *  question when they hadn't answered), whether they answered since, and whether I am that person. */
+export function newQuestionCard(ev: { kind: number; created_at: number; tags: string[][] }, thread: string): { questions: string[]; answered: boolean; mine: boolean } | null {
+  if (ev.kind !== 9 || !THREAD.test(thread)) return null
+  const coord = ev.tags.find((t) => t[0] === 'a' && typeof t[1] === 'string' && t[1].startsWith(FORM + ':'))?.[1]
+  if (!coord) return null
+  const d = coord.split(':').slice(2).join(':')
+  const e = calendar().find((x) => x.d === d)
+  const form = e ? eventForm(e) : null
+  const sent = all(me()).filter((x) => x.kind === 1069 && x.tags.some((t) => t[0] === 'h' && t[1] === thread)).sort((x, y) => y.created_at - x.created_at)
+  const before = sent.find((x) => x.created_at <= ev.created_at), after = sent.find((x) => x.created_at > ev.created_at)
+  const had = new Set((before?.tags ?? []).filter((t) => t[0] === 'response' && (t[2] ?? '').trim()).map((t) => t[1]))
+  const questions = (form?.fields ?? []).filter((f) => !had.has(f.id)).map((f) => f.label)
+  const k = me()
+  return { questions, answered: !!after, mine: !!e && e.creator !== k && !e.hosts.has(k) }
+}
 /** How many questions wait for this person (§11 "A question added later"): every question when they
  *  have not answered at all; else the required ones without an answer, and the ones the hosts added
  *  after their answers (a form version newer than them, a question they never saw). */

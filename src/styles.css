@@ -3296,3 +3296,11 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .evh-url { display: inline-flex; align-items: center; gap: 6px; flex: none; }
 .evh-url .ev-addr-ok { font-size: 13px; color: var(--muted); }
 .evh-url .ev-addr-b { background: var(--soft, #f2f2f2); }
+
+/* "New question from the hosts" in an application thread (events/new-question-notice): an outlined card, the question, Answer */
+.newq-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 10px 16px; padding: 12px 14px; border: 1.5px solid var(--seal-blue); border-radius: 18px; background: var(--bg); }
+.newq-eye { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--seal-blue); }
+.newq-eye svg { width: 16px; height: 16px; }
+.newq-q { font-size: 17px; font-weight: 700; }
+.newq-answer { height: 38px; padding: 0 18px; width: auto; margin-top: 2px; }
+.newq-meta { font-size: 12px; color: var(--muted); }

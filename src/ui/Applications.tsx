@@ -4,7 +4,7 @@
 // EV-74 events/answers-*: a buyer answers after paying, in the chat). Core: core/applications.ts.
 import { readByPeople } from './readline'
 import { useState } from 'react'
-import { askedFor, NEW_QUESTION, toAnswer, decideThreaded, hostsList, isHeld, myAnswers, answersOf, sendAnswers, shownAnswers, unanswered, withdrawThreaded, type AppRecord } from '../core/applications'
+import { askedFor, decidedWords, decideThreaded, hostsList, isHeld, myAnswers, answersOf, sendAnswers, shownAnswers, unanswered, withdrawThreaded, type AppRecord } from '../core/applications'
 import { safeCheckout, eventEnd, eventLinkOf, type Ticket } from '../core/events'
 import { valuesOf, type Field, type Form as QForm, type Values } from '../core/forms'
 import { displayName, group, type CalEvent } from '../core/model'
@@ -156,9 +156,7 @@ export function MyApplication({ e, rec, tks, onApplyAgain, onEdit }: { e: CalEve
       {rec.state && <div className={'myapp-state ' + rec.state}><span>{STATE[rec.state]}</span>
         {pay && <a className="btn small" href={pay} target="_blank" rel="noopener noreferrer">Pay</a>}
         {rec.state === 'withdrawn' && live && <button className="btn small ghost" onClick={onApplyAgain}>Apply again</button>}</div>}
-      {/* §11: a question added after my answers: said here, with the way to answer it */}
-      {a && live && toAnswer(form, a) > 0 && <div className="myapp-state newq" role="status"><span>{toAnswer(form, a) === 1 ? NEW_QUESTION : `${toAnswer(form, a)} new questions from the hosts`}</span><button className="btn small" onClick={onEdit}>Answer</button></div>}
-      <div className="myapp-conv"><Conversation id={rec.thread} placeholder="Message the hosts"
+      <div className="myapp-conv"><Conversation id={rec.thread} placeholder="Message the hosts" onAnswer={live ? onEdit : undefined}
         lead={<div className="app-lead"><ApplicationCard form={shown.form} values={shown.a?.values ?? null} kind={holder ? 'holder' : 'application'} ticket={t && !t.implicit ? t.title : undefined} held={held}
           onOpen={() => (a || shown.a || held || !form.fields.length ? setOpen('answers') : onEdit())} /><p className="hint app-rule">{READ_RULE}</p></div>}
         empty={null} /></div>
@@ -197,6 +195,8 @@ export function AnswerSheet({ e, rec, ticket, title, onClose }: { e: CalEvent; r
 
 // ---- the hosts ------------------------------------------------------------------------------------
 
+/** A row's state for the hosts, with who decided when the belfry says ("Approved by Ada via Airtable, not paid yet"). */
+const rowState = (r: AppRecord): string => { const d = decidedWords(r), w = r.state ? ROW_STATE[r.state] ?? '' : ''; return !d ? w : r.state === 'approved' ? d + ', not paid yet' : r.state === 'declined' ? d : `${w} · ${d}` }
 const ROW_STATE: Record<string, string> = { approved: 'Approved, not paid yet', paid: 'In', in: 'In', declined: 'Declined', withdrawn: 'Withdrew' }
 /** People › Asking (guest-list-asking): each row opens that person's thread; no buttons on rows. */
 export function AskingRows({ e, tks, onOpen }: { e: CalEvent; tks: Ticket[]; onOpen: (r: AppRecord) => void }) {
@@ -208,11 +208,11 @@ export function AskingRows({ e, tks, onOpen }: { e: CalEvent; tks: Ticket[]; onO
   const line = (r: AppRecord) => {
     const t = tks.find((x) => x.d === r.ticket)
     const form = askedFor(e, t ?? null)
-    if (!form.fields.length) return r.state ? ROW_STATE[r.state] ?? 'Asking' : 'Holds a ticket'
+    if (!form.fields.length) return r.state ? rowState(r) || 'Asking' : 'Holds a ticket'
     const a = r.pubkey ? answersOf(r.thread, r.pubkey, e.d) : null
     const miss = a ? unanswered(form, a).length : 0
     const w = !a && !r.answers_sent_at ? 'No answers yet' : miss ? `Answers sent · ${miss} unanswered` : 'Answers sent'
-    return [r.state && r.state !== 'pending' ? ROW_STATE[r.state] : '', w].filter(Boolean).join(' · ')
+    return [r.state && r.state !== 'pending' ? rowState(r) : '', w].filter(Boolean).join(' · ')
   }
   const asking = rows.filter((r) => r.state !== 'declined' && r.state !== 'withdrawn'), earlier = rows.filter((r) => r.state === 'declined' || r.state === 'withdrawn')
   const Row = ({ r }: { r: AppRecord }) => (
@@ -246,7 +246,7 @@ export function HostApplication({ e, rec, tks, onClose }: { e: CalEvent; rec: Ap
   const holder = rec.kind === 'holder'
   const people = threadPeople(rec.thread, rec.pubkey)
   const go = async (action: 'approve' | 'decline', paid?: boolean) => { setErr(''); try { await decideThreaded(e, link, rec, action, paid); setAsk('') } catch (x) { setErr(plainError(x)) } }
-  const line = [holder ? 'Holds a ticket' : rec.state ? STATE_HOST[rec.state] : '', t && !t.implicit ? t.title : '', rec.waitlist ? 'Waitlist' : ''].filter(Boolean).join(' · ')
+  const line = [holder ? 'Holds a ticket' : rec.state ? decidedWords(rec) || STATE_HOST[rec.state] : '', t && !t.implicit ? t.title : '', rec.waitlist ? 'Waitlist' : ''].filter(Boolean).join(' · ')
   const bar = (err || (rec.kind === 'application' && (rec.state === 'pending' || (rec.state === 'approved' && t?.priced)))) ? <div className="hostapp-bar">
     {err && <p className="error" role="alert">{err}</p>}
     {rec.kind === 'application' && rec.state === 'pending' && <>
