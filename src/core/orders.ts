@@ -27,8 +27,10 @@ export const ordersHere = () => threadedApplications() && !!me() && (isLocalOnly
 
 /** The order this device made for an event, kept to come back to it (nothing on the event's own answer shows it). */
 export interface KeptOrder { order: string; ticket: string; thread?: string }
-export const keptOrder = (link: string) => kvGet<KeptOrder>('order:' + link)
-export const keepOrder = (link: string, k: KeptOrder) => kvSet('order:' + link, k)
+export const keptOrder = (link: string) => kvGet<KeptOrder | null>('order:' + link)
+export const keepOrder = (link: string, k: KeptOrder | null) => kvSet('order:' + link, k)
+/** an order's state, as the app needs it: paid for (no second purchase), over (forgotten), or still open */
+export const orderIs = (o: Pick<Order, 'state'>): 'paid' | 'over' | 'open' => (/^(paid|active|complete|completed)$/.test(o.state) ? 'paid' : /^(cancelled|canceled|expired|refunded)$/.test(o.state) ? 'over' : 'open')
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 /** code-refusals: one line per error code */
@@ -97,6 +99,8 @@ export let demoOrders: Order[] = []
 let demoGross: number | null = null
 /** Demo mode only (tests): the order's total as the belfry would count it, when it differs from the preview. */
 export function demoSetOrderGross(n: number | null) { demoGross = n }
+/** Demo mode only (tests): an order's state as the belfry would report it. */
+export function demoSetOrderState(order: string, state: string) { demoOrders = demoOrders.map((o) => (o.order === order ? { ...o, state } : o)) }
 
 /** Why an order was refused, for the one case the sheet handles itself: `invalid_email` (an account
  *  without a proven address: it buys on the checkout page). */

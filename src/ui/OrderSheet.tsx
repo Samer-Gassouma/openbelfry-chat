@@ -5,12 +5,12 @@
 // come next, and the answers go into the order's thread BEFORE the buyer pays.
 import { useEffect, useState } from 'react'
 import { askedFor, forgetRecord, myAnswers, sendAnswers } from '../core/applications'
-import { eventLinkOf, placesLeft, type People, type Ticket } from '../core/events'
+import { eventLinkOf, placesLeft, refreshEvent, type People, type Ticket } from '../core/events'
 import { valuesOf, type Values } from '../core/forms'
 import { BELFRY } from '../config'
 import { displayName, type CalEvent } from '../core/model'
 import { plainError } from '../core/net'
-import { checkCode, euros, grossOf, keepOrder, keptOrder, makeOrder, normCode, offOf, OrderError, type CodeCheck } from '../core/orders'
+import { checkCode, euros, grossOf, keepOrder, keptOrder, makeOrder, normCode, offOf, OrderError, orderIs, readOrder, type CodeCheck } from '../core/orders'
 import { QuestionsForm } from './Applications'
 import { Btn, Sheet } from './common'
 import { ExternalIcon } from './icons'
@@ -39,8 +39,25 @@ export function OrderSheet({ e, t, p, onClose, onChange }: { e: CalEvent; t: Tic
   const money = (x: number) => euros(x, cur)
   const hosts = [...e.hosts].map((k) => displayName(k))
   const lock = `Only the hosts${hosts.length && hosts.length <= 3 ? ', ' + names(hosts) + ',' : ''} read your answers. They go to your messages with them, encrypted end to end.`
-  // back after a closed checkout: the answers already sent for this order are shown again
-  useEffect(() => { void keptOrder(link).then((k) => { if (k?.thread && k.ticket === t.d) setInitial(valuesOf(form, myAnswers(k.thread, e.d))) }) }, [link, t.d]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the order this device made for the event before (§20.1: nothing on the event shows it): paid →
+  // no second purchase, the event is asked again for the ticket; cancelled or expired → forgotten;
+  // still open → the answers already sent are shown again (Pay finds the same order)
+  const [kept, setKept] = useState<'reading' | 'paid' | 'none'>('reading')
+  useEffect(() => {
+    let on = true
+    void (async () => {
+      const k = await keptOrder(link).catch(() => null)
+      if (!k) { if (on) setKept('none'); return }
+      const o = await readOrder(k.order)
+      const is = o ? orderIs(o) : 'open'
+      if (is === 'over') await keepOrder(link, null)
+      if (is === 'paid') refreshEvent(link)
+      if (!on) return
+      if (is === 'open' && k.thread && k.ticket === t.d) setInitial(valuesOf(form, myAnswers(k.thread, e.d)))
+      setKept(is === 'paid' ? 'paid' : 'none')
+    })()
+    return () => { on = false }
+  }, [link, t.d]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const check = async (c: string) => {
     setCodeErr('')
@@ -69,6 +86,12 @@ export function OrderSheet({ e, t, p, onClose, onChange }: { e: CalEvent; t: Tic
     }
   }
 
+  if (kept === 'paid') return (
+    <Sheet title="You have a ticket" onClose={onClose}>
+      <p className="hint">Your order for this event is paid. Your ticket shows on the event.</p>
+      <button className="btn" onClick={onClose}>OK</button>
+    </Sheet>
+  )
   if (outside && t.checkout) return (
     <Sheet title={t.title} onClose={onClose}>
       <p className="hint">This ticket is bought on the community’s ticket page.</p>
@@ -108,8 +131,8 @@ export function OrderSheet({ e, t, p, onClose, onChange }: { e: CalEvent; t: Tic
         <div className="ord-row ord-total"><span className="t"><b>Total</b></span><b>{money(total)}</b></div>
         <p className="hint">{asked ? `Next: ${plural(asked, 'question', 'questions')} from the hosts, then you pay on the community’s checkout page.` : `You pay on the community’s checkout page${applied ? '; the code goes with the order' : ''}.`}</p>
         {err && <p className="error" role="alert">{err}</p>}
-        {asked ? <button type="button" className="btn" onClick={() => setStep('questions')}>Next</button>
-          : <Btn className="btn" onClick={async () => { try { await pay() } catch (x) { setErr(plainError(x)) } }}>Pay {money(total)} ↗</Btn>}
+        {asked ? <button type="button" className="btn" disabled={kept === 'reading'} onClick={() => setStep('questions')}>Next</button>
+          : <Btn className="btn" disabled={kept === 'reading'} onClick={async () => { try { await pay() } catch (x) { setErr(plainError(x)) } }}>Pay {money(total)} ↗</Btn>}
       </div>
     </Sheet>
   )
