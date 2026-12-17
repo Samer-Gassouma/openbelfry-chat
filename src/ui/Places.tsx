@@ -39,7 +39,7 @@ import { cohostInvites, loadCohostInvites } from '../core/cohost'
 import { todoOver } from './TodoField'
 import { isBelfryAdmin } from '../core/people'
 import { inOrder } from '../core/order'
-import { Avatar, Btn, Form, fmtTime, go, isOpen, Sheet, back, useRoute, useNow, useWide, WorkRing } from './common'
+import { Avatar, Btn, Form, fmtTime, go, isOpen, Sheet, back, useRoute, useNow, useWide, WorkRing, XL } from './common'
 import { useCommunityName } from './community'
 import { CalendarIcon, ChevronDownIcon, ChevronRightIcon, DocIcon, GateIcon, HexIcon, HomeIcon, MessageIcon, PeopleIcon, PlusIcon, SearchIcon, TodoIcon, TownIcon, AtIcon, ArchiveIcon, PodShape, ClockIcon, CheckCircleIcon, SunIcon, HashIcon } from './icons'
 import { mentions, isNew as isNewMention, preview } from './Mentions'
@@ -584,7 +584,10 @@ export function CalendarPlace() {
   const invited = all.filter(isInvited)
   // Invited (events/cohost-list): "To co-host" then the event invitations; opening it clears the number
   const wide = useWide()
+  // from 1100 px the column framework (Stage.tsx): the event opens as the next column, by its own route; 900–1100 px keeps the two halves
+  const split = wide && !useWide(XL)
   const [sel, setSel] = useState('')
+  const hereLink = (() => { const m = /^#\/events\/([^/]+)/.exec(location.hash); try { return m ? decodeURIComponent(m[1]) : '' } catch { return '' } })()
   const newN = invitedNew()
   useEffect(() => { if (tab === 'invited') markInvitedSeen(invitedEvents()) }, [tab, newN])
   const mineChannels = new Set(myGuestChannels().map((g) => g.id))
@@ -604,7 +607,7 @@ export function CalendarPlace() {
   ]
   const empty = { mine: 'Nothing on your calendar yet.', invited: 'No invitations waiting.', discover: 'No other events coming up.', public: 'No public events coming up.', going: 'You’re not going to anything yet.' }[tab]
   const inviting = tab === 'invited' && !guest
-  const openInvite = (link: string) => (wide ? setSel(link) : go('events/' + encodeURIComponent(link)))
+  const openInvite = (link: string) => (split ? setSel(link) : go('events/' + encodeURIComponent(link)))
   const body = (
       <div className="scroll">
         <PlaceHead title="Calendar" right={!guest ? <button className="icon-btn round" aria-label="New event" onClick={() => setCreating(true)}><PlusIcon /></button> : undefined} />
@@ -613,7 +616,7 @@ export function CalendarPlace() {
             <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => { setTab(k); setDay(null) }}>{l}{k === 'invited' && newN > 0 && tab !== 'invited' && <span className="seg-n">{newN}</span>}</button>
           ))}
         </div>
-        {inviting ? <InvitedList events={invitedEvents()} open={openInvite} selected={wide ? sel : undefined} /> : <>
+        {inviting ? <InvitedList events={invitedEvents()} open={openInvite} selected={split ? sel : wide ? hereLink : undefined} /> : <>
         <div className="week">
           <div className="week-head">
             <b>{days[3].toLocaleDateString([], { month: 'long', year: 'numeric' })}</b>
@@ -643,7 +646,7 @@ export function CalendarPlace() {
   )
   const sheet = creating && <NewEventSheet onClose={() => setCreating(false)} />
   // a laptop, Invited: the list in the middle, the selected row's event on the right (events/cohost-list-laptop)
-  if (wide && inviting) return (
+  if (split && inviting) return (
     <div className="screen place calendar dir-split">
       <div className="dir-main">{body}</div>
       <div className="dir-side" aria-live="polite">{sel ? <Suspense fallback={<div className="screen" />}><EventScreenLazy key={sel} link={sel} /></Suspense> : <div className="empty">Pick an invitation.</div>}</div>

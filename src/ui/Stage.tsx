@@ -18,13 +18,13 @@ export { Backdrop, TOWER_RIGHT } from './Town'
 /** A list place: shown alone as the main column, as the 380 column once something opens from it. */
 export function isListRoute(r: string[]): boolean {
   const [s = '', a] = r
-  return (s === 'calendar' || s === 'groups' || s === 'todos' || s === 'mentions') || (s === 'dm' && !a) || (s === 'events' && !a)
+  return (s === 'calendar' || s === 'groups' || s === 'todos' || s === 'mentions' || s === 'members' || s === 'requests') || (s === 'dm' && !a) || (s === 'events' && !a)
 }
 /** Something a list opens: a channel or group, an event, a conversation, a person, a to-do. */
 export function isItemRoute(r: string[]): boolean {
   const [s = '', a] = r
   if (s === 'belfry') return true // All messages sent to the Belfry: opened from Messages, which stays as the list
-  return !!a && (s === 'c' || s === 'events' || s === 'cal' || s === 'u' || (s === 'dm' && a !== 'requests' && a !== 'unlock'))
+  return !!a && (s === 'c' || s === 'events' || s === 'cal' || s === 'u' || s === 'request' || (s === 'dm' && a !== 'requests' && a !== 'unlock'))
 }
 
 type Region = 'side' | 'list' | 'main' | 'pane' | 'widgets' | ''

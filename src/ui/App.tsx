@@ -562,7 +562,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   const listOf = (r: string[]): ReactNode => {
     const [s = '', x] = r
     return s === 'calendar' ? <CalendarPlace /> : s === 'groups' ? <GroupsScreen /> : s === 'todos' ? <TodosScreen /> : s === 'mentions' ? <MentionsScreen />
-      : s === 'dm' && !x ? <MessagesList /> : s === 'events' && !x ? <EventsScreen /> : null
+      : s === 'dm' && !x ? <MessagesList /> : s === 'events' && !x ? <EventsScreen /> : s === 'members' ? <MembersDirectory /> : s === 'requests' ? <MembersDirectory key="requests" pending /> : null
   }
   const list = xl && listCol ? listOf(listCol.split('/')) : null
   const member = !!places && !reading() && !isGuest(me())

@@ -13,7 +13,7 @@ import { inOrder } from '../core/order'
 import { InviteSheet } from './Invite'
 import { PlusIcon } from './icons'
 import { useVersion } from '../core/store'
-import { Avatar, back, useWide } from './common'
+import { Avatar, XL, back, useWide } from './common'
 import { useCommunityName } from './community'
 import { me } from '../core/sync'
 import { openProfile, ProfileView } from './Profile'
@@ -48,18 +48,25 @@ export function MembersDirectory({ pending = false }: { pending?: boolean }) {
   const fresh = acceptedHere().filter((a) => !a.pubkey || !inDir.has(a.pubkey))
   const rows = [...list.map((m) => ({ m, a: undefined as undefined | (typeof fresh)[number], name: m.shown })), ...fresh.filter((a) => !q.trim() || a.name.toLowerCase().includes(q.trim().toLowerCase())).map((a) => ({ m: undefined, a, name: a.name }))]
     .sort((x, y) => x.name.localeCompare(y.name))
-  const openPerson = (pk: string) => (wide ? setSel({ pk }) : openProfile(pk))
-  const openReq = wide ? (r: Req) => setSel({ req: r.route }) : undefined
+  // from 1100 px the column framework (Stage.tsx): this list is a column, the person or the request opens as the next one
+  // (their own routes); 900–1100 px keeps the two halves; a phone opens the screen
+  const xl = useWide(XL)
+  const split = wide && !xl
+  const openPerson = (pk: string) => (split ? setSel({ pk }) : openProfile(pk))
+  const openReq = split ? (r: Req) => setSel({ req: r.route }) : undefined
+  const here = xl ? decodeURIComponent(location.hash.replace(/^#\/?/, '')) : ''
+  const herePk = (() => { const m = /^u\/(npub1[a-z0-9]+)/.exec(here); if (!m) return ''; try { return nip19.decode(m[1]).data as string } catch { return '' } })()
+  const hereReq = here.startsWith('request/') ? here.slice(8) : undefined
   const selReq = sel?.req ? findReq(sel.req, community) : undefined
   return (
-    <div className={'screen members-dir' + (wide ? ' dir-split' : '')}>
+    <div className={'screen members-dir' + (split ? ' dir-split' : '')}>
     <div className="dir-main">
       {pending ? <>
         <div className="topbar">
           <button className="icon-btn" aria-label="Back" onClick={() => back('members')}>‹</button>
           <h1>Pending requests<small>{community}</small></h1>
         </div>
-        <div className="scroll"><PendingList onOpen={openReq} selected={sel?.req} /></div>
+        <div className="scroll"><PendingList onOpen={openReq} selected={split ? sel?.req : hereReq} /></div>
       </> : <>
       <div className="topbar">
         <button className="icon-btn" aria-label="Back" onClick={() => back(placesOn() ? 'home' : 'c')}>‹</button>
@@ -89,7 +96,7 @@ export function MembersDirectory({ pending = false }: { pending?: boolean }) {
           const hit = needle && !m.shown.toLowerCase().includes(needle) ? m.agents.find((a) => nameOf(a.pubkey, a.name).toLowerCase().includes(needle)) : undefined
           return (
             <div key={m.pubkey} className="dir-member">
-              <button className={'dir-row' + (sel?.pk === m.pubkey ? ' on' : '')} onClick={() => openPerson(m.pubkey)}>
+              <button className={'dir-row' + ((split ? sel?.pk : herePk) === m.pubkey ? ' on' : '')} onClick={() => openPerson(m.pubkey)}>
                 <Avatar opens pubkey={m.pubkey} size={36} />
                 <span className="t"><b>{m.shown}</b>
                   {hit ? <small className="dir-agents">+ <Marked text={nameOf(hit.pubkey, hit.name)} q={needle} /></small>
@@ -103,7 +110,7 @@ export function MembersDirectory({ pending = false }: { pending?: boolean }) {
       </div>
       </>}
     </div>
-    {wide && <div className="dir-side" aria-live="polite">
+    {split && <div className="dir-side" aria-live="polite">
       {selReq ? <><div className="topbar"><h1>Request<small>{selReq.to}</small></h1></div><div className="scroll"><RequestView key={selReq.key} r={selReq} onDone={() => setSel(null)} /></div></>
         : sel?.pk ? <ProfileView key={sel.pk} id={nip19.npubEncode(sel.pk)} />
         : <div className="empty">{pending ? 'Pick a request.' : 'Pick a request or a person.'}</div>}
