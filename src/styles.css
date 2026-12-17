@@ -3264,3 +3264,21 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .app-lead .app-pv { width: 100%; }
 .app-pv .ib svg { width: 22px; height: 22px; }
 .app-rule { text-align: center; font-size: 12.5px; margin: 8px 0 2px; }
+
+/* The app's own order (events/answers-order, code-checkout, -applied): the ticket with − n +, the code, the total */
+.order { display: flex; flex-direction: column; gap: 14px; }
+.ord-row { display: flex; align-items: center; gap: 12px; }
+.ord-row .t { flex: 1; min-width: 0; }
+.ord-row .t small { display: block; color: var(--muted); font-size: 13px; }
+.ord-step { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.ord-step b { min-width: 24px; text-align: center; font-variant-numeric: tabular-nums; }
+.ord-step .icon-btn { width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 50%; font-size: 18px; }
+.ord-step .icon-btn:disabled { opacity: .35; }
+.ord-code label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.ord-code-f { display: flex; gap: 8px; align-items: center; }
+.ord-code-f .input { flex: 1; min-width: 0; text-transform: uppercase; }
+.ord-code .error { margin: 6px 0 0; }
+.ord-applied { font-size: 14px; }
+.ord-off { font-variant-numeric: tabular-nums; }
+.ord-total { border-top: 1px solid var(--line); padding-top: 12px; font-size: 16px; font-variant-numeric: tabular-nums; }
+.ord-back { margin-bottom: 12px; }

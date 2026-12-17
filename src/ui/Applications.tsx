@@ -28,7 +28,7 @@ export function answerWords(f: Field, v: string | undefined): string {
 
 /** THE questions form (apply-questions, answers-questions): each question with Required / Optional;
  *  the button stays off and counts what is left; it locks while sending. */
-export function QuestionsForm({ form, initial, lock, submit, onSubmit, extra }: { form: QForm; initial?: Values; lock: string; submit: string; onSubmit: (v: Values) => Promise<unknown>; extra?: React.ReactNode }) {
+export function QuestionsForm({ form, initial, lock, submit, busyWord = 'Sending…', onSubmit, extra }: { form: QForm; initial?: Values; lock: string; submit: string; busyWord?: string; onSubmit: (v: Values) => Promise<unknown>; extra?: React.ReactNode }) {
   const [v, setV] = useState<Values>(initial ?? {})
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -58,7 +58,7 @@ export function QuestionsForm({ form, initial, lock, submit, onSubmit, extra }: 
       </fieldset>
       {extra}
       {err && <p className="error" role="alert">{err}</p>}
-      <button className="btn" disabled={!!left || busy} aria-busy={busy || undefined}>{busy ? 'Sending…' : left ? `${plural(left, 'required question', 'required questions')} left` : submit}</button>
+      <button className="btn" disabled={!!left || busy} aria-busy={busy || undefined}>{busy ? busyWord : left ? `${plural(left, 'required question', 'required questions')} left` : submit}</button>
     </form>
   )
 }
