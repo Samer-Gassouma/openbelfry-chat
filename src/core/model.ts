@@ -1,4 +1,5 @@
 import { metadataPinned, relaySelf } from './relayself'
+import { carried, movedFromOf, movedToOf, type Moved, type MovedFrom } from './convtodos'
 import { roleOf } from './myrole'
 import { clearInGroup } from './enc/core'
 import { encryptedMedia } from './dmfiles'
@@ -899,9 +900,13 @@ export interface Task {
   /** What happened to it, oldest first: shown as lines in the thread of the message it came from.
    *  Heartbeats count once per working stretch (a gap over BEAT_FRESH starts a new one). */
   history: TaskStep[]
+  /** CH-109: moved away from here (read-only from then on). */
+  moved?: Moved
+  /** CH-109: it came from another place. */
+  movedFrom?: MovedFrom
 }
 
-export interface TaskStep { at: number; who: string; what: 'created' | 'edited' | 'claim' | 'unclaim' | 'assign' | 'unassign' | 'working' | 'idle' | 'done' | 'undone' | 'comment'; text?: string }
+export interface TaskStep { at: number; who: string; what: 'created' | 'edited' | 'claim' | 'unclaim' | 'assign' | 'unassign' | 'working' | 'idle' | 'done' | 'undone' | 'comment' | 'moved'; text?: string }
 
 /** A to-do is being worked on right now: its assignee's heartbeat is under 5 minutes old (agents
  *  send one every 2 minutes while busy, `idle` when they stop). One to-do per person at a time. */
@@ -922,12 +927,15 @@ function reduceTasks(raw: Ev[]): { name?: string; tasks: Map<string, Task> } {
   for (const e of evs) {
     if (e.kind === 2100) {
       const title = e.content.trim().slice(0, 300)
-      if (title) tasks.set(e.id, { id: e.id, title, author: e.pubkey, done: false, pending: !!e.pending, comments: [], source: tag(e, 'q'), at: e.created_at, history: [{ at: e.created_at, who: e.pubkey, what: 'created' }] })
+      if (title) tasks.set(e.id, { id: e.id, title, author: e.pubkey, done: false, pending: !!e.pending, comments: [], source: tag(e, 'q'), at: e.created_at, history: [{ at: e.created_at, who: e.pubkey, what: 'created' }], ...(movedFromOf(e) ? { movedFrom: movedFromOf(e) } : {}) })
     } else if (e.kind === 2102) {
       name = e.content.slice(0, 48)
     } else {
       const t = tasks.get(tag(e, 'e') ?? '')
       if (!t) continue
+      // CH-109: once moved, nothing dated after the move counts here (the same second counts as before)
+      if (t.moved && e.created_at > t.moved.at) continue
+      const lines = t.history.length
       if (e.kind === 2103) { t.comments.push({ author: e.pubkey, text: e.content.slice(0, 2000), at: e.created_at, ev: e }); t.history.push({ at: e.created_at, who: e.pubkey, what: 'comment', text: e.content.slice(0, 2000) }) }
       const a = tag(e, 'action')
       if (a === 'working') {
@@ -951,6 +959,9 @@ function reduceTasks(raw: Ev[]): { name?: string; tasks: Map<string, Task> } {
       if (a === 'delete' && e.pubkey === t.author) tasks.delete(t.id)
       if (a === 'working') beats.set(e.pubkey, { task: t.id, at: e.created_at })
       if (a === 'idle' && beats.get(e.pubkey)?.task === t.id) beats.delete(e.pubkey)
+      if (a === 'moved' && e.kind === 2101 && !t.moved) { const to = movedToOf(e); if (to) { t.moved = { by: e.pubkey, at: e.created_at, ...to }; t.history.push({ at: e.created_at, who: e.pubkey, what: 'moved' }) } }
+      // the state the mover carried over (assign, done with ["moved","1"]): it counts, without a line of its own
+      if (e.kind === 2101 && carried(e)) t.history.length = lines
     }
   }
   for (const [p, b] of beats) { const t = tasks.get(b.task); if (t && t.assignee === p) t.beat = b.at }
@@ -974,7 +985,7 @@ export const tasklist: (groupId: string) => { name?: string; tasks: Task[] } = p
     for (const e of idx.editsList.filter((x) => !del.has(x.id) && tasks.has(tag(x, 'e') ?? '')).sort(byTime)) {
       const t = tasks.get(tag(e, 'e') ?? '')
       const title = e.content.trim().slice(0, 300)
-      if (!t || !title) continue
+      if (!t || !title || (t.moved && e.created_at > t.moved.at)) continue
       t.title = title
       t.history.push({ at: e.created_at, who: e.pubkey, what: 'edited' })
     }

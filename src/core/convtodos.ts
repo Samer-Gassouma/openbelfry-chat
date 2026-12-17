@@ -5,10 +5,35 @@
 
 export const TODO = 2100, TODO_ACTION = 2101, TODO_COMMENT = 2103, TODO_EDIT = 1010
 const HEX = /^[0-9a-f]{64}$/
-const ACTIONS = new Set(['claim', 'unclaim', 'working', 'idle', 'done', 'undone', 'assign', 'unassign', 'delete'])
+const ACTIONS = new Set(['claim', 'unclaim', 'working', 'idle', 'done', 'undone', 'assign', 'unassign', 'delete', 'moved'])
+
+// ---- CH-109: a to-do moved to another place (vectors/todo-move.json) ---------------------------------
+// A place on the wire: "h:<group id>" (a channel or group every reader of the other place may know), ""
+// (not named: a personal to-do, or a place the other place's readers may not all know), and, in
+// moved-from only, "private" (a private conversation or private group, not named).
+const PLACE = /^h:[A-Za-z0-9_-]{1,100}$/
+export interface Moved { /** who moved it */ by: string; at: number; /** "h:<id>" or "" */ place: string; /** the new 2100's id, "" when the place is not named */ id: string }
+export interface MovedFrom { /** "h:<id>", "private" or "" (a personal to-do) */ place: string; /** the to-do's FIRST id (kept when moved again) */ first: string }
+/** The old place's 2101 ["action","moved"]: its one ["moved-to", <place>, <new id>]: both named or both "". */
+export function movedToOf(r: { tags: string[][] }): { place: string; id: string } | null {
+  const l = r.tags.filter((t) => t[0] === 'moved-to')
+  if (l.length !== 1 || typeof l[0][1] !== 'string' || typeof l[0][2] !== 'string') return null
+  const [, place, id] = l[0]
+  return (place === '' && id === '') || (PLACE.test(place) && HEX.test(id)) ? { place, id } : null
+}
+/** The new place's 2100: its one ["moved-from", <place>, <first id>]; anything else: an ordinary to-do. */
+export function movedFromOf(r: { tags: string[][] }): MovedFrom | undefined {
+  const l = r.tags.filter((t) => t[0] === 'moved-from')
+  if (l.length !== 1 || typeof l[0][1] !== 'string' || typeof l[0][2] !== 'string') return undefined
+  const [, place, first] = l[0]
+  return (place === '' || place === 'private' || PLACE.test(place)) && HEX.test(first) ? { place, first } : undefined
+}
+/** A 2101 the mover re-sent in the new place to carry the state over (assign, done): ["moved","1"]. It
+ *  counts as any 2101; apps that know it show no line for it (the "moved this here" line stands for it). */
+export const carried = (r: { tags: string[][] }) => r.tags.some((t) => t[0] === 'moved' && t[1] === '1')
 
 export interface TodoRumor { id: string; pubkey: string; created_at: number; kind: number; tags: string[][]; content: string }
-export interface ConvTodo { id: string; title: string; author: string; at: number; done: boolean; assignee: string | null; comments: { author: string; text: string; at: number }[]; /** the 2100's ["due", <unix seconds>], when it has one valid tag */ due?: number
+export interface ConvTodo { /** CH-109: moved away from here (read-only from then on) */ moved?: Moved; /** CH-109: it came from another place */ movedFrom?: MovedFrom; id: string; title: string; author: string; at: number; done: boolean; assignee: string | null; comments: { author: string; text: string; at: number }[]; /** the 2100's ["due", <unix seconds>], when it has one valid tag */ due?: number
   /** its pictures and files (CH-101): the imeta tags (NIP-92) of its latest version, each with a url */
   files: string[][]
   /** CH-108: its ["description", text] of its latest version (trimmed, at most 2000 UTF-16 units; absent or empty = none) */
@@ -46,6 +71,7 @@ export function dropWhy(r: TodoRumor, people: string[]): string | null {
   if (r.kind === TODO_EDIT) return r.content.trim() ? null : 'an edit without a title'
   const a = one(r, 'action')
   if (!a || !ACTIONS.has(a)) return 'an unknown action'
+  if (a === 'moved' && !movedToOf(r)) return 'moved without one valid moved-to'
   if (a === 'assign' || a === 'unassign') {
     const to = vals(r, 'to')
     if (to.length !== 1) return 'assign / unassign without one to'
@@ -65,11 +91,13 @@ export function convTodos(rumors: TodoRumor[], people: string[]): ConvTodo[] {
     if (r.kind === TODO) {
       if (todos.has(r.id)) continue
       const d = dueOf(r) // a due date as on a channel's to-do: one tag of unix seconds, else none (the to-do is kept)
-      todos.set(r.id, { id: r.id, title: r.content.trim().slice(0, 300), author: r.pubkey, at: r.created_at, done: false, assignee: null, comments: [], files: imetaOf(r), edits: [], ...(d !== undefined ? { due: d } : {}), ...(descOf(r) ? { description: descOf(r) } : {}) })
+      todos.set(r.id, { id: r.id, title: r.content.trim().slice(0, 300), author: r.pubkey, at: r.created_at, done: false, assignee: null, comments: [], files: imetaOf(r), edits: [], ...(d !== undefined ? { due: d } : {}), ...(descOf(r) ? { description: descOf(r) } : {}), ...(movedFromOf(r) ? { movedFrom: movedFromOf(r) } : {}) })
       continue
     }
     const t = todos.get(one(r, 'e')!)
     if (!t) continue
+    // CH-109: once moved, nothing dated after the move counts here (the same second counts as before)
+    if (t.moved && r.created_at > t.moved.at) continue
     if (r.kind === TODO_EDIT) {
       const title = r.content.trim().slice(0, 300), due = dueOf(r), files = imetaOf(r), description = descOf(r)
       const changed: EditField[] = []
@@ -100,6 +128,7 @@ export function convTodos(rumors: TodoRumor[], people: string[]): ConvTodo[] {
     else if (a === 'done') t.done = true
     else if (a === 'undone') t.done = false
     else if (a === 'delete') { if (r.pubkey === t.author) todos.delete(t.id) }
+    else if (a === 'moved') { if (!t.moved) t.moved = { by: r.pubkey, at: r.created_at, ...movedToOf(r)! } } // the earliest valid one wins
   }
   return [...todos.values()]
 }
@@ -127,3 +156,32 @@ export function copyIsSilent(r: { pubkey: string; kind: number; tags: string[][]
 
 /** The tags of a to-do rumor in the conversation of PEOPLE: p = every participant, then the rest. */
 export const convTags = (people: string[], more: string[][] = []) => [...[...new Set(people)].sort().map((p) => ['p', p]), ...more]
+
+// ---- CH-109: what a move sends (pure; the senders add each place's own tags: h + t, or p) --------------
+/** A place a to-do lives in. `open`: a channel or group every member of the belfry may know exists. */
+export type MovePlace = { kind: 'personal' } | { kind: 'conv' } | { kind: 'group'; id: string; open: boolean }
+/** How a place is written in the OTHER place: named only when it is an open channel or group. */
+export const placeNamed = (p: MovePlace): string | null => (p.kind === 'group' && p.open ? 'h:' + p.id : null)
+export interface MoveParts {
+  /** the to-do's first id (its own moved-from's when it has moved before) */
+  first: string
+  /** the new place's 2100: content and tags (title, due, description, imeta of the latest version, moved-from) */
+  todo: { content: string; tags: string[][] }
+  /** the state carried over, as 2101s in the new place after the 2100, each with ["moved","1"]: who is on it
+   *  (when they can read the new place), then done */
+  state: ({ action: 'assign'; who: string } | { action: 'done' })[]
+  /** the old place's 2101, given the new 2100's id: e, action moved, moved-to */
+  old: (newId: string) => string[][]
+}
+export function moveParts(t: { id: string; title: string; due?: number; description?: string; files?: string[][]; assignee?: string | null; done: boolean; movedFrom?: MovedFrom }, from: MovePlace, to: MovePlace, mayRead: (pk: string) => boolean): MoveParts {
+  const first = t.movedFrom?.first ?? t.id
+  const fromPlace = placeNamed(from) ?? (from.kind === 'personal' ? '' : 'private')
+  const toPlace = placeNamed(to)
+  const desc = (t.description ?? '').trim().slice(0, DESCRIPTION_MAX)
+  return {
+    first,
+    todo: { content: t.title.trim().slice(0, 300), tags: [...(t.due ? [['due', String(t.due)]] : []), ...(desc ? [['description', desc]] : []), ...(t.files ?? []), ['moved-from', fromPlace, first]] },
+    state: [...(t.assignee && mayRead(t.assignee) ? [{ action: 'assign' as const, who: t.assignee }] : []), ...(t.done ? [{ action: 'done' as const }] : [])],
+    old: (newId) => [['e', t.id], ['action', 'moved'], ['moved-to', toPlace ?? '', toPlace ? newId : '']],
+  }
+}

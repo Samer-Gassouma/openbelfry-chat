@@ -597,4 +597,29 @@ console.log(bad ? `vectors: ${bad} failed` : 'vectors: all ok')
   }
   for (const d of pv.drop) check(`personal-todos as a conversation of one, dropped: ${d.why}`, C.dropWhy(d.rumor, [pv.me]) !== null)
 }
+// todo-move.json (CH-109): the old place, the new place, and what a move sends, against src/core/convtodos.ts
+{
+  const o = path.join(root, 'tools/vectors/.convtodosm2.mjs')
+  await build({ entryPoints: [path.join(root, 'src/core/convtodos.ts')], bundle: true, platform: 'node', format: 'esm', outfile: o, logLevel: 'error' })
+  const C = await import(o + '?' + Date.now())
+  const f = path.join(root, 'vectors/todo-move.json'), v = JSON.parse(readFileSync(f, 'utf8'))
+  const after = (todos, id) => { const t = todos.find((y) => y.id === id); return t ? { title: t.title, done: t.done, assignee: t.assignee, comments: t.comments.length, ...(t.due !== undefined ? { due: t.due } : {}), ...(t.description ? { description: t.description } : {}), ...(t.moved ? { moved: t.moved } : {}), ...(t.movedFrom ? { movedFrom: t.movedFrom } : {}) } : null }
+  for (const [nm, conv] of [['old place', v.old_place], ['new place', v.new_place]]) {
+    const seen = []
+    for (const s of conv.steps) {
+      seen.push(s.rumor)
+      const id = s.rumor.tags.find((t) => t[0] === 'e')?.[1] ?? s.rumor.id
+      const got = after(C.convTodos(seen, conv.people), id)
+      check(`todo-move ${nm}: ${s.name}`, (C.dropWhy(s.rumor, conv.people) === null) === (s.drop === null) && eq(got, s.after), got)
+    }
+    // any order gives the same
+    const last = conv.steps[conv.steps.length - 1], lid = last.rumor.tags.find((t) => t[0] === 'e')?.[1] ?? last.rumor.id
+    check(`todo-move ${nm}: the rumors in reverse order give the same`, eq(after(C.convTodos([...seen].reverse(), conv.people), lid), last.after))
+  }
+  for (const c of v.sends.cases) {
+    const m = C.moveParts(c.todo, c.from, c.to, (pk) => c.new_place_readers.includes(pk))
+    check(`todo-move sends: ${c.name}`, m.first === c.first && eq(m.todo, c.new_2100) && eq(m.state, c.state) && eq(m.old(v.sends.new_id), c.old_2101), { first: m.first, todo: m.todo, state: m.state, old: m.old(v.sends.new_id) })
+  }
+  console.log('todo-move.json sha256 ' + createHash('sha256').update(readFileSync(f)).digest('hex'))
+}
 process.exit(bad ? 1 : 0)
