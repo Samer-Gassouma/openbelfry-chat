@@ -3168,3 +3168,49 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .role-rows .t b .tag { margin: 0; }
 /* Today alone: the faces over the houses take hover and taps (the mini profile), the rest of the drawing doesn't */
 .town.faces .town-face { pointer-events: auto; cursor: pointer; }
+/* applications with an encrypted thread: the questions form, the answers card, the applicant's thread, the host's side */
+.qform { display: flex; flex-direction: column; gap: 14px; }
+.qform fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.qf-lock, .myapp-lock { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin: 0; }
+.qf-lock svg, .myapp-lock svg { width: 15px; height: 15px; flex: none; }
+.qf-l { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+.qf-l b { font-weight: 600; }
+.qf-l small { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.qf-opts { display: flex; flex-direction: column; gap: 6px; }
+.qf-o { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; }
+.qf-o input { margin: 0; width: 18px; height: 18px; flex: none; }
+.qf-ticket { width: 100%; background: var(--surface-2); border: 0; border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; text-align: left; font: inherit; color: inherit; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.qf-ticket .t { flex: 1; min-width: 0; display: flex; flex-direction: column; } .qf-ticket small { color: var(--muted); }
+.qcard { background: var(--surface-2); border-radius: 14px; padding: 12px 14px; margin: 8px 0; }
+.qc-h { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.qc-h b { flex: 1; }
+.qc-st { font-size: 12px; font-weight: 600; color: var(--muted); }
+.qc-st.held { color: #B26A00; }
+.qc-edit { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; }
+.qc-edit svg { width: 14px; height: 14px; }
+.qc-miss { color: #B26A00; font-size: 13px; font-weight: 600; margin: 0 0 6px; }
+.qcard dl { margin: 0; }
+.qc-row { padding: 6px 0; border-top: 1px solid var(--border); }
+.qc-row:first-child { border-top: 0; }
+.qc-row dt { font-size: 12px; color: var(--muted); }
+.qc-row dd { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.qc-row.none dd { color: var(--muted); font-style: italic; }
+.myapp { display: flex; flex-direction: column; height: 100%; min-height: 0; padding: 8px 12px 0; box-sizing: border-box; }
+.myapp-state { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-weight: 600; margin: 4px 0 8px; }
+.myapp-state.declined, .myapp-state.withdrawn { color: var(--muted); }
+.myapp-conv { flex: 1; min-height: 240px; display: flex; flex-direction: column; margin: 0 -12px; }
+.ev-overlay { position: fixed; inset: 0; z-index: 40; background: var(--bg); display: flex; flex-direction: column; }
+.hostapp { display: flex; flex-direction: column; height: 100%; }
+.hostapp h1 svg { width: 15px; height: 15px; vertical-align: -2px; }
+.hostapp-top { flex: none; max-height: 55%; padding: 8px 14px; }
+.hostapp-line { color: var(--muted); font-size: 14px; margin: 4px 0; }
+.hostapp-bar { display: flex; gap: 8px; margin: 8px 0; }
+.hostapp-bar .btn { flex: 1; }
+.asking h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); margin: 12px 4px 4px; }
+.asking-row { width: 100%; background: none; border: 0; text-align: left; font: inherit; color: inherit; display: flex; align-items: center; gap: 10px; padding: 8px 4px; cursor: pointer; }
+.asking-row .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.asking-row small { color: var(--muted); } .asking-row small.amber { color: #B26A00; font-weight: 600; }
+.evr-app { width: 100%; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.ev-answer { margin-top: 6px; }
+.myapp-empty { text-align: center; padding: 16px; }
+.hostapp h1 .nowrap { white-space: nowrap; }

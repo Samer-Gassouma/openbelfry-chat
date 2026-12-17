@@ -64,6 +64,8 @@ export interface ApiEvent {
   /** who the event shows as "Hosted by" (EV-15): co-hosts, else an agent's owner; never an agent */
   hosted_by?: { pubkey: string; name: string; slug?: string | null }[]
   me: ApiViewer | null
+  /** the hosts' questions (docs/event-applications.md §11): the event's 30168 */
+  questions?: unknown
   /** the same block as `me` (docs/checkin.md) */
   viewer?: ApiViewer | null
 }
@@ -589,17 +591,18 @@ export function rsvp(e: CalEvent, status: Rsvp, ticketD?: string) {
   return enqueue('main', { kind: 31925, tags })
 }
 
-interface JoinAnswer { ticket?: string; pubkey?: string; bunker_url?: string; already?: boolean; message?: string; error?: string }
+interface JoinAnswer { ticket?: string; pubkey?: string; bunker_url?: string; already?: boolean; message?: string; error?: string; /** EV-74: the thread with the hosts, when asked something */ thread?: string; hosts?: string }
 
 /** Take an open ticket. A member on the implicit free ticket simply RSVPs (as before); otherwise
  *  the belfry checks the places and issues it (a 9000 by the groups key). */
-export async function takeTicket(e: CalEvent, t: Ticket): Promise<void> {
-  if (t.implicit && !amGuest() && !e.remote) { await rsvp(e, 'accepted'); return }
+export async function takeTicket(e: CalEvent, t: Ticket, /** EV-74: asked something: through /join, which makes the thread */ viaBelfry = false): Promise<JoinAnswer | undefined> {
+  if (t.implicit && !amGuest() && !e.remote && !viaBelfry) { await rsvp(e, 'accepted'); return }
   if (isLocalOnly()) { demoIssue(e, me(), t.d); await rsvp(e, 'accepted', t.d); return }
   const r = await signedFetch(`${BELFRY.api}/events/${e.d}/join`, 'POST', { ticket: t.d })
   const j = (await r.json().catch(() => ({}))) as JoinAnswer
   if (!r.ok) throw new Error('That did not work. Try again.')
   remote.delete(e.d); remote.delete(eventLinkOf(e)); touch()
+  return j
 }
 
 /** Apply (or join the waitlist): a member sends the 9021 to the group; a guest signs it and the

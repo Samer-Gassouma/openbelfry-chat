@@ -27,6 +27,9 @@ import { type Session } from '../core/auth'
 import { kvDel } from '../core/db'
 import { Avatar, back, fmtDay, go, Lightbox, openProfile, Sheet, Btn, Form, useMediaUrl, useNow } from './common'
 import { Conversation, useCommunityName } from './Chat'
+import { AnswerSheet, AskingRows, HostApplication, MyApplication, QuestionsForm, WithdrawSheet } from './Applications'
+import { applyThreaded, askedFor, hostsList, myAnswers, myRecord, sendAnswers, forgetRecord, type AppRecord } from '../core/applications'
+import { threadedApplications } from '../core/access'
 import { FollowButton } from './Follow'
 import { Markdown } from './markdown'
 import { ShareIcon, CheckIcon, CalendarIcon, CheckCircleIcon, ExternalIcon, CloseIcon, CopyIcon, QrIcon, DocIcon, GlobeIcon, LinkIcon, MoreIcon, PencilIcon, PeopleIcon, TrashIcon, ChevronDownIcon, ChevronUpIcon, ChevronRightIcon, ImageIcon, MessageIcon, PersonPlusIcon, PinIcon, ScanIcon, TicketIcon } from './icons'
@@ -79,7 +82,7 @@ export function EventScreen({ link, coord, activeThread, ticket }: { link?: stri
 
 type Level = 0 | 1 | 2
 type ETab = 'chat' | 'photos' | 'people'
-type ESheet = '' | 'menu' | 'people' | 'edit' | 'tickets' | 'guests' | 'qr' | 'cohost' | 'cancel' | 'take' | 'delete' | 'ticket' | 'checkin'
+type ESheet = '' | 'answer' | 'withdraw' | 'menu' | 'people' | 'edit' | 'tickets' | 'guests' | 'qr' | 'cohost' | 'cancel' | 'take' | 'delete' | 'ticket' | 'checkin'
 const TAB_KEY = 'belfry-event-tab'
 
 /** The event screen (docs/checkin.md §4): one header at three levels — 0 a bar (title, date, my
@@ -103,7 +106,12 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
   const v = api?.me ?? api?.viewer ?? undefined
   const p = people(e)
   const tks = withSales(tickets(e, given), api) // left and Buy as the belfry says (sales.md §10)
-  const st = myState(e, p, given)
+  // applications with an encrypted thread (docs/event-applications.md): my record (application or holder)
+  const threaded = threadedApplications() && !e.meeting
+  const [hostApp, setHostApp] = useState<AppRecord | null>(null)
+  const rec = threaded && me() ? myRecord(link) ?? null : null
+  const st0 = myState(e, p, given)
+  const st = rec?.kind === 'application' && st0 !== 'ticket' ? (rec.state === 'pending' || rec.state === 'approved' ? (rec.waitlist ? 'waitlist' : 'applied') : rec.state === 'declined' ? 'declined' : rec.state === 'withdrawn' ? 'none' : st0) : st0
   // back from the checkout (another tab): ask the belfry again, so "Show my ticket" comes without a reload
   useEffect(() => {
     const again = () => { if (document.visibilityState === 'visible') refreshEvent(link) }
@@ -122,7 +130,8 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
   const inside = !!g && (g.members.has(me()) || g.admins.has(me()) || p.holders.has(me()) || host || (plain && !g.closed && !!e.rsvps.get(me())))
   const readOnly = !!g && g.closed && !g.members.has(me()) && !g.admins.has(me()) && !p.holders.has(me()) && !host
   const open = e.status !== 'cancelled' && !ended(e)
-  const asking = host ? p.applications.length : 0
+  const hl = host && threaded ? hostsList(link) : null
+  const asking = host ? p.applications.length + (hl?.applications.filter((a) => a.state === 'pending').length ?? 0) : 0
   const going = goingList(e, p)
   const maybe = [...e.rsvps].filter(([, s]) => s === 'tentative').map(([k]) => k)
   // my ticket: the belfry's code; in demo mode one made here
@@ -139,7 +148,9 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
   }, [p.holders, e.rsvps, plain]) // eslint-disable-line react-hooks/exhaustive-deps
   const titles = new Map(tks.map((t) => [t.d, t.title]))
   const pick = (t: Ticket) => { setTicketFor(t); setSheet('take') }
+  const asked = threaded && askedFor(e, tks[0] ?? null).fields.length > 0
   const take = async () => {
+    if (plain && asked) return pick(tks[0]) // EV-74: Going with questions: through /join, then the form
     if (plain && !e.remote && !isGuest(me())) return rsvp(e, 'accepted')
     if (tks.length === 1) return pick(tks[0])
     setSheet('take'); setTicketFor(null)
@@ -194,16 +205,18 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
     <div className="ev-control">
       {e.status === 'cancelled' ? <p className="ev-state bad"><b>Cancelled</b>{e.statusReason ? ' · ' + e.statusReason : ''}</p>
         : stillGoing(e) ? <div className="ev-still"><span>The date or the place changed. Still going?</span><Btn className="btn small" onClick={() => rsvp(e, 'accepted', p.holders.get(me()))}>Yes</Btn><Btn className="btn small ghost" onClick={() => rsvp(e, 'declined', p.holders.get(me()))}>No</Btn></div>
-        : st === 'applied' || st === 'waitlist' || st === 'declined' ? <RsvpRow e={e} p={p} tks={tks} st={st} onPick={pick} onWithdraw={() => withdraw(e)} />
+        : rec?.kind === 'application' && (st === 'applied' || st === 'waitlist') ? <div className="row" style={{ gap: 8, justifyContent: 'space-between' }}><span>{STATE_LINE[st]}</span>{rec.state === 'pending' && <button className="btn small ghost" onClick={() => setSheet('withdraw')}>Withdraw</button>}</div>
+        : st === 'applied' || st === 'waitlist' || st === 'declined' ? <RsvpRow e={e} p={p} tks={tks} st={st} onPick={pick} onWithdraw={() => withdraw(e)} asked={asked} />
         : !plain && !p.holders.has(me()) && !v?.ticket ? (open && !host ? <Btn className="btn ev-main" onClick={take}><TicketIcon /> Get tickets</Btn> : null)
         : !plain ? <>
             {code && !e.meeting && <button className="btn ev-main" onClick={() => setSheet('ticket')}><TicketIcon /> Show my ticket</button>}
-            {open && <RsvpRow e={e} p={p} tks={tks} st={st} onPick={pick} onWithdraw={() => withdraw(e)} />}
+            {open && <RsvpRow e={e} p={p} tks={tks} st={st} onPick={pick} onWithdraw={() => withdraw(e)} asked={asked} />}
           </>
         : <>
-            {open && <RsvpRow e={e} p={p} tks={tks} st={st} onPick={pick} onWithdraw={() => withdraw(e)} />}
+            {open && <RsvpRow e={e} p={p} tks={tks} st={st} onPick={pick} onWithdraw={() => withdraw(e)} asked={asked} />}
             {code && !e.meeting && <button className="btn small ghost ev-ticket-link" onClick={() => setSheet('ticket')}><TicketIcon /> Show my ticket</button>}
           </>}
+      {rec && inside && askedFor(e, tks.find((t) => t.d === rec.ticket) ?? null).fields.length > 0 && !myAnswers(rec.thread, e.d) && open && <button className="btn small ev-answer" onClick={() => setSheet('answer')}>Answer the hosts’ questions</button>}
       {asking > 0 && <button className="btn small ghost ev-asking" onClick={() => setSheet('guests')}><PeopleIcon /> {asking} {asking === 1 ? 'person asks' : 'people ask'} to come · Review</button>}
       {may && !e.meeting && onTheDay(e) && e.status !== 'cancelled' && <button className="btn ev-checkin" onClick={() => setSheet('checkin')}><ScanIcon /> Check people in</button>}
     </div>
@@ -262,6 +275,7 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
             </button>
             {control}
             <div className="evr-rows">
+              {rec && inside && <button className="evr evr-app" onClick={() => go('c/' + encodeURIComponent(rec.thread))}><span className="evr-t"><b>{rec.kind === 'holder' ? 'Your answers' : 'Your application'}</b><small>Only you and the hosts</small></span><span aria-hidden="true">›</span></button>}
               {online && <div className="evr"><span className="evr-t"><b>Join online</b><small>{joinWord}</small></span>
                 {joinNow && e.links[0] && <a className="btn small evr-join" href={e.links[0]} target="_blank" rel="noopener noreferrer">Join</a>}</div>}
               {e.website && <div className="evr"><span className="evr-t"><b>Event website</b><small>{e.website.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, '')}</small></span>
@@ -320,19 +334,23 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
           {tab === 'people' && e.meeting && <div className="scroll ev-people pad-x"><MeetingPeople e={e} host={host} /></div>}
           {tab === 'people' && !e.meeting && <EventPeople e={e} p={p} holders={holders} titles={titles} may={may} plain={plain} onCheckIn={() => setSheet('checkin')} />}
         </div>
-      </> : <div className="scroll"><div className="empty ev-closed">
+      </> : rec && !host ? <div className="ev-content"><MyApplication e={e} rec={rec} tks={tks} onEdit={() => setSheet('answer')} onApplyAgain={take} /></div>
+        : <div className="scroll"><div className="empty ev-closed">
           {st === 'applied' || st === 'waitlist' ? 'The event’s chat opens once the hosts give you a place.' : e.status === 'cancelled' ? 'This event is cancelled.' : 'The chat, photos and people open once you have a place.'}
         </div></div>)}
       {sheet === 'menu' && <EventMenu e={e} host={host} may={may} onClose={() => setSheet('')} open={(s) => setSheet(s)} />}
       {sheet === 'people' && <PeopleSheet e={e} host={host} hostKeys={hostKeys} going={going} maybe={maybe} onInvite={() => setSheet('qr')} onClose={() => setSheet('')} />}
       {sheet === 'edit' && <EventFormSheet edit={e} going={going.length} onTickets={() => setSheet('tickets')} onCohosts={() => setSheet('cohost')} onClose={() => setSheet('')} onSaved={(l) => { if (l !== eventLinkOf(e)) replaceHash('#/events/' + encodeURIComponent(l)) }} />}
       {sheet === 'tickets' && <TicketsSheet e={e} onClose={() => setSheet('')} />}
-      {sheet === 'guests' && <GuestList e={e} onClose={() => setSheet('')} />}
+      {sheet === 'guests' && <GuestList e={e} onClose={() => setSheet('')} onOpenApp={threaded ? (r) => { setSheet(''); setHostApp(r) } : undefined} />}
+      {sheet === 'answer' && rec && <AnswerSheet e={e} rec={rec} ticket={tks.find((t) => t.d === rec.ticket) ?? null} title={rec.kind === 'holder' ? 'The hosts’ questions' : 'Edit my answers'} onClose={() => setSheet('')} />}
+      {sheet === 'withdraw' && <WithdrawSheet e={e} onClose={() => setSheet('')} />}
+      {hostApp && <div className="ev-overlay"><HostApplication e={e} rec={hl?.applications.find((a) => a.thread === hostApp.thread) ?? hl?.holders.find((a) => a.thread === hostApp.thread) ?? hostApp} tks={tks} onClose={() => setHostApp(null)} /></div>}
       {sheet === 'qr' && <QrSheet url={eventUrl(e)} title="Our page" onClose={() => setSheet('')} />}
       {sheet === 'cohost' && <CoHostSheet e={e} onClose={() => setSheet('')} />}
       {sheet === 'cancel' && <CancelSheet e={e} onClose={() => setSheet('')} />}
       {sheet === 'delete' && <DeleteSheet e={e} onClose={() => setSheet('')} />}
-      {sheet === 'take' && <TakeSheet e={e} tks={tks} p={p} t={ticketFor} onPick={setTicketFor} onClose={() => { setSheet(''); setTicketFor(null) }} />}
+      {sheet === 'take' && <TakeSheet e={e} tks={tks} p={p} t={ticketFor} threaded={threaded} onPick={setTicketFor} onClose={() => { setSheet(''); setTicketFor(null) }} />}
       {sheet === 'ticket' && ticketUrl && <TicketScreen e={e} url={ticketUrl} ticketTitle={myTicket && !myTicket.implicit ? myTicket.title : ''} checkedIn={checkedMine} onClose={() => setSheet('')} />}
       {sheet === 'checkin' && <CheckInScreen e={e} holders={holders} titles={titles} onClose={() => setSheet('')} />}
     </div>
@@ -500,7 +518,7 @@ function MeetingPeople({ e, host }: { e: CalEvent; host: boolean }) {
 }
 
 /** Going / Maybe / Can't go (the plain RSVP), or the ticket you hold, or your application. */
-function RsvpRow({ e, p, tks, st, onPick, onWithdraw }: { e: CalEvent; p: People; tks: Ticket[]; st: string; onPick: (t: Ticket) => void; onWithdraw: () => unknown }) {
+function RsvpRow({ e, p, tks, st, onPick, onWithdraw, asked }: { e: CalEvent; p: People; tks: Ticket[]; st: string; onPick: (t: Ticket) => void; onWithdraw: () => unknown; /** EV-74: Going goes through /join (the thread), then the form */ asked?: boolean }) {
   const held = p.holders.get(me())
   const plain = tks.length === 1 && tks[0].implicit && !e.remote && !isGuest(me())
   if (st === 'applied' || st === 'waitlist')
@@ -512,7 +530,7 @@ function RsvpRow({ e, p, tks, st, onPick, onWithdraw }: { e: CalEvent; p: People
   return (
     <div className="rsvp">
       {(['accepted', 'tentative', 'declined'] as Rsvp[]).map((s) => (
-        <Btn key={s} className={mine === s ? 'on' : ''} aria-pressed={mine === s} onClick={() => rsvp(e, s, held)}>{LABEL[s]}</Btn>
+        <Btn key={s} className={mine === s ? 'on' : ''} aria-pressed={mine === s} onClick={() => (s === 'accepted' && asked && !held && mine !== 'accepted' ? onPick(tks[0]) : rsvp(e, s, held))}>{LABEL[s]}</Btn>
       ))}
     </div>
   )
@@ -539,9 +557,11 @@ function TicketRow({ t, p, onPick }: { t: Ticket; p: People; onPick?: () => void
 }
 
 /** Take a ticket in one tap, or answer its question, or join its waitlist. */
-function TakeSheet({ e, tks, p, t, onPick, onClose }: { e: CalEvent; tks: Ticket[]; p: People; t: Ticket | null; onPick: (t: Ticket) => void; onClose: () => void }) {
+function TakeSheet({ e, tks, p, t, threaded, onPick, onClose }: { e: CalEvent; tks: Ticket[]; p: People; t: Ticket | null; threaded?: boolean; onPick: (t: Ticket) => void; onClose: () => void }) {
   const [answer, setAnswer] = useState('')
   const [error, setError] = useState('')
+  const [clientId] = useState(() => crypto.randomUUID())
+  const [joined, setJoined] = useState<{ thread: string; hosts: string } | null>(null)
   const member = !isGuest(me()) && !e.remote
   if (!t)
     return (
@@ -554,13 +574,34 @@ function TakeSheet({ e, tks, p, t, onPick, onClose }: { e: CalEvent; tks: Ticket
   const needs = asks(t) || waitlist
   if (t.members && !member)
     return <Sheet title={t.title} onClose={onClose}><p>This ticket is for members of {NAME}.</p><button className="btn" onClick={onClose}>OK</button></Sheet>
+  const link = eventLinkOf(e)
+  // §4 / §4b: with threads, an application (or a waitlist) sends the hosts' questions into the thread
+  if (threaded && (needs || joined)) {
+    const form = askedFor(e, t)
+    return (
+      <Sheet title={joined ? 'The hosts’ questions' : waitlist ? `Waitlist: ${t.title}` : `Apply: ${t.title}`} onClose={onClose}>
+        {!joined && <button type="button" className="row qf-ticket" onClick={() => onPick(null as unknown as Ticket)}><span className="t"><b>{t.title}</b><small>{t.price ? priceLine(t) : t.summary || 'A free place'}</small></span>{tks.length > 1 && <span className="link">Change</span>}</button>}
+        {waitlist && <p className="hint">It is full. The hosts may make an exception.</p>}
+        <QuestionsForm form={form} lock="Only the hosts can read your answers. Encrypted end to end." submit={joined ? 'Send my answers' : waitlist ? 'Join the waitlist' : 'Send my application'}
+          onSubmit={async (v) => {
+            const rec = joined ?? await applyThreaded(e, t.d, [], clientId)
+            if (form.fields.length) await sendAnswers(link, rec, e, t.d, form, v)
+            forgetRecord(link); onClose()
+          }} />
+      </Sheet>
+    )
+  }
   return (
     <Sheet title={waitlist ? `Waitlist: ${t.title}` : t.closed && !t.priced ? `Apply: ${t.title}` : t.title} onClose={onClose}>
       <Form onSubmit={async (x) => {
         x.preventDefault(); setError('')
         try {
           if (needs) await applyFor(e, t, answer.trim(), waitlist)
-          else await takeTicket(e, t)
+          else {
+            const j = await takeTicket(e, t, !!threaded && askedFor(e, t).fields.length > 0)
+            // EV-74 (c): Going on an event with questions: the form at once, into the thread /join made
+            if (threaded && j?.thread && j.hosts && askedFor(e, t).fields.length) { setJoined({ thread: j.thread, hosts: j.hosts }); return }
+          }
           onClose()
         } catch (err) { setError(plainError(err)) }
       }}>
@@ -742,10 +783,11 @@ function TicketsSheet({ e, onClose }: { e: CalEvent; onClose: () => void }) {
 
 type GTab = 'going' | 'asking' | 'waitlist' | 'other'
 /** Hosts: who is going, who asks, the waitlist, the rest. Approve, decline, make a co-host. */
-function GuestList({ e, onClose }: { e: CalEvent; onClose: () => void }) {
+function GuestList({ e, onClose, onOpenApp }: { e: CalEvent; onClose: () => void; /** threaded applications: a row opens the person's thread */ onOpenApp?: (r: AppRecord) => void }) {
   useVersion()
   const p = people(e)
-  const [tab, setTab] = useState<GTab>(p.applications.some((a) => !a.waitlist) ? 'asking' : 'going')
+  const threadedAsking = onOpenApp ? (hostsList(eventLinkOf(e))?.applications.filter((a) => a.state === 'pending').length ?? 0) : 0
+  const [tab, setTab] = useState<GTab>(p.applications.some((a) => !a.waitlist) || threadedAsking ? 'asking' : 'going')
   const going = goingList(e, p)
   const asking = p.applications.filter((a) => !a.waitlist)
   const waiting = p.applications.filter((a) => a.waitlist)
@@ -772,7 +814,7 @@ function GuestList({ e, onClose }: { e: CalEvent; onClose: () => void }) {
   return (
     <Sheet title="Guest list" onClose={onClose}>
       <div className="seg">
-        {([['going', `Going ${going.length}`], ['asking', `Asking ${asking.length}`], ['waitlist', `Waitlist ${waiting.length}`], ['other', 'Others']] as [GTab, string][]).map(([k, l]) =>
+        {([['going', `Going ${going.length}`], ['asking', `Asking ${asking.length + threadedAsking}`], ['waitlist', `Waitlist ${waiting.length}`], ['other', 'Others']] as [GTab, string][]).map(([k, l]) =>
           <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
       </div>
       {fail && <div className="error" role="alert">{fail}</div>}
@@ -781,7 +823,8 @@ function GuestList({ e, onClose }: { e: CalEvent; onClose: () => void }) {
           <Person key={k} k={k} sub={titleOf(p.holders.get(k))}>
             {!e.hosts.has(k) && !isGuest(k) && !e.remote && <Btn className="btn small ghost" onClick={() => { setFail(''); return Promise.resolve(addCoHost(e, k)).catch(said) }}>Make co-host</Btn>}
           </Person>)) : <p className="hint">Nobody yet.</p>)}
-        {tab === 'asking' && (asking.length ? asking.map((a) => <Person key={a.pubkey} k={a.pubkey} sub={`${titleOf(a.ticket)}${a.answer ? ' · “' + a.answer.slice(0, 200) + '”' : ''}`}><Decide a={a} /></Person>) : <p className="hint">No applications waiting.</p>)}
+        {tab === 'asking' && onOpenApp && <AskingRows e={e} tks={tks} onOpen={onOpenApp} />}
+        {tab === 'asking' && (asking.length ? asking.map((a) => <Person key={a.pubkey} k={a.pubkey} sub={`${titleOf(a.ticket)}${a.answer ? ' · “' + a.answer.slice(0, 200) + '”' : ''}`}><Decide a={a} /></Person>) : !onOpenApp && <p className="hint">No applications waiting.</p>)}
         {tab === 'waitlist' && (waiting.length ? waiting.map((a) => <Person key={a.pubkey} k={a.pubkey} sub={`${titleOf(a.ticket)}${a.answer ? ' · “' + a.answer.slice(0, 200) + '”' : ''}`}><Decide a={a} /></Person>) : <p className="hint">Nobody on the waitlist.</p>)}
         {tab === 'other' && (<>
           {other.map((k) => <Person key={k} k={k} sub={LABEL[e.rsvps.get(k)!]} />)}

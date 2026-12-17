@@ -35,6 +35,7 @@ export async function loadAccessInfo(): Promise<AccessInfo | null> {
   if (!belfryAdmins.length) belfryAdmins = (await kvGet<string[]>('belfry-admins')) ?? []
   if (!Object.keys(belfryAgents).length) belfryAgents = (await kvGet<Record<string, string>>('belfry-agents')) ?? {}
   if (!agentsRun.size) agentsRun = new Set((await kvGet<string[]>('belfry-agents-run')) ?? [])
+  threadApps ||= (await kvGet<boolean>('belfry-thread-apps').catch(() => false)) === true
   if (!handlerKeys.length) handlerKeys = (await kvGet<string[]>('belfry-handler-keys')) ?? []
   nostrKey ||= (await kvGet<string>('belfry-nostr-key')) ?? ''
   groupsPub ||= (await kvGet<string>('belfry-groups-key')) ?? ''
@@ -92,6 +93,10 @@ export async function loadAccessInfo(): Promise<AccessInfo | null> {
       const ar = (doc as { agents_run?: unknown }).agents_run
       agentsRun = new Set(Array.isArray(ar) ? ar.filter((k): k is string => typeof k === 'string' && /^[0-9a-f]{64}$/.test(k)) : [])
       await kvSet('belfry-agents-run', [...agentsRun])
+      // applications with an encrypted thread (docs/event-applications.md, belfry 17 Dec): present = this belfry
+      // takes POST /apply without a 9021 and the answers go in the thread; absent = the old path
+      threadApps = (doc as { event_applications?: unknown }).event_applications === 'thread'
+      await kvSet('belfry-thread-apps', threadApps)
       setBranding(doc.branding ?? {}) // the admins' logo, cover and colours (absent: none)
     }
   } catch { /* offline: the cached state */ }
@@ -150,6 +155,13 @@ export const belfryGroupsKey = () => groupsPub
 let belfryAgents: Record<string, string> = {}
 /** Whose agent PUBKEY is, when it is a member's own agent. */
 export const agentOwner = (pubkey: string): string | undefined => belfryAgents[pubkey]
+let threadApps = false
+/** belfry.json "event_applications": "thread": applications go with an encrypted thread (no 9021). */
+export const threadedApplications = () => threadApps
+/** a 422 private_answers from /apply: the belfry was updated while this tab was open */
+export function learnThreadedApplications() { threadApps = true; void kvSet('belfry-thread-apps', true); listeners.forEach((l) => l()) }
+/** Demo mode only (tests). */
+export function demoSetThreadApps(on: boolean) { threadApps = on; listeners.forEach((l) => l()) }
 let agentsRun = new Set<string>()
 /** An agent this belfry runs (belfry.json "agents_run"): its conversations go through the belfry to the model provider. */
 export const runByBelfry = (pubkey: string) => agentsRun.has(pubkey)
