@@ -8,7 +8,7 @@
 import { BELFRY } from '../config'
 import { kvGet, kvSet } from './db'
 import { learnThreadedApplications } from './access'
-import { currentForm, currentAnswers, answersRumor, unanswered, PROMPT, type Field, type Form, type Values, type Answers } from './forms'
+import { currentForm, currentAnswers, answersRumor, formEvent, unanswered, FORM, PROMPT, type Field, type Form, type Values, type Answers } from './forms'
 import { threadEngine, HeldError } from './enc/threads'
 import { addEvents, all, touch } from './store'
 import { enqueue, isLocalOnly, me, signedFetch } from './sync'
@@ -100,6 +100,38 @@ export function askedFor(e: Parameters<typeof eventForm>[0] & { coord?: string }
   return f ? { ...f, fields } : { id: '', author: e.creator, d: e.d, coord: `30168:${e.creator}:${e.d}`, at: 0, fields }
 }
 export { unanswered }
+
+// ---- the questions builder (D, §11) ----------------------------------------------------------------------
+
+export const NEW_QUESTION = 'New question from the hosts'
+const FIELD_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789'
+/** a new field id: 6 of [a-z0-9] (§11: 4–8), none of TAKEN, never "prompt" */
+export function newFieldId(taken: Iterable<string>): string {
+  const t = new Set(taken)
+  for (;;) {
+    const b = crypto.getRandomValues(new Uint8Array(6))
+    const id = [...b].map((x) => FIELD_CHARS[x % 36]).join('')
+    if (!t.has(id) && id !== PROMPT) return id
+  }
+}
+/** A host saves the event's questions: the whole new 30168 (d = the event's id, signed by this host)
+ *  on the community relay through the outbox. A question added (an id the earlier form didn't have):
+ *  "New question from the hosts" (kind 9, ["a", the form]) in every thread of the event this host's
+ *  list knows (§11 "A question added later"). */
+export async function saveQuestions(e: Pick<CalEvent, 'd' | 'title'> & { link: string }, fields: Form['fields'], before: Form['fields']): Promise<void> {
+  const tpl = formEvent(e.d, e.title.slice(0, 200), fields.filter((f) => f.id !== PROMPT), Math.floor(Date.now() / 1000))
+  await enqueue('main', tpl)
+  const had = new Set(before.map((f) => f.id))
+  if (!before.length || !fields.some((f) => f.id !== PROMPT && !had.has(f.id))) return
+  // the list as the belfry has it now (the cached one may be empty while it is first asked)
+  let l = hostsList(e.link)
+  if (!l && !isLocalOnly()) {
+    try { const r = await signedFetch(`${BELFRY.api}/events/${encodeURIComponent(e.link)}/applications`, 'GET'); if (r.ok) { const j = await json(r); const arr = (k: string, kind: 'application' | 'holder') => (Array.isArray(j[k]) ? (j[k] as unknown[]) : []).map((x) => recordOf({ kind, ...(x as object) })).filter((x): x is AppRecord => !!x); l = { applications: arr('applications', 'application'), holders: arr('holders', 'holder'), earlier: [] } } } catch { /* no list: no notice */ }
+  }
+  const threads = [...new Set([...(l?.applications ?? []), ...(l?.holders ?? [])].filter((r) => r.state !== 'declined' && r.state !== 'withdrawn').map((r) => r.thread).filter((t): t is string => !!t))]
+  const coord = `${FORM}:${me()}:${e.d}`
+  for (const t of threads) await enqueue('groups', { kind: 9, content: NEW_QUESTION, tags: [['h', t], ['a', coord]] })
+}
 
 // ---- the hosts (§5 "The first key") -------------------------------------------------------------------
 

@@ -28,6 +28,7 @@ import { kvDel } from '../core/db'
 import { Avatar, back, fmtDay, go, Lightbox, openProfile, Sheet, Btn, Form, useMediaUrl, useNow } from './common'
 import { Conversation, useCommunityName } from './Chat'
 import { AnswerSheet, AskingRows, HostApplication, MyApplication, QuestionsForm, WithdrawSheet } from './Applications'
+import { QuestionsBuilder } from './QuestionsBuilder'
 import { applyThreaded, askedFor, ensureHostsGroup, hostsList, myAnswers, myRecord, sendAnswers, forgetRecord, type AppRecord } from '../core/applications'
 import { threadedApplications } from '../core/access'
 import { FollowButton } from './Follow'
@@ -82,7 +83,7 @@ export function EventScreen({ link, coord, activeThread, ticket }: { link?: stri
 
 type Level = 0 | 1 | 2
 type ETab = 'chat' | 'photos' | 'people'
-type ESheet = '' | 'answer' | 'withdraw' | 'menu' | 'people' | 'edit' | 'tickets' | 'guests' | 'qr' | 'cohost' | 'cancel' | 'take' | 'delete' | 'ticket' | 'checkin'
+type ESheet = '' | 'answer' | 'withdraw' | 'menu' | 'people' | 'edit' | 'tickets' | 'guests' | 'qr' | 'cohost' | 'cancel' | 'take' | 'delete' | 'ticket' | 'checkin' | 'questions'
 const TAB_KEY = 'belfry-event-tab'
 
 /** The event screen (docs/checkin.md §4): one header at three levels — 0 a bar (title, date, my
@@ -342,7 +343,8 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
         </div></div>)}
       {sheet === 'menu' && <EventMenu e={e} host={host} may={may} onClose={() => setSheet('')} open={(s) => setSheet(s)} />}
       {sheet === 'people' && <PeopleSheet e={e} host={host} hostKeys={hostKeys} going={going} maybe={maybe} onInvite={() => setSheet('qr')} onClose={() => setSheet('')} />}
-      {sheet === 'edit' && <EventFormSheet edit={e} going={going.length} onTickets={() => setSheet('tickets')} onCohosts={() => setSheet('cohost')} onClose={() => setSheet('')} onSaved={(l) => { if (l !== eventLinkOf(e)) replaceHash('#/events/' + encodeURIComponent(l)) }} />}
+      {sheet === 'questions' && <QuestionsBuilder e={e} onClose={() => setSheet('edit')} onTickets={() => setSheet('tickets')} />}
+      {sheet === 'edit' && <EventFormSheet edit={e} going={going.length} onTickets={() => setSheet('tickets')} onCohosts={() => setSheet('cohost')} onQuestions={threaded && e.isNew ? () => setSheet('questions') : undefined} onClose={() => setSheet('')} onSaved={(l) => { if (l !== eventLinkOf(e)) replaceHash('#/events/' + encodeURIComponent(l)) }} />}
       {sheet === 'tickets' && <TicketsSheet e={e} onClose={() => setSheet('')} />}
       {sheet === 'guests' && <GuestList e={e} onClose={() => setSheet('')} onOpenApp={threaded ? (r) => { setSheet(''); setHostApp(r) } : undefined} />}
       {sheet === 'answer' && rec && <AnswerSheet e={e} rec={rec} ticket={tks.find((t) => t.d === rec.ticket) ?? null} title={rec.kind === 'holder' ? 'The hosts’ questions' : 'Edit my answers'} onClose={() => setSheet('')} />}
