@@ -132,7 +132,8 @@ export function ApplicationCard({ form, values, kind, ticket, held, onOpen }: { 
   )
 }
 /** The one quiet line on reading, once, under the card (instead of one per join). */
-const READ_RULE = 'Everyone here reads messages from when they joined.'
+/** Xavier, 18 Dec: who this conversation is between, in one line (the count: everyone here but the applicant). */
+export const betweenWords = (hosts: number, mine: boolean) => `This is a conversation between ${mine ? 'you' : 'the applicant'} and the ${hosts === 1 ? 'host' : hosts > 1 ? hosts + ' co-hosts' : 'hosts'} of this event.`
 
 const STATE: Record<string, string> = { pending: 'Waiting for the hosts', approved: 'Approved. Pay to get your place', paid: 'You’re in', in: 'You’re in', declined: 'Not this time', withdrawn: 'You withdrew' }
 
@@ -158,7 +159,7 @@ export function MyApplication({ e, rec, tks, onApplyAgain, onEdit }: { e: CalEve
         {rec.state === 'withdrawn' && live && <button className="btn small ghost" onClick={onApplyAgain}>Apply again</button>}</div>}
       <div className="myapp-conv"><Conversation id={rec.thread} placeholder="Message the hosts" onAnswer={live ? onEdit : undefined}
         lead={<div className="app-lead"><ApplicationCard form={shown.form} values={shown.a?.values ?? null} kind={holder ? 'holder' : 'application'} ticket={t && !t.implicit ? t.title : undefined} held={held}
-          onOpen={() => (a || shown.a || held || !form.fields.length ? setOpen('answers') : onEdit())} /><p className="hint app-rule">{READ_RULE}</p></div>}
+          onOpen={() => (a || shown.a || held || !form.fields.length ? setOpen('answers') : onEdit())} /><p className="hint app-rule">{betweenWords(threadPeople(rec.thread, me()).filter((k) => k !== me()).length, true)}</p></div>}
         empty={null} /></div>
       {open === 'answers' && <Sheet title={holder ? 'Your answers' : 'Your application'} onClose={() => setOpen('')}>
         <AnswersCard form={shown.form} values={shown.a?.values ?? {}} mine held={held} sent={!held && !!rec.answers_sent_at} onEdit={live ? () => { setOpen(''); onEdit() } : undefined} />
@@ -265,7 +266,7 @@ export function HostApplication({ e, rec, tks, onClose }: { e: CalEvent; rec: Ap
       </div>
       <Conversation id={rec.thread} placeholder={`Message ${first}`} bar={bar} empty={null}
         lead={<div className="app-lead"><ApplicationCard form={shown.form} values={shown.a?.values ?? null} kind={holder ? 'holder' : 'application'} ticket={t && !t.implicit ? t.title : undefined} onOpen={() => setAsk('answers')} />
-          <p className="hint app-rule">{readByPeople(people)}: {first} and every host of the event. {READ_RULE}</p></div>} />
+          <p className="hint app-rule">{betweenWords(people.filter((k) => k !== rec.pubkey).length, false)}</p></div>} />
       {ask === 'answers' && <Sheet title={`${first}’s ${holder ? 'answers' : 'application'}`} onClose={() => setAsk('')}>
         <p className="hint">{line}{line ? ' · ' : ''}{e.title}</p>
         <AnswersCard form={shown.form} values={shown.a?.values ?? {}} mine={false} />

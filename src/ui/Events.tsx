@@ -245,7 +245,6 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
             {code && !e.meeting && <button className="btn small ghost ev-ticket-link" onClick={() => setSheet('ticket')}><TicketIcon /> Show my ticket</button>}
           </>}
       {rec && inside && open && (() => { const a = myAnswers(rec.thread, e.d), n = toAnswer(askedFor(e, tks.find((t) => t.d === rec.ticket) ?? null), a); return n > 0 && <button className="btn small ev-answer" onClick={() => setSheet('answer')}>{a ? (n === 1 ? 'Answer the hosts’ new question' : `Answer the hosts’ ${n} new questions`) : 'Answer the hosts’ questions'}</button> })()}
-      {asking > 0 && <button className="btn small ghost ev-asking" onClick={() => setSheet('guests')}><PeopleIcon /> {asking} {asking === 1 ? 'person asks' : 'people ask'} to come · Review</button>}
       {may && !e.meeting && onTheDay(e) && e.status !== 'cancelled' && <button className="btn ev-checkin" onClick={() => setSheet('checkin')}><ScanIcon /> Check people in</button>}
     </div>
   )
@@ -356,13 +355,13 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
       {level < 2 && (inside && g ? <>
         <div className="seg ev-tabs" role="tablist" aria-label="The event">
           {([['chat', 'Chat'], ['photos', 'Photos'], ['people', 'People']] as [ETab, string][]).map(([k, l]) =>
-            <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
+            <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}{k === 'people' && asking > 0 && <span className="seg-n" aria-label={`${asking} asking to come`}>{asking}</span>}</button>)}
         </div>
         <div className="ev-content" onWheel={fold} onTouchMove={fold}>
           {tab === 'chat' && <Conversation id={e.groupId} readOnly={readOnly || e.remote === true && !p.holders.has(me())} activeThread={activeThread} empty={emptyChat} placeholder={e.meeting ? undefined : 'Message the event'} />}
           {tab === 'photos' && <EventPhotos groupId={e.groupId} readOnly={readOnly || reading()} />}
           {tab === 'people' && e.meeting && <div className="scroll ev-people pad-x"><MeetingPeople e={e} host={host} /></div>}
-          {tab === 'people' && !e.meeting && <EventPeople e={e} p={p} holders={holders} titles={titles} may={may} plain={plain} threads={hl && host ? new Map([...hl.holders, ...hl.applications].filter((r) => r.pubkey && r.answers_sent_at).map((r) => [r.pubkey!, r.thread])) : undefined} onCheckIn={() => setSheet('checkin')} />}
+          {tab === 'people' && !e.meeting && <EventPeople e={e} p={p} holders={holders} titles={titles} may={may} plain={plain} threads={hl && host ? new Map([...hl.holders, ...hl.applications].filter((r) => r.pubkey && r.answers_sent_at).map((r) => [r.pubkey!, r.thread])) : undefined} asking={host ? { threaded: hl?.applications.filter((a) => a.state === 'pending') ?? [], plain: p.applications, tks, onGuests: () => setSheet('guests') } : undefined} onCheckIn={() => setSheet('checkin')} />}
         </div>
       </> : rec && !host ? <div className="ev-content"><MyApplication e={e} rec={rec} tks={tks} onEdit={() => setSheet('answer')} onApplyAgain={take} /></div>
         : <div className="scroll"><div className="empty ev-closed">
@@ -458,7 +457,7 @@ const StatusMark = ({ s }: { s: MStatus }) => <span className={'meet-mark ' + s}
 
 /** Hosts first (Host / Co-host / Door under the name), then Going, then Maybe. Tap → the
  *  profile; the message button opens a conversation. A check for who is in, for those who check in. */
-function EventPeople({ e, p, holders, titles, may, plain, threads, onCheckIn }: { e: CalEvent; p: People; holders: Map<string, string>; titles: Map<string, string>; may: boolean; plain: boolean; /** a host or co-host only: the thread of each person who SENT answers (Xavier 18 Dec: the icon only when an application was submitted), by pubkey */ threads?: Map<string, string>; onCheckIn: () => void }) {
+function EventPeople({ e, p, holders, titles, may, plain, threads, asking, onCheckIn }: { e: CalEvent; p: People; holders: Map<string, string>; titles: Map<string, string>; may: boolean; plain: boolean; /** a host or co-host only: the thread of each person who SENT answers (Xavier 18 Dec: the icon only when an application was submitted), by pubkey */ threads?: Map<string, string>; /** a host: who asks to come, first in the list (Xavier 18 Dec: here with a number on the tab, not a button on the event) */ asking?: { threaded: AppRecord[]; plain: People['applications']; tks: Ticket[]; onGuests: () => void }; onCheckIn: () => void }) {
   useVersion()
   const going = goingList(e, p)
   const maybe = [...e.rsvps].filter(([, s]) => s === 'tentative').map(([k]) => k)
@@ -484,7 +483,22 @@ function EventPeople({ e, p, holders, titles, may, plain, threads, onCheckIn }: 
   const ticketOf = (k: string) => (plain ? '' : titles.get(holders.get(k) ?? '') ?? '')
   return (
     <div className="scroll ev-people">
-      {may && <button className="pull-row ev-checkin-row" onClick={onCheckIn}><ScanIcon /><span className="t">Check people in<small>Scan tickets or pick from the list</small></span><ChevronRightIcon /></button>}
+      {asking && asking.threaded.length + asking.plain.length > 0 && <>
+        <div className="section-title ev-asking-title">Asking to come <span>{asking.threaded.length + asking.plain.length}</span></div>
+        {asking.threaded.map((r) => { const t = asking.tks.find((x) => x.d === r.ticket); const name = r.person?.name || (r.pubkey ? displayName(r.pubkey) : 'Someone'); return (
+          <button key={r.thread} type="button" className="member ev-member ev-asking-row" onClick={() => go('events/' + encodeURIComponent(eventLinkOf(e)) + '/app/' + r.thread)} aria-label={`Open ${name}’s application`}>
+            {r.pubkey ? <Avatar pubkey={r.pubkey} /> : <span className="avatar" aria-hidden="true" />}
+            <span className="member-name ev-member-name"><span>{name}</span><small>{[r.waitlist ? 'Waitlist' : 'Asks to come', t && !t.implicit ? t.title : ''].filter(Boolean).join(' · ')}</small></span>
+            <ChevronRightIcon />
+          </button>) })}
+        {asking.plain.map((a) => (
+          <button key={a.pubkey} type="button" className="member ev-member ev-asking-row" onClick={asking.onGuests} aria-label={`Review ${displayName(a.pubkey)}’s application`}>
+            <Avatar pubkey={a.pubkey} />
+            <span className="member-name ev-member-name"><span>{displayName(a.pubkey)}</span><small>{a.waitlist ? 'Waitlist' : 'Asks to come'}</small></span>
+            <ChevronRightIcon />
+          </button>))}
+      </>}
+      {may && onTheDay(e) && e.status !== 'cancelled' && <button className="pull-row ev-checkin-row" onClick={onCheckIn}><ScanIcon /><span className="t">Check people in<small>Scan tickets or pick from the list</small></span><ChevronRightIcon /></button>}
       <div className="section-title">Hosts</div>
       {staff.map((k) => <Row key={k} k={k} sub={hostWord(e, k) || undefined} />)}
       <div className="section-title">Going <span>{rest(going).length}</span></div>
@@ -670,7 +684,7 @@ function EventMenu({ e, host, may, onClose, open }: { e: CalEvent; host: boolean
         <Item icon={<QrIcon />} label="QR code" onClick={() => open('qr')} />
         {e.isNew && e.visibility !== 'members' && <Item icon={<GlobeIcon />} label="Open the public page" onClick={() => { window.open(eventUrl(e), '_blank', 'noopener'); onClose() }} />}
       </div>
-      {may && !e.meeting && <div className="act-group"><Item icon={<ScanIcon />} label="Check people in" onClick={() => open('checkin')} /></div>}
+      {may && !e.meeting && onTheDay(e) && e.status !== 'cancelled' && <div className="act-group"><Item icon={<ScanIcon />} label="Check people in" onClick={() => open('checkin')} /></div>}
       {host && e.isNew && (
         <div className="act-group">
           <Item icon={<PencilIcon />} label="Edit the event" onClick={() => open('edit')} />

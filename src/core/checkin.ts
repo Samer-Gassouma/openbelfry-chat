@@ -95,9 +95,9 @@ export function mayCheckIn(e: Pick<CalEvent, 'creator' | 'groupId'>, apiSays?: b
 
 /** "Check people in" shows on the header from 00:00 on the first day to the end of the last. */
 export function onTheDay(e: Pick<CalEvent, 'start' | 'end'>, now = new Date()): boolean {
-  const from = new Date(e.start); from.setHours(0, 0, 0, 0)
-  const to = new Date(e.end ?? e.start); to.setHours(23, 59, 59, 999)
-  return +now >= +from && +now <= +to
+  // Xavier, 18 Dec: from 2 hours before the start until 2 hours after the end (was: the calendar days)
+  const H2 = 2 * 3600e3
+  return +now >= +e.start - H2 && +now <= +(e.end ?? e.start) + H2
 }
 
 /** The word for a role in a group's people lists ('' for the default one). */

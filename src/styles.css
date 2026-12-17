@@ -3351,3 +3351,17 @@ html.col-resizing, html.col-resizing * { cursor: col-resize !important; user-sel
 .tc-extras .tc-due { margin: 4px 12px 8px; color: var(--muted); font-size: 14px; }
 .tc-extras button.tc-file { width: calc(100% - 16px); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .todo-screen .tm-ring-ro { pointer-events: none; }
+
+/* ---- Xavier, 18 Dec (phone): who asks to come is in People (a number on the tab); the application's
+   conversation: its card as wide as the screen, room under Approve · Decline; and the page itself never moves
+   under a swipe (only the middle scrolls: the header and the composer stay put) ---- */
+.ev-asking-row { width: 100%; text-align: left; align-items: center; cursor: pointer; }
+.ev-asking-row > svg { flex: none; width: 18px; height: 18px; color: var(--muted); margin-left: auto; }
+.ev-asking-row .member-name { flex: 1; min-width: 0; }
+.ev-tabs .seg-n { vertical-align: 1px; }
+.app-lead .app-pv { max-width: none; }
+.hostapp-bar { padding-bottom: 10px; }
+/* overscroll-behavior is read from the root element for the page (not from body) */
+html { overscroll-behavior: none; }
+html:not(:has(.screen.login)), html:not(:has(.screen.login)) body { overflow: hidden; }
+.screen > .topbar, .screen > .composer, .hostapp-bar { touch-action: manipulation; }
