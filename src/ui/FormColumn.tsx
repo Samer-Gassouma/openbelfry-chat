@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ConfirmSheet } from './common'
+import { useColGrip } from './Stage'
 
 /** Forms as columns on wide screens (Branding canvas v14, branding/wide-form-*, note n-wide-form), from 1100 px:
  *  - 'main' (new event, edit event): the form takes the item column's place, 720 (wide-form-edit: it replaces the
@@ -21,6 +22,8 @@ export function FormColumn({ kind, title, onClose, children, action, discard, do
 }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const box = useRef<HTMLElement>(null)
+  // a column like the others (Stage.tsx: the column framework): its own width, a grip on its right edge
+  const { w, grip } = useColGrip(kind === 'main' ? 'form-main' : 'form-side', box)
   const dirty = useRef(false)
   const [ask, setAsk] = useState<null | { then?: HTMLElement }>(null)
   const [sub, setSub] = useState<{ disabled: boolean; busy: boolean }>({ disabled: true, busy: false })
@@ -68,7 +71,7 @@ export function FormColumn({ kind, title, onClose, children, action, discard, do
   const leave = () => { if (dirty.current) setAsk({}); else onClose() }
   if (!slot) return null
   return createPortal(
-    <section ref={box} className={'col col-form ' + kind} role="region" aria-label={title}
+    <section ref={box} className={'col col-form ' + kind + (w !== null ? ' sized' : '')} data-col={'form-' + kind} style={w !== null ? ({ '--col-w': w + 'px' } as React.CSSProperties) : undefined} role="region" aria-label={title}
       onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented && !(e.target as Element).closest('dialog')) { e.preventDefault(); leave() } }}>
       <header className="fc-head">
         {kind === 'main'
@@ -81,6 +84,7 @@ export function FormColumn({ kind, title, onClose, children, action, discard, do
           : <span className="fc-gap" />}
       </header>
       <div className="fc-body">{children}</div>
+      {grip}
       {ask && (
         <ConfirmSheet title={discard ?? 'Discard your changes?'} cancelLabel="Keep editing" confirmLabel="Discard" danger onClose={() => setAsk(null)}
           onConfirm={() => { const then = ask.then; dirty.current = false; setAsk(null); closeRef.current(); if (then) setTimeout(() => { if (then.isConnected) then.click() }, 0) }} />

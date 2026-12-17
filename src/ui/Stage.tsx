@@ -114,19 +114,17 @@ export function useRail(): [boolean, (on: boolean) => void] {
 //  - a detail opens as the next column to the right, on a click, never by itself (App.tsx: `pane`).
 // A new screen with a list and a detail gives App.tsx the list as `view` and the detail as `pane`; it
 // never splits a column itself.
-export type ColKind = 'list' | 'main' | 'todo' | 'log' | 'pane' | 'profile'
-export const COL_WIDTH: Record<ColKind, number> = { list: 380, main: 720, todo: 480, log: 480, pane: 420, profile: 420 }
+export type ColKind = 'list' | 'main' | 'todo' | 'log' | 'pane' | 'profile' | 'form-main' | 'form-side'
+export const COL_WIDTH: Record<ColKind, number> = { list: 380, main: 720, todo: 480, log: 480, pane: 420, profile: 420, 'form-main': 720, 'form-side': 420 }
 const COL_MIN = 300, COL_MAX = 1200
 const wKey = (k: ColKind) => 'belfry-col-w:' + k
 const stored = (k: ColKind): number | null => { try { const n = Number(localStorage.getItem(wKey(k))); return n >= COL_MIN && n <= COL_MAX ? n : null } catch { return null } }
 const clampW = (n: number) => Math.max(COL_MIN, Math.min(COL_MAX, Math.round(n)))
 
-/** One column. `sized`: the screen is wide enough for columns of their own width (from 1100 px); below, the
- *  stylesheet shares the width out and nothing is resized. */
-export function Col({ kind, as: Tag = 'section', className = '', label, region, sized, children }: { kind: ColKind; as?: 'section' | 'main' | 'aside'; className?: string; label?: string; region: Region; sized: boolean; children: React.ReactNode }) {
+/** A column's own width and its grip, for any element that is a column (Col below; a form's column, FormColumn.tsx). */
+export function useColGrip(kind: ColKind, ref: RefObject<HTMLElement | null>): { w: number | null; grip: React.ReactNode } {
   const [w, setW] = useState<number | null>(() => stored(kind))
   useEffect(() => { setW(stored(kind)) }, [kind])
-  const ref = useRef<HTMLElement | null>(null)
   const save = (n: number | null) => { setW(n); try { if (n === null) localStorage.removeItem(wKey(kind)); else localStorage.setItem(wKey(kind), String(n)) } catch { /* private mode */ } }
   const drag = (e: React.PointerEvent<HTMLDivElement>) => {
     const el = ref.current
@@ -145,14 +143,23 @@ export function Col({ kind, as: Tag = 'section', className = '', label, region, 
     e.preventDefault()
     save(clampW((w ?? ref.current?.offsetWidth ?? COL_WIDTH[kind]) + (e.key === 'ArrowRight' ? 16 : -16)))
   }
+  const grip = <div className="col-grip" role="separator" aria-orientation="vertical" aria-label="Resize this column" title="Drag to resize · double-click to reset" tabIndex={0}
+    aria-valuenow={w ?? COL_WIDTH[kind]} aria-valuemin={COL_MIN} aria-valuemax={COL_MAX} onPointerDown={drag} onKeyDown={key} onDoubleClick={() => save(null)} />
+  return { w, grip }
+}
+
+/** One column. `sized`: the screen is wide enough for columns of their own width (from 1100 px); below, the
+ *  stylesheet shares the width out and nothing is resized. */
+export function Col({ kind, as: Tag = 'section', className = '', label, region, sized, children }: { kind: ColKind; as?: 'section' | 'main' | 'aside'; className?: string; label?: string; region: Region; sized: boolean; children: React.ReactNode }) {
+  const ref = useRef<HTMLElement | null>(null)
+  const { w, grip } = useColGrip(kind, ref)
   const tap = tapIn(region)
   const on = sized && w !== null
   return (
     <Tag ref={ref as never} className={`col col-k-${kind} ${className}${on ? ' sized' : ''}`} aria-label={label} data-col={kind} style={on ? ({ '--col-w': w + 'px' } as React.CSSProperties) : undefined}
       onPointerDownCapture={tap} onClickCapture={tap} onKeyDownCapture={tap}>
       {children}
-      {sized && <div className="col-grip" role="separator" aria-orientation="vertical" aria-label="Resize this column" title="Drag to resize · double-click to reset" tabIndex={0}
-        aria-valuenow={w ?? COL_WIDTH[kind]} aria-valuemin={COL_MIN} aria-valuemax={COL_MAX} onPointerDown={drag} onKeyDown={key} onDoubleClick={() => save(null)} />}
+      {sized && grip}
     </Tag>
   )
 }
