@@ -277,7 +277,7 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
   const joinWord = !holds ? 'For people going: answer Going to get the link' : nowMs >= endMs ? 'The event has ended' : !joinNow ? 'The link appears here 1 hour before'
     : nowMs < startMs ? `Starts in ${mins} min` : `Started ${mins < 60 ? `${mins} min` : `${Math.round(mins / 60)} h`} ago`
   const PersonRow = ({ k, sub }: { k: string; sub?: string }) => (
-    <button className="ev-person" onClick={() => openProfile(k, e.groupId)}><Avatar pubkey={k} size={32} /><span className="t"><b>{api?.hosts?.find((x) => x.pubkey === k)?.name || displayName(k)}</b>{sub && <small>{sub}</small>}</span></button>
+    <button className="ev-person" onClick={() => openProfile(k, e.groupId)}><Avatar opens pubkey={k} size={32} /><span className="t"><b>{api?.hosts?.find((x) => x.pubkey === k)?.name || displayName(k)}</b>{sub && <small>{sub}</small>}</span></button>
   )
 
   const copyUrl = () => { void copyText(eventUrl(e)); setCopied(true); clearTimeout(copyT.current); copyT.current = setTimeout(() => setCopied(false), 2000) }
@@ -362,7 +362,7 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
           {tab === 'chat' && <Conversation id={e.groupId} readOnly={readOnly || e.remote === true && !p.holders.has(me())} activeThread={activeThread} empty={emptyChat} placeholder={e.meeting ? undefined : 'Message the event'} />}
           {tab === 'photos' && <EventPhotos groupId={e.groupId} readOnly={readOnly || reading()} />}
           {tab === 'people' && e.meeting && <div className="scroll ev-people pad-x"><MeetingPeople e={e} host={host} /></div>}
-          {tab === 'people' && !e.meeting && <EventPeople e={e} p={p} holders={holders} titles={titles} may={may} plain={plain} threads={hl ? new Map([...hl.holders, ...hl.applications].filter((r) => r.pubkey).map((r) => [r.pubkey!, r.thread])) : undefined} onCheckIn={() => setSheet('checkin')} />}
+          {tab === 'people' && !e.meeting && <EventPeople e={e} p={p} holders={holders} titles={titles} may={may} plain={plain} threads={hl && host ? new Map([...hl.holders, ...hl.applications].filter((r) => r.pubkey && r.answers_sent_at).map((r) => [r.pubkey!, r.thread])) : undefined} onCheckIn={() => setSheet('checkin')} />}
         </div>
       </> : rec && !host ? <div className="ev-content"><MyApplication e={e} rec={rec} tks={tks} onEdit={() => setSheet('answer')} onApplyAgain={take} /></div>
         : <div className="scroll"><div className="empty ev-closed">
@@ -458,7 +458,7 @@ const StatusMark = ({ s }: { s: MStatus }) => <span className={'meet-mark ' + s}
 
 /** Hosts first (Host / Co-host / Door under the name), then Going, then Maybe. Tap → the
  *  profile; the message button opens a conversation. A check for who is in, for those who check in. */
-function EventPeople({ e, p, holders, titles, may, plain, threads, onCheckIn }: { e: CalEvent; p: People; holders: Map<string, string>; titles: Map<string, string>; may: boolean; plain: boolean; /** a host, with threads: each person's thread with the hosts (their responses), by pubkey */ threads?: Map<string, string>; onCheckIn: () => void }) {
+function EventPeople({ e, p, holders, titles, may, plain, threads, onCheckIn }: { e: CalEvent; p: People; holders: Map<string, string>; titles: Map<string, string>; may: boolean; plain: boolean; /** a host or co-host only: the thread of each person who SENT answers (Xavier 18 Dec: the icon only when an application was submitted), by pubkey */ threads?: Map<string, string>; onCheckIn: () => void }) {
   useVersion()
   const going = goingList(e, p)
   const maybe = [...e.rsvps].filter(([, s]) => s === 'tentative').map(([k]) => k)
@@ -470,7 +470,7 @@ function EventPeople({ e, p, holders, titles, may, plain, threads, onCheckIn }: 
     const checked = may && holders.has(k) ? checkedLive(e.groupId, k) : undefined
     return (
       <div className="member ev-member">
-        <button className="member-open" onClick={() => openProfile(k, e.groupId)} aria-label={`${displayName(k)}: profile`}><Avatar pubkey={k} /></button>
+        <button className="member-open" onClick={() => openProfile(k, e.groupId)} aria-label={`${displayName(k)}: profile`}><Avatar opens pubkey={k} /></button>
         <button className="member-name ev-member-name" onClick={() => openProfile(k, e.groupId)}>
           <span>{displayName(k)}{checked ? <span className="in-mark" title="Checked in" aria-label="checked in"> ✓</span> : null}</span>
           {sub && <small>{sub}</small>}
@@ -517,7 +517,7 @@ function MeetingPeople({ e, host }: { e: CalEvent; host: boolean }) {
       <h3>People <span>{counts.map(([s, n]) => `${n} ${STATUS_COUNT[s]}`).join(' · ')}</span></h3>
       {keys.map((k) => (
         <div key={k} className={'meet-row' + (st(k) === 'in' ? ' there' : '')}>
-          <button className="face" onClick={() => openProfile(k)} aria-label={`${displayName(k)}: profile`}><Avatar pubkey={k} size={32} /></button>
+          <button className="face" onClick={() => openProfile(k)} aria-label={`${displayName(k)}: profile`}><Avatar opens pubkey={k} size={32} /></button>
           <span className="t">{displayName(k)}<small><StatusMark s={st(k)} />{[hostWord(e, k), STATUS_WORD[st(k)]].filter(Boolean).join(' · ')}{held.has(k) ? ' · account held by you' : ''}</small></span>
           {host && held.has(k) && <button className="btn small ghost" onClick={() => setGiving({ k, email: '' })}>Hand over</button>}
           {host && started && <Btn className={'btn small' + (there.get(k) ? '' : ' ghost')} aria-pressed={!!there.get(k)} onClick={() => checkIn(e, k, !there.get(k))}>{there.get(k) ? '✓ Checked in' : 'Check in'}</Btn>}
@@ -832,7 +832,7 @@ function GuestList({ e, onClose, onOpenApp }: { e: CalEvent; onClose: () => void
   const name = (k: string) => profiles().get(k)?.name ?? displayName(k)
   const Person = ({ k, sub, children }: { k: string; sub?: string; children?: ReactNode }) => (
     <div className="member guest-row">
-      <button className="face" onClick={() => openProfile(k)} aria-label={`${name(k)}: profile`}><Avatar pubkey={k} /></button>
+      <button className="face" onClick={() => openProfile(k)} aria-label={`${name(k)}: profile`}><Avatar opens pubkey={k} /></button>
       <div style={{ flex: 1, minWidth: 0 }}><div>{name(k)}{e.hosts.has(k) && <span className="badge">Host</span>}{isGuest(k) && <span className="badge">Guest</span>}</div>{sub && <small className="hint">{sub}</small>}</div>
       {children}
     </div>
@@ -1192,7 +1192,7 @@ function PeopleSheet({ e, host, hostKeys, going, maybe, onInvite, onClose }: { e
   const [all, setAll] = useState(false)
   const everyone = [...new Set([...hostKeys, ...going, ...maybe])]
   const hit = (k: string) => !q.trim() || displayName(k).toLowerCase().includes(q.trim().toLowerCase())
-  const row = (k: string, sub?: string) => <button key={k} className="ev-person" onClick={() => openProfile(k, e.groupId)}><Avatar pubkey={k} size={32} /><span className="t"><b>{displayName(k)}</b>{sub && <small>{sub}</small>}</span></button>
+  const row = (k: string, sub?: string) => <button key={k} className="ev-person" onClick={() => openProfile(k, e.groupId)}><Avatar opens pubkey={k} size={32} /><span className="t"><b>{displayName(k)}</b>{sub && <small>{sub}</small>}</span></button>
   const g = going.filter((k) => !hostKeys.includes(k) && hit(k))
   return (
     <Sheet title="People" onClose={onClose}>

@@ -13,7 +13,7 @@ import { setShowMyTyping, showMyTyping, typingStats, watchDms } from '../core/ty
 import { replaceHash } from '../core/nav'
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { useTownBack, useTownFull } from './Town'
-import { Backdrop, isListRoute, tapIn, useListColumn, useRail, useRoomRight, useScrollToEnd } from './Stage'
+import { Backdrop, Col, isListRoute, tapIn, useColumnWheel, useListColumn, useRail, useRoomRight, useScrollToEnd } from './Stage'
 import { branding } from '../core/branding'
 import { closeDrawer, useDrawer } from './drawer'
 import { Phone } from './Phone'
@@ -75,6 +75,7 @@ const AgentPromptScreen = lazyOf(() => import('./AgentPrompt'), 'AgentPromptScre
 const ConvTodosColumn = lazyOf(() => import('./TodoColumn'), 'ConvTodosColumn')
 const PersonTodosColumn = lazyOf(() => import('./TodoColumn'), 'PersonTodosColumn')
 const BelfryEventsScreen = lazyOf(() => import('./BelfryEvents'), 'BelfryEventsScreen')
+const BelfryEventPane = lazyOf(() => import('./BelfryEvents'), 'BelfryEventPane')
 const BrandingScreen = lazyOf(() => import('./Branding'), 'BrandingScreen')
 const ChannelInfo = lazyOf(() => import('./ChannelInfo'), 'ChannelInfo')
 const TodoScreen = lazyOf(() => import('./ChannelInfo'), 'TodoScreen')
@@ -361,6 +362,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   const stageRef = useRef<HTMLDivElement>(null), colsRef = useRef<HTMLDivElement>(null)
   const stageKey = [route.join('/'), listCol, ready, wide, xl].join('|')
   useScrollToEnd(colsRef, stageKey)
+  useColumnWheel()
   const room = useRoomRight(stageRef, colsRef, stageKey)
   const drawer = useDrawer()
   useEffect(() => { if (wide) closeDrawer() }, [wide])
@@ -500,7 +502,10 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   else if (section === 'settings' && THEME === 'belfry') view = <SettingsScreen section={a} id={b} />
   else if (section === 'archived') view = <ArchivedScreen />
   else if (section === 'requests') view = <MembersDirectory key="requests" pending />
-  else if (section === 'belfry') view = <BelfryEventsScreen key={a ?? ''} id={a} />
+  else if (section === 'belfry') { // its list is a column; an event's steps and payload open right of it, on a click (Stage.tsx: the column framework)
+    view = <BelfryEventsScreen id={a} />
+    if (wide && a) pane = <BelfryEventPane key={a} id={a} />
+  }
   else if (section === 'request' && a) view = <RequestScreen key={a} route={(() => { try { return decodeURIComponent(a) } catch { return a } })()} />
   else if (section === 'members') view = <MembersDirectory />
   else if (section === 'admin') view = <Admin sub={a} id={b} />
@@ -574,10 +579,10 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
       <div className={'stage' + (townOn && wholeTown ? ' town-full' : '')} ref={stageRef}>
         {xl && branding().background !== 'none' && <Backdrop faces={todayAlone} />}
         <div className={'cols' + (isListRoute(route) ? ' on-list' : '')} ref={colsRef}>
-          {list && <section className="col col-list" aria-label="List" onPointerDownCapture={tapIn('list')} onClickCapture={tapIn('list')} onKeyDownCapture={tapIn('list')}><Suspense fallback={<div className="screen" />}>{list}</Suspense></section>}
-          {!todayAlone && <main className={'main screen col col-main' + (section === 'c' && b === 'todo' ? ' col-todo' : '')} onPointerDownCapture={tapIn('main')} onClickCapture={tapIn('main')} onKeyDownCapture={tapIn('main')}>{content}</main>}
+          {list && <Col kind="list" className="col-list" label="List" region="list" sized={xl}><Suspense fallback={<div className="screen" />}>{list}</Suspense></Col>}
+          {!todayAlone && <Col kind={section === 'c' && b === 'todo' ? 'todo' : section === 'belfry' ? 'log' : 'main'} as="main" className={'main screen col-main' + (section === 'c' && b === 'todo' ? ' col-todo' : '') + (section === 'belfry' ? ' col-log' : '')} region="main" sized={xl}>{content}</Col>}
           {xl && <div id="form-slot-main" className="form-slot" />}
-          {pane && <aside className={'thread-pane col col-thread' + (b === 'u' ? ' col-profile' : '')} aria-label={b === 'u' ? (d === 'todos' ? 'To-dos' : 'Profile') : b === 'todos' ? 'To-dos' : 'Thread'} onPointerDownCapture={tapIn('pane')} onClickCapture={tapIn('pane')} onKeyDownCapture={tapIn('pane')}><Suspense fallback={<div className="screen" />}>{pane}</Suspense></aside>}
+          {pane && <Col kind={b === 'u' ? 'profile' : 'pane'} as="aside" className={'thread-pane col-thread' + (b === 'u' ? ' col-profile' : '')} label={section === 'belfry' ? 'Event' : b === 'u' ? (d === 'todos' ? 'To-dos' : 'Profile') : b === 'todos' ? 'To-dos' : 'Thread'} region="pane" sized={xl}><Suspense fallback={<div className="screen" />}>{pane}</Suspense></Col>}
           {xl && <div id="form-slot-side" className="form-slot" />}
         </div>
         {xl && member && (room || todayAlone) && <aside className="wgs-wrap" aria-label="Today" onPointerDownCapture={tapIn('widgets')} onClickCapture={tapIn('widgets')} onKeyDownCapture={tapIn('widgets')}><TodayWidgets /></aside>}

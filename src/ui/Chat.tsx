@@ -1211,7 +1211,7 @@ function MailMsg({ it, groupId, reactions: rx, onAct }: { it: MailItem; groupId:
   const name = out ? (it.by ? displayName(it.by) : 'A member') : (it.name || it.address)
   return (
     <div id={'m-' + m.ev.id} className={'msg first mail-msg ' + it.dir} {...hold}>
-      {out && it.by ? <button className="face" onClick={() => openProfile(it.by!)} aria-label={`${name}: profile`}><Avatar pubkey={it.by} /></button>
+      {out && it.by ? <button className="face" onClick={() => openProfile(it.by!)} aria-label={`${name}: profile`}><Avatar opens pubkey={it.by} /></button>
         : out ? <div className="face"><GuestAvatar name="" address="?" /></div>
         : <div className="face" title={it.address}><MailFace name={it.name} address={it.address} verified={it.verified} /></div>}
       <div className="body">
@@ -1328,7 +1328,7 @@ function Row({ m, prev, prevAt, name, groupId, reactions: rx, onAct, topic, onTo
       {newDay && <div className="day" role="separator"><span>{fmtDay(d)}</span></div>}
       <div id={'m-' + m.ev.id} className={'msg' + (first || announce || mail || isCard ? ' first' : '') + (p ? ' pending' : '') + (announce ? ' announce' : '') + (active ? ' thread-active' : '')}
         {...hold}>
-        {first || announce || mail || isCard ? <button className="face" onClick={() => openProfile(author)} aria-label={`${name}: profile`}><Avatar pubkey={author} /></button> : <div className="gutter">{markInfo && <MarkButton info={markInfo} quick={markQuick} />}</div>}
+        {first || announce || mail || isCard ? <button className="face" onClick={() => openProfile(author)} aria-label={`${name}: profile`}><Avatar opens pubkey={author} /></button> : <div className="gutter">{markInfo && <MarkButton info={markInfo} quick={markQuick} />}</div>}
         <div className="body">
           {(first || announce || mail || isCard) && <div className="who"><button className="who-name" onClick={() => openProfile(author)}><PersonName pubkey={author} name={name === fallbackName(author) ? undefined : name} /></button><AgentTag pk={author} /><time>{fmtTime(m.ev.created_at)}</time>{markInfo && <MarkButton info={markInfo} quick={markQuick} />}{m.edited && <span className="edited" title={`Edited ${fmtTime(m.edited)}`}>edited</span>}{mail && <ViaMail />}{tag}{announce && <span className="badge announce-badge">📣 Announcement</span>}</div>}
           {mail?.subject && <div className="mail-subject">{mail.subject}</div>}
@@ -1794,7 +1794,7 @@ function EnteredLine({ j }: { j: BelfryJoin }) {
   const community = useCommunityName(NAME)
   const name = plainLabel(profiles().get(j.pubkey)?.name || j.name || displayName(j.pubkey)) || displayName(j.pubkey)
   const owner = j.agent ? agentOwner(j.pubkey) : undefined
-  const who = <button type="button" className="entered-who" onClick={() => openProfile(j.pubkey)}><Avatar pubkey={j.pubkey} size={20} /><b>{name}</b></button>
+  const who = <button type="button" className="entered-who" onClick={() => openProfile(j.pubkey)}><Avatar opens pubkey={j.pubkey} size={20} /><b>{name}</b></button>
   return (
     <div className="join-line entered-line" role="note">
       {j.agent

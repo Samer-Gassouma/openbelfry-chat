@@ -23,6 +23,7 @@ export function isListRoute(r: string[]): boolean {
 /** Something a list opens: a channel or group, an event, a conversation, a person, a to-do. */
 export function isItemRoute(r: string[]): boolean {
   const [s = '', a] = r
+  if (s === 'belfry') return true // All messages sent to the Belfry: opened from Messages, which stays as the list
   return !!a && (s === 'c' || s === 'events' || s === 'cal' || s === 'u' || (s === 'dm' && a !== 'requests' && a !== 'unlock'))
 }
 
@@ -100,4 +101,84 @@ const RAIL_KEY = 'belfry-rail'
 export function useRail(): [boolean, (on: boolean) => void] {
   const [on, set] = useState(() => { try { return localStorage.getItem(RAIL_KEY) === '1' } catch { return false } })
   return [on, (v: boolean) => { try { localStorage.setItem(RAIL_KEY, v ? '1' : '0') } catch { /* private mode */ } set(v) }]
+}
+
+// ---- the column framework (Xavier, 18 Dec) -------------------------------------------------------
+// Every column of the wide screen is a <Col>: the list a thing was opened from, the thing itself, what
+// opens from it (a thread, a profile, a to-do, a detail). One rule for all of them:
+//  - a column has a kind; the kind gives its default width (COL_WIDTH) and remembers the width the person
+//    dragged it to (this device, localStorage "belfry-col-w:<kind>"); the grip on its right edge resizes it
+//    (drag, ← → with the keyboard, double-click: back to the default);
+//  - the page itself never scrolls: each column scrolls on its own, and the wheel scrolls the column under
+//    the pointer wherever in it the pointer is (its header too): useColumnWheel on the row of columns;
+//  - a detail opens as the next column to the right, on a click, never by itself (App.tsx: `pane`).
+// A new screen with a list and a detail gives App.tsx the list as `view` and the detail as `pane`; it
+// never splits a column itself.
+export type ColKind = 'list' | 'main' | 'todo' | 'log' | 'pane' | 'profile'
+export const COL_WIDTH: Record<ColKind, number> = { list: 380, main: 720, todo: 480, log: 480, pane: 420, profile: 420 }
+const COL_MIN = 300, COL_MAX = 1200
+const wKey = (k: ColKind) => 'belfry-col-w:' + k
+const stored = (k: ColKind): number | null => { try { const n = Number(localStorage.getItem(wKey(k))); return n >= COL_MIN && n <= COL_MAX ? n : null } catch { return null } }
+const clampW = (n: number) => Math.max(COL_MIN, Math.min(COL_MAX, Math.round(n)))
+
+/** One column. `sized`: the screen is wide enough for columns of their own width (from 1100 px); below, the
+ *  stylesheet shares the width out and nothing is resized. */
+export function Col({ kind, as: Tag = 'section', className = '', label, region, sized, children }: { kind: ColKind; as?: 'section' | 'main' | 'aside'; className?: string; label?: string; region: Region; sized: boolean; children: React.ReactNode }) {
+  const [w, setW] = useState<number | null>(() => stored(kind))
+  useEffect(() => { setW(stored(kind)) }, [kind])
+  const ref = useRef<HTMLElement | null>(null)
+  const save = (n: number | null) => { setW(n); try { if (n === null) localStorage.removeItem(wKey(kind)); else localStorage.setItem(wKey(kind), String(n)) } catch { /* private mode */ } }
+  const drag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = ref.current
+    if (!el || e.button !== 0) return
+    e.preventDefault()
+    const grip = e.currentTarget, x0 = e.clientX, w0 = el.offsetWidth
+    grip.setPointerCapture(e.pointerId)
+    let last = w0
+    const move = (m: PointerEvent) => { last = clampW(w0 + m.clientX - x0); setW(last) }
+    const up = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); document.documentElement.classList.remove('col-resizing'); save(last) }
+    grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up)
+    document.documentElement.classList.add('col-resizing')
+  }
+  const key = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+    e.preventDefault()
+    save(clampW((w ?? ref.current?.offsetWidth ?? COL_WIDTH[kind]) + (e.key === 'ArrowRight' ? 16 : -16)))
+  }
+  const tap = tapIn(region)
+  const on = sized && w !== null
+  return (
+    <Tag ref={ref as never} className={`col col-k-${kind} ${className}${on ? ' sized' : ''}`} aria-label={label} data-col={kind} style={on ? ({ '--col-w': w + 'px' } as React.CSSProperties) : undefined}
+      onPointerDownCapture={tap} onClickCapture={tap} onKeyDownCapture={tap}>
+      {children}
+      {sized && <div className="col-grip" role="separator" aria-orientation="vertical" aria-label="Resize this column" title="Drag to resize · double-click to reset" tabIndex={0}
+        aria-valuenow={w ?? COL_WIDTH[kind]} aria-valuemin={COL_MIN} aria-valuemax={COL_MAX} onPointerDown={drag} onKeyDown={key} onDoubleClick={() => save(null)} />}
+    </Tag>
+  )
+}
+
+/** The wheel scrolls the column under the pointer: when the pointer is over a part of it that doesn't
+ *  scroll (its header, its composer, a gap), the column's own scroller moves. The page never does. */
+export function useColumnWheel() {
+  useEffect(() => {
+    const scrolls = (el: Element, dy: number) => {
+      const s = getComputedStyle(el).overflowY
+      if (s !== 'auto' && s !== 'scroll') return false
+      const h = el as HTMLElement
+      return dy < 0 ? h.scrollTop > 0 : h.scrollTop + h.clientHeight < h.scrollHeight - 1
+    }
+    const on = (e: WheelEvent) => {
+      if (e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return
+      const col = (e.target as Element | null)?.closest?.('.col')
+      if (!col || !col.closest('.layout.wide .cols')) return
+      // something under the pointer scrolls by itself: leave it to the browser
+      for (let el = e.target as Element | null; el && el !== col; el = el.parentElement) if (scrolls(el, e.deltaY)) return
+      // else the column's main scroller: the tallest one that can still move this way
+      const best = [...col.querySelectorAll<HTMLElement>('.scroll, [data-col-scroll]')].filter((x) => x.offsetParent !== null && scrolls(x, e.deltaY)).sort((a, b) => b.clientHeight - a.clientHeight)[0]
+      if (best) best.scrollTop += e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY
+    }
+    // on the window: the row of columns mounts after sign-in, and a lazy screen later still
+    window.addEventListener('wheel', on, { passive: true })
+    return () => window.removeEventListener('wheel', on)
+  }, [])
 }

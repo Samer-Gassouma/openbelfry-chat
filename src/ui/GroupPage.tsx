@@ -132,7 +132,7 @@ export function GroupPage({ id }: { id: string }) {
         {members.length === 0 && <p className="hint">Nobody yet.</p>}
         {members.map((p) => (
           <button key={p} type="button" className="member member-open-row" onClick={() => openProfile(p, id)}>
-            <Avatar pubkey={p} size={32} /><span className="t">{displayName(p)}{g.admins.has(p) && <span className="role-tag">Admin</span>}</span>
+            <Avatar opens pubkey={p} size={32} /><span className="t">{displayName(p)}{g.admins.has(p) && <span className="role-tag">Admin</span>}</span>
           </button>
         ))}
         {admins.some((a) => !g.members.has(a)) && <p className="hint">Also run by {admins.filter((a) => !g.members.has(a)).map((a) => displayName(a)).join(', ')}.</p>}

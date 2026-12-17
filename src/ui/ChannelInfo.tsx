@@ -657,7 +657,7 @@ export function Members({ groupId }: { groupId: string }) {
           with the decision's mark until the belfry's 9000 makes them a member here */}
       {acceptedHere(groupId).filter((a) => a.pubkey && !g?.members.has(a.pubkey)).map((a) => (
         <button key={a.key} className="member member-row" onClick={() => openProfile(a.pubkey!, groupId)} aria-label={`${a.name}: profile`}>
-          <Avatar pubkey={a.pubkey!} />
+          <Avatar opens pubkey={a.pubkey!} />
           <span className="t"><b>{a.name}</b><small>Accepted by you</small></span>
           <DecisionMark k={a.key} what={`${a.name} accepted`} />
         </button>
@@ -668,7 +668,7 @@ export function Members({ groupId }: { groupId: string }) {
         const sub = role || (inv ? `${inv.agent ? 'Agent' : inv.unsaved ? 'Guest · not saved' : 'Guest'}${inv.by ? ` · invited by ${displayName(inv.by)}` : ''}` : ex.get(p)?.place ? placeLabel(ex.get(p)!.place) : '')
         return (
           <button key={p} className="member member-row" onClick={() => openProfile(p, groupId)} aria-label={`${displayName(p)}: profile`}>
-            <Avatar pubkey={p} />
+            <Avatar opens pubkey={p} />
             <span className="t"><b>{displayName(p)}</b>{sub && <small>{sub}</small>}</span>
           </button>
         )
@@ -831,7 +831,7 @@ function Summary({ id, tab, open }: { id: string; tab: Tab; open: (t: Tab) => vo
     return (
       <div className="summary pad-x">
         <div className="chead-people">
-          {all.slice(0, n).map((p) => <button key={p} className="face" onClick={() => openProfile(p, id)} aria-label={displayName(p)}><Avatar pubkey={p} size={28} /></button>)}
+          {all.slice(0, n).map((p) => <button key={p} className="face" onClick={() => openProfile(p, id)} aria-label={displayName(p)}><Avatar opens pubkey={p} size={28} /></button>)}
           {all.length > n && <span className="more">+{all.length - n}</span>}
           <span className="hint" style={{ fontSize: 13, marginLeft: 8 }}>{all.length} {all.length === 1 ? 'member' : 'members'}</span>
         </div>

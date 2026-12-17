@@ -3304,3 +3304,16 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .newq-q { font-size: 17px; font-weight: 700; }
 .newq-answer { height: 38px; padding: 0 18px; width: auto; margin-top: 2px; }
 .newq-meta { font-size: 12px; color: var(--muted); }
+/* ---- the column framework (Stage.tsx: Col, useColumnWheel; Xavier 18 Dec) ---- */
+/* the page never scrolls on a wide screen: each column scrolls on its own */
+html:has(.layout.wide), html:has(.layout.wide) body { overflow: hidden; overscroll-behavior: none; }
+.layout.wide .col { position: relative; overflow: hidden; }
+.layout.wide .col .scroll { overscroll-behavior: contain; }
+/* a column dragged to its own width (kept per kind on this device) */
+.layout.wide.xl .cols > .col.sized:not(:has(.dir-split)), .layout.wide.xl .cols > .form-slot > .col.sized { width: var(--col-w); flex: 0 0 var(--col-w); max-width: none; }
+.layout.wide.xl .main.col-log { width: 480px; }
+.col-grip { position: absolute; top: 0; bottom: 0; right: 0; width: 7px; z-index: 40; cursor: col-resize; touch-action: none; background: transparent; transition: background .12s; }
+.col-grip:hover, .col-grip:focus-visible, html.col-resizing .col-grip:active { background: color-mix(in srgb, var(--seal-blue) 45%, transparent); outline: none; }
+html.col-resizing, html.col-resizing * { cursor: col-resize !important; user-select: none !important; }
+.belfry-pane .scroll { padding: 16px; }
+.belfry-pane .topbar h1 { flex: 1; min-width: 0; }

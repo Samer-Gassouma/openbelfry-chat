@@ -78,7 +78,7 @@ export function MembersDirectory({ pending = false }: { pending?: boolean }) {
           if (a) return (
             <div key={a.key} className="dir-member">
               <button className="dir-row" onClick={() => a.pubkey && openPerson(a.pubkey)}>
-                {a.pubkey ? <Avatar pubkey={a.pubkey} size={36} /> : <span className="req-ic initial" style={{ width: 36, height: 36 }} aria-hidden="true">{(a.name.trim()[0] ?? '?').toUpperCase()}</span>}
+                {a.pubkey ? <Avatar opens pubkey={a.pubkey} size={36} /> : <span className="req-ic initial" style={{ width: 36, height: 36 }} aria-hidden="true">{(a.name.trim()[0] ?? '?').toUpperCase()}</span>}
                 <span className="t"><b>{a.name}</b><small>Accepted by you</small></span>
                 <DecisionMark k={a.key} what={`${a.name} accepted`} />
               </button>
@@ -90,7 +90,7 @@ export function MembersDirectory({ pending = false }: { pending?: boolean }) {
           return (
             <div key={m.pubkey} className="dir-member">
               <button className={'dir-row' + (sel?.pk === m.pubkey ? ' on' : '')} onClick={() => openPerson(m.pubkey)}>
-                <Avatar pubkey={m.pubkey} size={36} />
+                <Avatar opens pubkey={m.pubkey} size={36} />
                 <span className="t"><b>{m.shown}</b>
                   {hit ? <small className="dir-agents">+ <Marked text={nameOf(hit.pubkey, hit.name)} q={needle} /></small>
                     : m.agents.length ? <small className="dir-agents">+ {m.agents.length} {m.agents.length === 1 ? 'agent' : 'agents'}</small>

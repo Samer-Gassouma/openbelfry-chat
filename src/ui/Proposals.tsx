@@ -390,7 +390,7 @@ function Votes({ p, opts }: { p: Proposal; opts: [string, string][] }) {
         <section key={o}>
           <h3>{label} · {by.get(o)?.length ?? 0}</h3>
           {(by.get(o) ?? []).map((pk) => (
-            <button key={pk} className="ev-person" onClick={() => openProfile(pk, p.groupId)}><Avatar pubkey={pk} size={32} /><span className="t"><b>{displayName(pk)}</b></span></button>
+            <button key={pk} className="ev-person" onClick={() => openProfile(pk, p.groupId)}><Avatar opens pubkey={pk} size={32} /><span className="t"><b>{displayName(pk)}</b></span></button>
           ))}
         </section>
       ))}

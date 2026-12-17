@@ -162,11 +162,25 @@ export function BelfryEventsScreen({ id }: { id?: string }) {
       </div>
     </div>
   )
-  if (wide) return <div className="belfry-split">{list}<div className="belfry-side">{sel ? <EventDetail r={sel} /> : <div className="empty">Pick an event for its steps and payload.</div>}</div></div>
+  // a wide screen: the list is one column; the event opens as the next column, on a click (App.tsx: BelfryEventPane)
+  if (wide) return list
   return <>{list}{sel && <Sheet title={titleOf(sel)} hideTitle onClose={() => back('belfry')}><EventDetail r={sel} onDone={() => back('belfry')} /></Sheet>}</>
 }
 
 // ---- one event --------------------------------------------------------------------------------
+
+/** A wide screen: the event's steps and payload as the column right of the list (✕ closes it). */
+export function BelfryEventPane({ id }: { id: string }) {
+  useVersion()
+  const key = (() => { try { return decodeURIComponent(id) } catch { return id } })()
+  const r = belfryEvent(key) ?? belfrySummary().failed.find((x) => x.id === key)
+  return (
+    <div className="screen belfry-pane">
+      <div className="topbar"><h1>{r ? titleOf(r) : 'Event'}</h1><button className="icon-btn" aria-label="Close" title="Close" onClick={() => back('belfry')}>✕</button></div>
+      <div className="scroll">{r ? <EventDetail r={r} onDone={() => back('belfry')} /> : <div className="empty">This event isn’t here any more.</div>}</div>
+    </div>
+  )
+}
 
 const titleOf = (r: BelfryEvent) => (r.state === 'failed' ? 'Refused' : r.state === 'waiting' ? 'Not sent yet' : r.dir === 'in' ? 'Received' : r.call ? 'Confirmed' : 'At the belfry')
 

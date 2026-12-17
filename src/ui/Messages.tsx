@@ -320,7 +320,7 @@ function PersonHead({ pubkey, sealed, writing = false, conv }: { pubkey: string;
   const name = displayName(pubkey)
   const head = (
     <button className="dm-person" aria-label={`Open ${name}’s profile`} onClick={() => openProfile(pubkey)}>
-      <Avatar pubkey={pubkey} size={34} />
+      <Avatar opens pubkey={pubkey} size={34} />
       <span className="n"><PersonName pubkey={pubkey} /> <span className="chev" aria-hidden="true">›</span>{writing && <small className="writing-text">writing…</small>}</span>
     </button>
   )

@@ -137,12 +137,14 @@ export function PersonName({ pubkey, name }: { pubkey: string; name?: string }) 
 
 const COLORS = ['#d6ff52', '#f89b0e', '#7ee0a1', '#5ec8e5', '#c792ea', '#ff9a8a', '#f2d06b']
 
-export function Avatar({ pubkey, size = 36 }: { pubkey: string; size?: number }) {
+/** A person's face. Hovering it always says who it is (Xavier, 18 Dec): their name, or "Open Lina’s
+ *  profile" where the face opens it (`opens`). */
+export function Avatar({ pubkey, size = 36, opens = false }: { pubkey: string; size?: number; opens?: boolean }) {
   const p = profiles().get(pubkey)
   const name = displayName(pubkey)
   const color = COLORS[parseInt(pubkey.slice(0, 6) || '0', 16) % COLORS.length]
   return (
-    <div className="avatar" style={{ background: color, width: size, height: size, fontSize: size * 0.42 }}>
+    <div className="avatar" title={opens ? (name === 'You' ? 'Open your profile' : `Open ${name.split(' ')[0]}’s profile`) : name} style={{ background: color, width: size, height: size, fontSize: size * 0.42 }}>
       {p?.picture ? <img key={p.picture} src={p.picture} alt="" loading="lazy" /> : (name[0] ?? '?').toUpperCase()}
     </div>
   )

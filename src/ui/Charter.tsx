@@ -202,7 +202,7 @@ function WhoAgreed({ id }: { id: string }) {
         {!r ? <div className="empty">This agreement isn't there any more.</div> : list.length === 0 ? <div className="empty">Nobody.</div> : (
           <div className="home-card">{list.map((pk) => (
             <button key={pk} className="home-row" onClick={() => openProfile(pk)}>
-              <Avatar pubkey={pk} size={36} />
+              <Avatar opens pubkey={pk} size={36} />
               <span className="t"><b>{displayName(pk)}</b>{tab === 'no' && r.stale.has(pk) && <small>Agreed before the words changed</small>}</span>
               <ChevronRightIcon />
             </button>

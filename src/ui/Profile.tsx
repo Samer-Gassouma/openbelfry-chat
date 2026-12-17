@@ -203,7 +203,7 @@ function ProfileByKey({ id, inGroup }: { id?: string; inGroup?: string }) {
         {!mine && theirAgents.length > 0 && (
           <div className="card profile-agents">
             <div className="hint card-title">Agents</div>
-            {theirAgents.map((a) => <button key={a} className="row link-row" onClick={() => openProfile(a)}><Avatar pubkey={a} size={32} /><span className="t"><b>{displayName(a)}</b></span></button>)}
+            {theirAgents.map((a) => <button key={a} className="row link-row" onClick={() => openProfile(a)}><Avatar opens pubkey={a} size={32} /><span className="t"><b>{displayName(a)}</b></span></button>)}
           </div>
         )}
         {mine && THEME === 'belfry' && !isGuest(me()) && !agentOwner(me()) && !isAgent(me()) && <MyAgentCard />}
