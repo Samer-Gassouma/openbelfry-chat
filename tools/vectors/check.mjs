@@ -556,7 +556,7 @@ console.log(bad ? `vectors: ${bad} failed` : 'vectors: all ok')
   await build({ entryPoints: [path.join(root, 'src/core/convtodos.ts')], bundle: true, platform: 'node', format: 'esm', outfile: o, logLevel: 'error' })
   const C = await import(o + '?' + Date.now())
   const f = path.join(root, 'vectors/dm-todos.json'), v = JSON.parse(readFileSync(f, 'utf8'))
-  const after = (todos, id) => { const t = todos.find((y) => y.id === id); return t ? { title: t.title, done: t.done, assignee: t.assignee, comments: t.comments.length, ...(t.due !== undefined ? { due: t.due } : {}), ...(t.files.length ? { files: t.files } : {}), ...(t.edits.length ? { edits: t.edits } : {}) } : null }
+  const after = (todos, id) => { const t = todos.find((y) => y.id === id); return t ? { title: t.title, done: t.done, assignee: t.assignee, comments: t.comments.length, ...(t.due !== undefined ? { due: t.due } : {}), ...(t.files.length ? { files: t.files } : {}), ...(t.description !== undefined ? { description: t.description } : {}), ...(t.edits.length ? { edits: t.edits } : {}) } : null }
   for (const conv of [v.one_to_one, v.group, v.edits]) {
     const seen = []
     for (const s of conv.steps) {

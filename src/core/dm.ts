@@ -1329,6 +1329,14 @@ export async function sendConvTodo(conv: Conv, kind: 2100 | 2101 | 2103 | 1010, 
   if (!conv.startsWith('n:') || !others.length || isNotes(conv)) throw new Error('not a people conversation')
   // nextAt: one of this device's rumors per second, in order (a claim or assign right after its 2100 never
   // sorts before it: the same second goes by id, convtodos.ts)
+  // an edit is built from the latest version: date it after that version (latest wins by date), so a
+  // clock a little ahead on the device that wrote it doesn't make this one lose; at most ten minutes ahead
+  if (kind === 1010) {
+    const e = tags.find((t) => t[0] === 'e')?.[1], now = Math.floor(Date.now() / 1000)
+    let last = 0
+    for (const r of convTodoRumors.values()) if (r.id === e || (r.kind === 1010 && r.tags.some((t) => t[0] === 'e' && t[1] === e))) last = Math.max(last, r.created_at)
+    if (last >= now && last < now + 600) lastAt = Math.max(lastAt, last)
+  }
   const rumor = rumorOf(kind, convTags([me(), ...others], tags), content, nextAt())
   convTodoRumors.set(rumor.id, { ...rumor, conv, pending: !isLocalOnly() })
   save(); touch()

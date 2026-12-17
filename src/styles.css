@@ -3144,3 +3144,17 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .profile-todos .pt-all { border-top: 1px solid var(--line); margin-top: 4px; }
 .profile-todos .pt-all > svg:first-child { width: 18px; height: 18px; color: var(--muted); }
 .dmt-line.edit svg { width: 14px; height: 14px; flex: none; }
+/* CH-108: the description and the title edited in place (todo-column/todo-desc-edit) */
+.tc-title { flex: 1; min-width: 0; background: none; border: 0; padding: 0; text-align: left; color: inherit; font: inherit; cursor: text; }
+.tc-desc { display: flex; align-items: flex-start; gap: 8px; width: 100%; background: none; border: 0; text-align: left; font: inherit; font-size: 15px; line-height: 21px; color: var(--text-2, inherit); padding: 2px 4px 4px; cursor: text; }
+.tc-desc > span { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tc-desc svg { width: 16px; height: 16px; flex: none; opacity: .55; margin-top: 2px; }
+.tc-desc.ph { color: var(--muted); align-items: center; }
+.tc-inplace { margin: 2px 0 6px; }
+.tc-inplace textarea, .tc-inplace input { width: 100%; box-sizing: border-box; border: 2px solid var(--accent); border-radius: 12px; padding: 10px 12px; font: inherit; font-size: 15px; line-height: 21px; background: var(--surface); color: inherit; resize: vertical; }
+.tc-inplace.one input { font-size: 18px; font-weight: 700; }
+.tc-ipb { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.tc-ipb button { height: 34px; padding: 0 14px; border-radius: 9px; border: 0; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.tc-ipb .cx { background: var(--surface-2); color: inherit; }
+.tc-ipb .sv { background: var(--accent); color: #fff; }
+.tc-ipb button:disabled { opacity: .55; cursor: default; }

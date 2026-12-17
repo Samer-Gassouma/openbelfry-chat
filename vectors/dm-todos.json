@@ -1,5 +1,5 @@
 {
- "about": "To-dos in any private conversation (open-belfry/server CH-103, docs/encrypted.md §30b), extending personal-todos.json (a conversation of one). Written by belfry-webapp 2026-12-16, CH-101/CH-106 cases 2026-12-17, from src/core/convtodos.ts for web, iPhone and Android. The usual 2100 (content = title) / 2101 (e, action = claim | unclaim | working | idle | done | undone | assign | unassign | delete) / 2103 (e, content = comment) as RUMORS of a people conversation (format 3: one 8572 copy per person), p = every participant of the conversation (exactly that set), no h, no t. assign / unassign carry [\"to\", <account>]: exactly one, a participant. A rumor is dropped when its author is not a participant, its p are not exactly the conversation’s people, it has h or t, its to is missing, repeated or outside, its action is unknown, or its title or comment is empty. Kept rumors apply in date order (the same second: by id): any participant adds, claims, assigns, unassigns and updates; claim = the claimer becomes the assignee; unclaim / unassign only clear the assignee when it is that person; only the author deletes (a delete by anyone else changes nothing). header = {open, assigned (of the open), done}. A 2100 may carry [\"due\", <unix seconds>] as on a channel’s to-do: one tag of digits gives the to-do its due date (shown in after as due, absent when none); anything else is ignored and the to-do kept. CH-101: a 2100 may carry imeta tags (NIP-92: url, m, size, x, dim, alt …; encrypted.md §23 adds ox, encryption-algorithm, decryption-key, decryption-nonce for an encrypted file); after.files lists the imeta tags with an https url (absent when none). CH-106: anyone who may do the to-do (a participant) edits it with a kind 1010 rumor (e = the to-do, same p, no h): its content is the new title and its due and imeta tags the new ones (no due = cleared, no imeta = no files); kept 1010s apply in date order like the rest, so the latest wins; a 1010 without a title, without one e, or by a non-participant is dropped; after.edits lists the edits that changed something: who, at, changed (title, due, files), with added and removed (files by url) when files changed and due (the new one, null when cleared) when due changed. Edits are silent on every copy. An app builds an edit from the to-do’s LATEST version (its current title, due and imeta, never the 2100’s tags) and changes only what the person changed: a title-only or due-only edit carries the kept imeta, and an edit without imeta removes the files (step ‘b edits it again’). Outer [\"silent\",\"1\"] on every copy except the copy to the person an assign gives the to-do to, when that person is not its sender. Keys: me = pubkey of 32 bytes of 0x01 (as personal-todos.json), b = 0x02…, c = 0x03…, x = 0x04… (outside). Ids are NIP-01 hashes of the rumor (no sig). drop = null means kept; a dropped rumor’s drop is a reason in words for people, apps compare only kept (null) or dropped (non-null).",
+ "about": "To-dos in any private conversation (open-belfry/server CH-103, docs/encrypted.md §30b), extending personal-todos.json (a conversation of one). Written by belfry-webapp 2026-12-16, CH-101/CH-106 cases 2026-12-17, from src/core/convtodos.ts for web, iPhone and Android. The usual 2100 (content = title) / 2101 (e, action = claim | unclaim | working | idle | done | undone | assign | unassign | delete) / 2103 (e, content = comment) as RUMORS of a people conversation (format 3: one 8572 copy per person), p = every participant of the conversation (exactly that set), no h, no t. assign / unassign carry [\"to\", <account>]: exactly one, a participant. A rumor is dropped when its author is not a participant, its p are not exactly the conversation’s people, it has h or t, its to is missing, repeated or outside, its action is unknown, or its title or comment is empty. Kept rumors apply in date order (the same second: by id): any participant adds, claims, assigns, unassigns and updates; claim = the claimer becomes the assignee; unclaim / unassign only clear the assignee when it is that person; only the author deletes (a delete by anyone else changes nothing). header = {open, assigned (of the open), done}. A 2100 may carry [\"due\", <unix seconds>] as on a channel’s to-do: one tag of digits gives the to-do its due date (shown in after as due, absent when none); anything else is ignored and the to-do kept. CH-101: a 2100 may carry imeta tags (NIP-92: url, m, size, x, dim, alt …; encrypted.md §23 adds ox, encryption-algorithm, decryption-key, decryption-nonce for an encrypted file); after.files lists the imeta tags with an https url (absent when none). CH-106: anyone who may do the to-do (a participant) edits it with a kind 1010 rumor (e = the to-do, same p, no h): its content is the new title and its due and imeta tags the new ones (no due = cleared, no imeta = no files); kept 1010s apply in date order like the rest, so the latest wins; a 1010 without a title, without one e, or by a non-participant is dropped; after.edits lists the edits that changed something: who, at, changed (title, due, files), with added and removed (files by url) when files changed and due (the new one, null when cleared) when due changed. Edits are silent on every copy. CH-108 (Xavier 17 Dec): a to-do’s description is one [\"description\", text] tag on the 2100 and on each 1010 version, the first such tag, trimmed, cut to 2000 UTF-16 units; absent or empty = none; an edit carries the kept description like the kept imeta. An app builds an edit from the to-do’s LATEST version (its current title, due and imeta, never the 2100’s tags) and changes only what the person changed: a title-only or due-only edit carries the kept imeta, and an edit without imeta removes the files (step ‘b edits it again’). Outer [\"silent\",\"1\"] on every copy except the copy to the person an assign gives the to-do to, when that person is not its sender. Keys: me = pubkey of 32 bytes of 0x01 (as personal-todos.json), b = 0x02…, c = 0x03…, x = 0x04… (outside). Ids are NIP-01 hashes of the rumor (no sig). drop = null means kept; a dropped rumor’s drop is a reason in words for people, apps compare only kept (null) or dropped (non-null).",
  "keys": {
   "me": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
   "b": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
@@ -1586,6 +1586,376 @@
     },
     "header": {
      "open": 2,
+     "assigned": 1,
+     "done": 0
+    }
+   },
+   {
+    "name": "me adds a to-do with a description (CH-108: trimmed)",
+    "rumor": {
+     "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "created_at": 1797404700,
+     "kind": 2100,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "description",
+       "  The hinge is loose.\n\nScrews in the blue box.  "
+      ]
+     ],
+     "content": "Fix the gate",
+     "id": "411780457df96fa77e3c842f102012a95b827055c0c6309d59025181e08fd1c3"
+    },
+    "drop": null,
+    "after": {
+     "title": "Fix the gate",
+     "done": false,
+     "assignee": null,
+     "comments": 0,
+     "description": "The hinge is loose.\n\nScrews in the blue box."
+    },
+    "header": {
+     "open": 3,
+     "assigned": 1,
+     "done": 0
+    }
+   },
+   {
+    "name": "c changes its description (1010 shaped as iOS sends it: e, k 2100, the description; title kept)",
+    "rumor": {
+     "pubkey": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+     "created_at": 1797404800,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "411780457df96fa77e3c842f102012a95b827055c0c6309d59025181e08fd1c3"
+      ],
+      [
+       "k",
+       "2100"
+      ],
+      [
+       "description",
+       "The top hinge is loose. A new hinge is in the blue box."
+      ]
+     ],
+     "content": "Fix the gate",
+     "id": "38c0b8cc46de2f9bbca1f51a6d4a7b507d8e8cba9d1df669eec64c01e28cc493"
+    },
+    "drop": null,
+    "after": {
+     "title": "Fix the gate",
+     "done": false,
+     "assignee": null,
+     "comments": 0,
+     "description": "The top hinge is loose. A new hinge is in the blue box.",
+     "edits": [
+      {
+       "who": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+       "at": 1797404800,
+       "changed": [
+        "description"
+       ]
+      }
+     ]
+    },
+    "header": {
+     "open": 3,
+     "assigned": 1,
+     "done": 0
+    }
+   },
+   {
+    "name": "b renames it and carries the description over: only the title changed",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797404900,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "411780457df96fa77e3c842f102012a95b827055c0c6309d59025181e08fd1c3"
+      ],
+      [
+       "k",
+       "2100"
+      ],
+      [
+       "description",
+       "The top hinge is loose. A new hinge is in the blue box."
+      ]
+     ],
+     "content": "Fix the garden gate",
+     "id": "0260c7e9867cf6c4cbff7222c24350e9077fb6fef179f917ff35af34bc8b9d5a"
+    },
+    "drop": null,
+    "after": {
+     "title": "Fix the garden gate",
+     "done": false,
+     "assignee": null,
+     "comments": 0,
+     "description": "The top hinge is loose. A new hinge is in the blue box.",
+     "edits": [
+      {
+       "who": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+       "at": 1797404800,
+       "changed": [
+        "description"
+       ]
+      },
+      {
+       "who": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+       "at": 1797404900,
+       "changed": [
+        "title"
+       ]
+      }
+     ]
+    },
+    "header": {
+     "open": 3,
+     "assigned": 1,
+     "done": 0
+    }
+   },
+   {
+    "name": "me sends a version without the tag: the description is removed",
+    "rumor": {
+     "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "created_at": 1797405000,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "411780457df96fa77e3c842f102012a95b827055c0c6309d59025181e08fd1c3"
+      ],
+      [
+       "k",
+       "2100"
+      ]
+     ],
+     "content": "Fix the garden gate",
+     "id": "999d4def2ab493f5126f486d144b6932c3f3aa45b4deecae0ef8926af9c8bc71"
+    },
+    "drop": null,
+    "after": {
+     "title": "Fix the garden gate",
+     "done": false,
+     "assignee": null,
+     "comments": 0,
+     "edits": [
+      {
+       "who": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+       "at": 1797404800,
+       "changed": [
+        "description"
+       ]
+      },
+      {
+       "who": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+       "at": 1797404900,
+       "changed": [
+        "title"
+       ]
+      },
+      {
+       "who": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+       "at": 1797405000,
+       "changed": [
+        "description"
+       ],
+       "cleared": true
+      }
+     ]
+    },
+    "header": {
+     "open": 3,
+     "assigned": 1,
+     "done": 0
+    }
+   },
+   {
+    "name": "a description of spaces is none; one over 2000 UTF-16 units is cut to 2000",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797405100,
+     "kind": 2100,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "description",
+       "   "
+      ]
+     ],
+     "content": "Water the beans",
+     "id": "270182b6993f9957392cce5f8aff16c452aba7eeb190d4f48cce541539e168ae"
+    },
+    "drop": null,
+    "after": {
+     "title": "Water the beans",
+     "done": false,
+     "assignee": null,
+     "comments": 0
+    },
+    "header": {
+     "open": 4,
+     "assigned": 1,
+     "done": 0
+    }
+   },
+   {
+    "name": "an edit with an empty description tag: none (no change from none)",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797405200,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "270182b6993f9957392cce5f8aff16c452aba7eeb190d4f48cce541539e168ae"
+      ],
+      [
+       "description",
+       "  "
+      ]
+     ],
+     "content": "Water the beans",
+     "id": "ea2c80ca2db3cf934ec7e071f2ba4f480ceb585ad3ebb8c9119ae7b43ddeb2d7"
+    },
+    "drop": null,
+    "after": {
+     "title": "Water the beans",
+     "done": false,
+     "assignee": null,
+     "comments": 0
+    },
+    "header": {
+     "open": 4,
+     "assigned": 1,
+     "done": 0
+    }
+   },
+   {
+    "name": "an edit with a long description: cut to 2000 units",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797405300,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "270182b6993f9957392cce5f8aff16c452aba7eeb190d4f48cce541539e168ae"
+      ],
+      [
+       "description",
+       "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+      ]
+     ],
+     "content": "Water the beans",
+     "id": "850eaf1a3b1bb936f369682832dbbd5cafc9002eb93b209d57c8b9e371e5122b"
+    },
+    "drop": null,
+    "after": {
+     "title": "Water the beans",
+     "done": false,
+     "assignee": null,
+     "comments": 0,
+     "description": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+     "edits": [
+      {
+       "who": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+       "at": 1797405300,
+       "changed": [
+        "description"
+       ]
+      }
+     ]
+    },
+    "header": {
+     "open": 4,
      "assigned": 1,
      "done": 0
     }

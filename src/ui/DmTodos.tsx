@@ -31,7 +31,7 @@ export function dmTasks(conv: Conv): Task[] {
     const t = byId.get(c.id)
     if (!t) return []
     const pending = dmTodoRumors(conv).some((r) => (r.id === c.id || r.tags.some((x) => x[0] === 'e' && x[1] === c.id)) && (r as { pending?: boolean }).pending)
-    return [{ ...t, title: c.title, done: c.done, assignee: c.assignee ?? undefined, pending, files: c.files, edits: c.edits, ...(c.due ? { due: c.due } : {}) } as Task & { due?: number }]
+    return [{ ...t, title: c.title, done: c.done, assignee: c.assignee ?? undefined, pending, files: c.files, edits: c.edits, description: c.description, ...(c.due ? { due: c.due } : {}) } as Task & { due?: number }]
   })
 }
 

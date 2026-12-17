@@ -11,17 +11,22 @@ export interface TodoRumor { id: string; pubkey: string; created_at: number; kin
 export interface ConvTodo { id: string; title: string; author: string; at: number; done: boolean; assignee: string | null; comments: { author: string; text: string; at: number }[]; /** the 2100's ["due", <unix seconds>], when it has one valid tag */ due?: number
   /** its pictures and files (CH-101): the imeta tags (NIP-92) of its latest version, each with a url */
   files: string[][]
+  /** CH-108: its ["description", text] of its latest version (trimmed, at most 2000 UTF-16 units; absent or empty = none) */
+  description?: string
   /** CH-106: each kept edit (1010) that changed something, in order: who, when, which fields */
   edits: TodoEdit[] }
 /** one kept edit that changed something: which fields; files: how many were added and removed (by url);
  *  due: the new due date (null: cleared) when it changed */
-export interface TodoEdit { who: string; at: number; changed: ('title' | 'due' | 'files')[]; added?: number; removed?: number; due?: number | null }
-export type EditField = 'title' | 'due' | 'files'
+export interface TodoEdit { who: string; at: number; changed: ('title' | 'due' | 'files' | 'description')[]; added?: number; removed?: number; due?: number | null; /** CH-108: true when the description was taken away */ cleared?: true }
+export type EditField = 'title' | 'due' | 'files' | 'description'
 
 const vals = (r: { tags: string[][] }, k: string) => r.tags.filter((t) => t[0] === k).map((t) => t[1])
 const one = (r: { tags: string[][] }, k: string) => { const v = vals(r, k); return v.length === 1 ? v[0] : undefined }
 /** a version's due date: one tag of unix seconds, else none */
 const dueOf = (r: { tags: string[][] }) => { const d = one(r, 'due'); return d && /^[1-9][0-9]{0,11}$/.test(d) ? Number(d) : undefined }
+/** a version's description (CH-108, as iOS reads it): the first ["description"] tag, trimmed, at most 2000 UTF-16 units; empty = none */
+export const DESCRIPTION_MAX = 2000
+export const descOf = (r: { tags: string[][] }) => { const t = r.tags.find((x) => x[0] === 'description' && typeof x[1] === 'string'); const d = t ? t[1].trim().slice(0, DESCRIPTION_MAX) : ''; return d || undefined }
 /** a version's pictures and files: imeta tags with an https url (at most 20) */
 export const imetaOf = (r: { tags: string[][] }) => r.tags.filter((t) => t[0] === 'imeta' && t.slice(1).some((x) => /^url https:\/\/\S+$/.test(x))).slice(0, 20)
 
@@ -60,27 +65,30 @@ export function convTodos(rumors: TodoRumor[], people: string[]): ConvTodo[] {
     if (r.kind === TODO) {
       if (todos.has(r.id)) continue
       const d = dueOf(r) // a due date as on a channel's to-do: one tag of unix seconds, else none (the to-do is kept)
-      todos.set(r.id, { id: r.id, title: r.content.trim().slice(0, 300), author: r.pubkey, at: r.created_at, done: false, assignee: null, comments: [], files: imetaOf(r), edits: [], ...(d !== undefined ? { due: d } : {}) })
+      todos.set(r.id, { id: r.id, title: r.content.trim().slice(0, 300), author: r.pubkey, at: r.created_at, done: false, assignee: null, comments: [], files: imetaOf(r), edits: [], ...(d !== undefined ? { due: d } : {}), ...(descOf(r) ? { description: descOf(r) } : {}) })
       continue
     }
     const t = todos.get(one(r, 'e')!)
     if (!t) continue
     if (r.kind === TODO_EDIT) {
-      const title = r.content.trim().slice(0, 300), due = dueOf(r), files = imetaOf(r)
+      const title = r.content.trim().slice(0, 300), due = dueOf(r), files = imetaOf(r), description = descOf(r)
       const changed: EditField[] = []
       if (title !== t.title) changed.push('title')
       if (due !== t.due) changed.push('due')
       if (JSON.stringify(files) !== JSON.stringify(t.files)) changed.push('files')
+      if (description !== t.description) changed.push('description')
       if (changed.length) {
         const urls = (l: string[][]) => new Set(l.map((x) => x.find((y) => y.startsWith('url '))!))
         const was = urls(t.files), now = urls(files)
         const e: TodoEdit = { who: r.pubkey, at: r.created_at, changed }
         if (changed.includes('files')) { e.added = [...now].filter((u) => !was.has(u)).length; e.removed = [...was].filter((u) => !now.has(u)).length }
         if (changed.includes('due')) e.due = due ?? null
+        if (changed.includes('description') && description === undefined) e.cleared = true
         t.edits.push(e)
       }
       t.title = title; t.files = files
       if (due !== undefined) t.due = due; else delete t.due
+      if (description !== undefined) t.description = description; else delete t.description
       continue
     }
     if (r.kind === TODO_COMMENT) { t.comments.push({ author: r.pubkey, text: r.content.slice(0, 2000), at: r.created_at }); continue }

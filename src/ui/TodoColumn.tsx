@@ -16,14 +16,14 @@ import { me } from '../core/sync'
 import { useVersion } from '../core/store'
 import { plainError } from '../core/net'
 import { isTownChannel } from './Places'
-import type { TodoEdit } from '../core/convtodos'
+import { DESCRIPTION_MAX, type TodoEdit } from '../core/convtodos'
 import { Avatar, Btn, ConfirmSheet, Sheet, back, fmtTime, go, useNow } from './common'
 import { ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, MoreIcon, PencilIcon, PlusIcon, TodoIcon, TrashIcon } from './icons'
 import { TodoStateIcon } from './Activity'
 import { AttachSheet, DmRecordSheet } from './DmFiles'
 import { dmTasks } from './DmTodos'
 
-type T = Task & { due?: number; files?: string[][]; edits?: TodoEdit[] }
+type T = Task & { due?: number; files?: string[][]; edits?: TodoEdit[]; description?: string }
 const enc = encodeURIComponent
 const first = (pk: string) => (pk === me() ? 'You' : displayName(pk).split(' ')[0])
 
@@ -347,6 +347,7 @@ function countWords(l: string[][]): string {
 export function editWords(e: TodoEdit, before?: string[][], after?: string[][]): string[] {
   const out: string[] = []
   if (e.changed.includes('title')) out.push('renamed it')
+  if (e.changed.includes('description')) out.push(e.cleared ? 'removed the description' : 'changed the description')
   if (e.changed.includes('due')) out.push(e.due ? `changed the due date to ${dueLong(e.due)}` : 'removed the due date')
   if (e.changed.includes('files')) {
     const url = (m: string[]) => imetaFields(m).url
@@ -359,12 +360,29 @@ export function editWords(e: TodoEdit, before?: string[][], after?: string[][]):
   return out
 }
 /** each kept edit of T with the files before and after it (for its words) */
-export function editsOf(conv: Conv, t: T): { e: TodoEdit; before: string[][]; after: string[][] }[] {
+export function editsOf(conv: Conv, t: T): { e: TodoEdit; before: string[][]; after: string[][]; title: string }[] {
   const vs = versions(conv, t.id)
   return (t.edits ?? []).map((e) => {
     const i = vs.findIndex((r) => r.kind === 1010 && r.pubkey === e.who && r.created_at === e.at)
-    return { e, before: i > 0 ? filesOfVersion(vs[i - 1]) : [], after: i >= 0 ? filesOfVersion(vs[i]) : [] }
+    return { e, before: i > 0 ? filesOfVersion(vs[i - 1]) : [], after: i >= 0 ? filesOfVersion(vs[i]) : [], title: i >= 0 ? vs[i].content.trim().slice(0, 300) : t.title }
   })
+}
+
+/** a field in place (todo-desc-edit): Cancel and Save; Save locks and shows Saving… */
+function InPlace({ label, value, max, single, onCancel, onSave }: { label: string; value: string; max: number; single?: boolean; onCancel: () => void; onSave: (v: string) => Promise<unknown> }) {
+  const [v, setV] = useState(value)
+  const [saving, setSaving] = useState(false)
+  const [err, setErr] = useState('')
+  const save = async () => { if (saving) return; if (single && !v.trim()) return; setSaving(true); setErr(''); try { await onSave(v.trim()) } catch (e) { setErr(plainError(e)); setSaving(false) } }
+  const keys = (e: React.KeyboardEvent) => { if (e.key === 'Escape') onCancel(); else if (e.key === 'Enter' && (single || e.metaKey || e.ctrlKey)) { e.preventDefault(); void save() } }
+  return (
+    <div className={'tc-inplace' + (single ? ' one' : '')}>
+      {single ? <input aria-label={label} value={v} maxLength={max} autoFocus disabled={saving} onChange={(e) => setV(e.target.value)} onKeyDown={keys} />
+        : <textarea aria-label={label} value={v} maxLength={max} autoFocus rows={4} disabled={saving} onChange={(e) => setV(e.target.value)} onKeyDown={keys} />}
+      {err && <p className="error" role="alert">{err}</p>}
+      <div className="tc-ipb"><button type="button" className="cx" onClick={onCancel} disabled={saving}>Cancel</button><button type="button" className="sv" onClick={() => void save()} disabled={saving || (single && !v.trim())}>{saving ? 'Saving…' : 'Save'}</button></div>
+    </div>
+  )
 }
 
 function TodoScreen({ conv, t, onBack }: { conv: Conv; t: T; onBack: () => void }) {
@@ -380,11 +398,13 @@ function TodoScreen({ conv, t, onBack }: { conv: Conv; t: T; onBack: () => void 
   const files = t.files ?? []
   const pics = files.filter(isImage), others = files.filter((m) => !isImage(m))
   const act = (action: string, more2: string[][] = []) => sendConvTodo(conv, 2101, [['e', t.id], ['action', action], ...more2])
-  /** CH-106: the whole new version (1010): title, due, imeta */
-  const edit = (v: { due?: number | null; files?: string[][] }) => {
+  /** CH-106: the whole new version (1010): title, due, description (CH-108), imeta: what is not changed is kept */
+  const edit = (v: { due?: number | null; files?: string[][]; title?: string; description?: string }) => {
     const due = v.due === undefined ? t.due : v.due ?? undefined
-    return sendConvTodo(conv, 1010, [['e', t.id], ...(due ? [['due', String(due)]] : []), ...(v.files ?? files)], t.title)
+    const desc = (v.description ?? t.description ?? '').trim().slice(0, DESCRIPTION_MAX)
+    return sendConvTodo(conv, 1010, [['e', t.id], ['k', '2100'], ...(due ? [['due', String(due)]] : []), ...(desc ? [['description', desc]] : []), ...(v.files ?? files)], v.title ?? t.title)
   }
+  const [editing, setEditing] = useState<'' | 'title' | 'description'>('')
   const run = async (label: string, f: () => Promise<unknown>) => { setErr(''); setBusy(label); try { await f() } catch (e) { setErr(plainError(e)) } finally { setBusy('') } }
   const addFiles = (fs: File[]) => run('Adding…', async () => {
     // the files go on the to-do: sealed and uploaded as for a new one, then a 1010 with the old and new imeta
@@ -420,8 +440,9 @@ function TodoScreen({ conv, t, onBack }: { conv: Conv; t: T; onBack: () => void 
           <Btn className={'tc-check' + (t.done ? ' on' : '')} aria-label={t.done ? `Mark “${t.title}” as not done` : `Mark “${t.title}” as done`} aria-pressed={t.done} onClick={() => act(t.done ? 'undone' : 'done')}>
             <TodoStateIcon state={t.done ? 'done' : working(t) ? 'on' : 'open'} />
           </Btn>
-          <h2>{t.title}</h2>
+          {editing !== 'title' && <button type="button" className="tc-title" aria-label={`Rename “${t.title}”`} onClick={() => setEditing('title')}><h2>{t.title}</h2></button>}
         </div>
+        {editing === 'title' && <InPlace label="Title" value={t.title} max={300} single onCancel={() => setEditing('')} onSave={async (v) => { if (v && v !== t.title) await edit({ title: v }); setEditing('') }} />}
         <button type="button" className={'tc-sum' + (open ? ' in' : '')} aria-expanded={open} onClick={() => setOpen(!open)}>
           {t.assignee ? <Avatar pubkey={t.assignee} size={22} /> : <span className="mav none" />}<span>{sumLine}</span>{open ? <ChevronUpIcon /> : <ChevronDownIcon />}
         </button>
@@ -431,6 +452,10 @@ function TodoScreen({ conv, t, onBack }: { conv: Conv; t: T; onBack: () => void 
           <button type="button" onClick={() => setSheet('due')}><span>Due</span><b>{t.due ? dueLong(t.due) : 'No due date'}</b><ChevronRightIcon /></button>
           <div className="ro"><span>In</span><b>{place}</b></div>
         </div>}
+        {/* CH-108 (todo-column/todo-desc-edit): anyone who may do it edits it in place */}
+        {editing === 'description' ? <InPlace label="Description" value={t.description ?? ''} max={DESCRIPTION_MAX} onCancel={() => setEditing('')} onSave={async (v) => { if (v !== (t.description ?? '')) await edit({ description: v }); setEditing('') }} />
+          : t.description ? <button type="button" className="tc-desc" aria-label="Edit the description" onClick={() => setEditing('description')}><span>{t.description}</span><PencilIcon /></button>
+          : <button type="button" className="tc-desc ph" onClick={() => setEditing('description')}><PencilIcon /> Add a description</button>}
         {pics.length > 0 && <div className="tc-grid">
           {pics.map((m, i) => <Pic key={imetaFields(m).url} imeta={m} onClick={() => setViewing(i)} label={`Open picture ${i + 1} of ${pics.length}`} />)}
           <button type="button" className="tc-pic tc-add" onClick={() => setSheet('add')} aria-label="Add a picture or a file"><PlusIcon /><span>Add</span></button>
@@ -519,12 +544,13 @@ function PhotoView({ title, pics, i, onIndex, onClose, onRemove }: { title: stri
  *  Fix the shed door to Saturday", "Lina renamed a to-do to Buy 40 tea lights" */
 export function convEditLines(conv: Conv, tasks: T[]): { at: number; key: string; node: JSX.Element }[] {
   const out: { at: number; key: string; node: JSX.Element }[] = []
-  for (const t of tasks) for (const { e, before, after } of editsOf(conv, t)) {
+  for (const t of tasks) for (const { e, before, after, title } of editsOf(conv, t)) {
     const who = e.who === me() ? 'You' : displayName(e.who)
-    const b = <b>{t.title}</b>
+    const b = <b>{title}</b> // the to-do as that version named it
     for (const w of editWords(e, before, after)) {
       const m = /^(changed the due date) (to .*)$/.exec(w) ?? /^(added|removed) (.*)$/.exec(w)
       const words = w === 'renamed it' ? <>renamed a to-do to {b}</> : w === 'removed the due date' ? <>removed the due date of {b}</>
+        : w === 'changed the description' || w === 'removed the description' ? <>{w} of {b}</>
         : m && m[1] === 'changed the due date' ? <>changed the due date of {b} {m[2]}</> : m ? <>{m[1]} {m[2]} {m[1] === 'added' ? 'to' : 'from'} {b}</> : <>{w.replace(/ it$/, '')} {b}</>
       out.push({ at: e.at, key: `${t.id}-edit-${e.at}-${e.who}-${w}`, node: <div className="dmt-line edit"><PencilIcon /><span>{who} {words}</span><time>{fmtTime(e.at)}</time></div> })
     }
