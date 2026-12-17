@@ -8,7 +8,7 @@
 import { BELFRY } from '../config'
 import { kvGet, kvSet } from './db'
 import { learnThreadedApplications } from './access'
-import { currentForm, currentAnswers, answersRumor, formEvent, unanswered, FORM, PROMPT, type Field, type Form, type Values, type Answers } from './forms'
+import { currentForm, currentAnswers, answersRumor, formEvent, parseField, unanswered, FORM, PROMPT, type Field, type Form, type Values, type Answers } from './forms'
 import { threadEngine, HeldError } from './enc/threads'
 import { addEvents, all, touch } from './store'
 import { enqueue, isLocalOnly, me, signedFetch } from './sync'
@@ -198,6 +198,38 @@ export function demoSetRecord(link: string, r: AppRecord | null) { records.set(l
 export const myAnswers = (thread: string, eventD: string): Answers | null => currentAnswers(all(me()).filter((x) => x.tags.some((t) => t[0] === 'h' && t[1] === thread)), me(), eventD)
 /** Someone's answers in their thread (the hosts' side). */
 export const answersOf = (thread: string, who: string, eventD: string): Answers | null => currentAnswers(all(me()).filter((x) => x.tags.some((t) => t[0] === 'h' && t[1] === thread)), who, eventD)
+
+/** What a thread's application card and answers sheet show (Xavier on votc, 17 Dec: "Application ·
+ *  0 answers" while a later version had content, made with the website's stand-in form): the current
+ *  answers when they say something, else the person's newest 1069 in the thread that does (the thread
+ *  is this event's). An answer to a question the event's form doesn't have is shown too, labelled by
+ *  the 30168 that 1069 names when the store has it, else by the answer's own metadata label, else its
+ *  field id. Display only: currentAnswers (SPEC) and what counts as unanswered don't change. */
+export function shownAnswers(thread: string, who: string, eventD: string, form: Form): { a: Answers | null; form: Form } {
+  const mine = all(me()).filter((x) => x.kind === 1069 && x.pubkey === who && x.tags.some((t) => t[0] === 'h' && t[1] === thread))
+  const said = (v: Record<string, string>) => Object.values(v).some((x) => x.trim())
+  let a = currentAnswers(mine, who, eventD)
+  let src = a ? mine.find((x) => x.id === a!.id) : undefined
+  if (!a || !said(a.values)) {
+    for (const r of [...mine].sort((x, y) => y.created_at - x.created_at || (x.id < y.id ? -1 : 1))) {
+      const values: Record<string, string> = {}
+      for (const t of r.tags) if (t[0] === 'response' && typeof t[1] === 'string' && typeof t[2] === 'string' && !(t[1] in values)) values[t[1]] = t[2]
+      if (said(values)) { a = { id: r.id, at: r.created_at, ticket: r.tags.find((t) => t[0] === 'ticket')?.[1], values }; src = r; break }
+    }
+  }
+  if (!a || !src) return { a, form }
+  const known = new Set(form.fields.map((f) => f.id))
+  const extra = Object.keys(a.values).filter((k) => !known.has(k) && a!.values[k].trim())
+  if (!extra.length) return { a, form }
+  // the form the 1069 names (30168:<author>:<d>), when it is here
+  const coord = src.tags.find((t) => t[0] === 'a' && typeof t[1] === 'string' && t[1].startsWith(FORM + ':'))?.[1]
+  const [, author, d] = coord ? coord.split(':') : []
+  const named = author ? all(me()).filter((x) => x.kind === FORM && x.pubkey === author && x.tags.some((t) => t[0] === 'd' && t[1] === d)).sort((x, y) => y.created_at - x.created_at)[0] : undefined
+  const theirs = new Map((named?.tags ?? []).filter((t) => t[0] === 'field').map(parseField).filter((f): f is Field => !!f).map((f) => [f.id, f]))
+  const own = (k: string) => { const t = src!.tags.find((x) => x[0] === 'response' && x[1] === k); try { const m = JSON.parse(t?.[3] ?? '') as { label?: unknown }; return typeof m?.label === 'string' && m.label.trim() ? m.label.trim().slice(0, 500) : '' } catch { return '' } }
+  const fields: Field[] = extra.map((k) => theirs.get(k) ?? { id: k, render: 'paragraph', label: own(k) || (k === PROMPT ? 'Answer' : k), options: [], required: false })
+  return { a, form: { ...form, fields: [...form.fields, ...fields] } }
+}
 
 /** Answers kept on this device while they could not go (no device set up yet, offline): link → … */
 interface Kept { link: string; thread: string; hosts: string; eventCoord: string; eventD: string; ticket: string; form: Form; values: Values }

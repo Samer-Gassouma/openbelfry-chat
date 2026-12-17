@@ -483,7 +483,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   else if (section === 'dm' && a) view = <MessageThread conv={a} />
   else if (section === 'dm') view = <MessagesList />
   else if (section === 'mentions') view = <MentionsScreen />
-  else if (section === 'events' && a) view = <EventScreen key={a} link={a} ticket={b === 't' ? c : undefined} />
+  else if (section === 'events' && a) view = <EventScreen key={a + (b === 'app' && c ? '/' + c : '')} link={a} ticket={b === 't' ? c : undefined} app={b === 'app' && c && /^pod-apply-[a-z0-9-]{1,80}$/.test(c) ? c : undefined} />
   else if (section === 'events' || section === 'cal' && !a) view = <EventsScreen />
   else if (section === 'cal' && a) view = <EventScreen key={a} coord={a} />
   else if (section === 'me' && a === 'connections') view = <Connections session={session} />

@@ -64,7 +64,7 @@ const ticketSub = (t: Ticket, open = 'Free') => { const p = priceLine(t); return
 const STATE_LINE: Record<string, string> = { ticket: 'You’re going', maybe: 'Maybe', cant: 'Can’t go', applied: 'Application sent: the hosts will answer', waitlist: 'On the waitlist: the hosts will tell you', declined: 'The hosts could not give you a place' }
 
 /** The event by its URL's last part, or (older ones) by coordinate. */
-export function EventScreen({ link, coord, activeThread, ticket }: { link?: string; coord?: string; activeThread?: string; ticket?: string }) {
+export function EventScreen({ link, coord, activeThread, ticket, app }: { link?: string; coord?: string; activeThread?: string; ticket?: string; app?: string }) {
   useVersion()
   const found = coord ? { e: eventByCoord(coord) } : eventByLink(link ?? '')
   const e = found.e
@@ -78,7 +78,31 @@ export function EventScreen({ link, coord, activeThread, ticket }: { link?: stri
       </div>
     )
   }
+  if (app) return <HostAppScreen e={e} api={'api' in found ? found.api : undefined} thread={app} />
   return <EventView e={e} api={'api' in found ? found.api : undefined} activeThread={activeThread} ticketCode={ticket && /^[a-z2-7]{16}$/.test(ticket) ? ticket : undefined} />
+}
+
+/** A host's thread with someone who applied, as its own screen (#/events/<link>/app/<thread>): the
+ *  same screen container as a channel, so the keyboard fits it like any conversation (Xavier's
+ *  iPhone, 17 Dec: as an overlay over the event, the composer floated mid-screen), and a link
+ *  (a notification, the guest list) opens it directly. */
+function HostAppScreen({ e, api: given, thread }: { e: CalEvent; api?: ApiEvent; thread: string }) {
+  useVersion()
+  const link = eventLinkOf(e)
+  const api = given ?? remoteEvent(link)
+  const v = api?.me ?? api?.viewer ?? undefined
+  const host = answeredHere(e.d) === 'accepted' || (v ? v.host : isHost(e))
+  const tks = withSales(tickets(e, given), api)
+  const hl = host && threadedApplications() && !e.meeting ? hostsList(link) : null
+  const rec = hl?.applications.find((a) => a.thread === thread) ?? hl?.holders.find((a) => a.thread === thread)
+  const close = () => back('events/' + encodeURIComponent(link))
+  if (rec) return <HostApplication e={e} rec={rec} tks={tks} onClose={close} />
+  return (
+    <div className="screen">
+      <div className="topbar"><button className="icon-btn" aria-label="Back" onClick={close}>‹</button><h1>Application</h1></div>
+      <div className="empty">{hl === undefined ? 'Opening the application…' : 'This application isn’t here. Only the event’s hosts can open it.'}</div>
+    </div>
+  )
 }
 
 type Level = 0 | 1 | 2
@@ -109,7 +133,6 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
   const tks = withSales(tickets(e, given), api) // left and Buy as the belfry says (sales.md §10)
   // applications with an encrypted thread (docs/event-applications.md): my record (application or holder)
   const threaded = threadedApplications() && !e.meeting
-  const [hostApp, setHostApp] = useState<AppRecord | null>(null)
   const rec = threaded && me() ? myRecord(link) ?? null : null
   const st0 = myState(e, p, given)
   const st = rec?.kind === 'application' && st0 !== 'ticket' ? (rec.state === 'pending' || rec.state === 'approved' ? (rec.waitlist ? 'waitlist' : 'applied') : rec.state === 'declined' ? 'declined' : rec.state === 'withdrawn' ? 'none' : st0) : st0
@@ -346,10 +369,9 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
       {sheet === 'questions' && <QuestionsBuilder e={e} onClose={() => setSheet('edit')} onTickets={() => setSheet('tickets')} />}
       {sheet === 'edit' && <EventFormSheet edit={e} going={going.length} onTickets={() => setSheet('tickets')} onCohosts={() => setSheet('cohost')} onQuestions={threaded && e.isNew ? () => setSheet('questions') : undefined} onClose={() => setSheet('')} onSaved={(l) => { if (l !== eventLinkOf(e)) replaceHash('#/events/' + encodeURIComponent(l)) }} />}
       {sheet === 'tickets' && <TicketsSheet e={e} onClose={() => setSheet('')} />}
-      {sheet === 'guests' && <GuestList e={e} onClose={() => setSheet('')} onOpenApp={threaded ? (r) => { setSheet(''); setHostApp(r) } : undefined} />}
+      {sheet === 'guests' && <GuestList e={e} onClose={() => setSheet('')} onOpenApp={threaded ? (r) => { setSheet(''); go('events/' + encodeURIComponent(link) + '/app/' + r.thread) } : undefined} />}
       {sheet === 'answer' && rec && <AnswerSheet e={e} rec={rec} ticket={tks.find((t) => t.d === rec.ticket) ?? null} title={rec.kind === 'holder' ? 'The hosts’ questions' : 'Edit my answers'} onClose={() => setSheet('')} />}
       {sheet === 'withdraw' && <WithdrawSheet e={e} onClose={() => setSheet('')} />}
-      {hostApp && <div className="ev-overlay"><HostApplication e={e} rec={hl?.applications.find((a) => a.thread === hostApp.thread) ?? hl?.holders.find((a) => a.thread === hostApp.thread) ?? hostApp} tks={tks} onClose={() => setHostApp(null)} /></div>}
       {sheet === 'qr' && <QrSheet url={eventUrl(e)} title="Our page" onClose={() => setSheet('')} />}
       {sheet === 'cohost' && <CoHostSheet e={e} onClose={() => setSheet('')} />}
       {sheet === 'cancel' && <CancelSheet e={e} onClose={() => setSheet('')} />}

@@ -3,7 +3,7 @@
 // -states, -in), host-application (-approve-warn, -approving, -decline, -paid), guest-list-asking;
 // EV-74 events/answers-*: a buyer answers after paying, in the chat). Core: core/applications.ts.
 import { useState } from 'react'
-import { askedFor, decideThreaded, hostsList, isHeld, myAnswers, answersOf, sendAnswers, unanswered, withdrawThreaded, type AppRecord } from '../core/applications'
+import { askedFor, decideThreaded, hostsList, isHeld, myAnswers, answersOf, sendAnswers, shownAnswers, unanswered, withdrawThreaded, type AppRecord } from '../core/applications'
 import { safeCheckout, eventEnd, eventLinkOf, type Ticket } from '../core/events'
 import { valuesOf, type Field, type Form as QForm, type Values } from '../core/forms'
 import { displayName, group, type CalEvent } from '../core/model'
@@ -142,6 +142,7 @@ export function MyApplication({ e, rec, tks, onApplyAgain, onEdit }: { e: CalEve
   const t = tks.find((x) => x.d === rec.ticket)
   const form = askedFor(e, t ?? null)
   const a = myAnswers(rec.thread, e.d)
+  const shown = shownAnswers(rec.thread, me(), e.d, form)
   const held = isHeld(rec.thread)
   const live = Date.now() < eventEnd(e) && e.status !== 'cancelled'
   const pay = rec.state === 'approved' ? safeCheckout(rec.checkout_url) : undefined
@@ -154,11 +155,11 @@ export function MyApplication({ e, rec, tks, onApplyAgain, onEdit }: { e: CalEve
         {pay && <a className="btn small" href={pay} target="_blank" rel="noopener noreferrer">Pay</a>}
         {rec.state === 'withdrawn' && live && <button className="btn small ghost" onClick={onApplyAgain}>Apply again</button>}</div>}
       <div className="myapp-conv"><Conversation id={rec.thread} placeholder="Message the hosts"
-        lead={<div className="app-lead"><ApplicationCard form={form} values={a?.values ?? null} kind={holder ? 'holder' : 'application'} ticket={t && !t.implicit ? t.title : undefined} held={held}
-          onOpen={() => (a || held || !form.fields.length ? setOpen('answers') : onEdit())} /><p className="hint app-rule">{READ_RULE}</p></div>}
+        lead={<div className="app-lead"><ApplicationCard form={shown.form} values={shown.a?.values ?? null} kind={holder ? 'holder' : 'application'} ticket={t && !t.implicit ? t.title : undefined} held={held}
+          onOpen={() => (a || shown.a || held || !form.fields.length ? setOpen('answers') : onEdit())} /><p className="hint app-rule">{READ_RULE}</p></div>}
         empty={null} /></div>
       {open === 'answers' && <Sheet title={holder ? 'Your answers' : 'Your application'} onClose={() => setOpen('')}>
-        <AnswersCard form={form} values={a?.values ?? {}} mine held={held} sent={!held && !!rec.answers_sent_at} onEdit={live ? () => { setOpen(''); onEdit() } : undefined} />
+        <AnswersCard form={shown.form} values={shown.a?.values ?? {}} mine held={held} sent={!held && !!rec.answers_sent_at} onEdit={live ? () => { setOpen(''); onEdit() } : undefined} />
       </Sheet>}
       {open === 'who' && <ThreadWho thread={rec.thread} applicant={me()} holder={holder} onClose={() => setOpen('')} />}
     </div>
@@ -234,6 +235,7 @@ export function HostApplication({ e, rec, tks, onClose }: { e: CalEvent; rec: Ap
   const t = tks.find((x) => x.d === rec.ticket)
   const form = askedFor(e, t ?? null)
   const a = rec.pubkey ? answersOf(rec.thread, rec.pubkey, e.d) : null
+  const shown = rec.pubkey ? shownAnswers(rec.thread, rec.pubkey, e.d, form) : { a: null, form }
   const miss = unanswered(form, a).length
   const name = rec.person?.name || (rec.pubkey ? displayName(rec.pubkey) : 'Someone')
   const first = name.split(' ')[0]
@@ -258,12 +260,12 @@ export function HostApplication({ e, rec, tks, onClose }: { e: CalEvent; rec: Ap
         </button>
       </div>
       <Conversation id={rec.thread} placeholder={`Message ${first}`} bar={bar} empty={null}
-        lead={<div className="app-lead"><ApplicationCard form={form} values={a?.values ?? null} kind={holder ? 'holder' : 'application'} ticket={t && !t.implicit ? t.title : undefined} onOpen={() => setAsk('answers')} />
+        lead={<div className="app-lead"><ApplicationCard form={shown.form} values={shown.a?.values ?? null} kind={holder ? 'holder' : 'application'} ticket={t && !t.implicit ? t.title : undefined} onOpen={() => setAsk('answers')} />
           <p className="hint app-rule">{READ_RULE}</p></div>} />
       {ask === 'answers' && <Sheet title={`${first}’s ${holder ? 'answers' : 'application'}`} onClose={() => setAsk('')}>
         <p className="hint">{line}{line ? ' · ' : ''}{e.title}</p>
-        <AnswersCard form={form} values={a?.values ?? {}} mine={false} />
-        {!a && form.fields.length > 0 && <p className="hint">Answers not received yet.</p>}
+        <AnswersCard form={shown.form} values={shown.a?.values ?? {}} mine={false} />
+        {!shown.a && form.fields.length > 0 && <p className="hint">Answers not received yet.</p>}
       </Sheet>}
       {ask === 'who' && <ThreadWho thread={rec.thread} applicant={rec.pubkey} holder={holder} onClose={() => setAsk('')} />}
       {ask === 'warn' && <Sheet title={`${first} hasn’t answered ${plural(miss, 'required question', 'required questions')}`} onClose={() => setAsk('')}>
