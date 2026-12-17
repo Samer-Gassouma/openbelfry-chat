@@ -142,6 +142,27 @@ const r2 = await site2.sendAnswers({ ...app, values: { prompt: SECRET_ANSWER, da
 const t2 = await site2.readThread(THREAD)
 check('a new version: sent at once, the newest reads Saturday', r2 === 'sent' && t2.filter((m) => m.kind === 1069).at(-1).answers.values.day1 === 'sat' && answersSent === 2, r2)
 
+// 5b. votc 17 Dec: the thread's group isn't on the relay yet a second after /apply (proof 404/403)
+const LATE = 'pod-apply-late0001'
+const late = L.createThreads(opts(mem()))
+const before = relay.length
+const t0 = Date.now()
+const r5 = await late.sendAnswers({ ...app, thread: LATE })
+check('a thread whose group isn’t there yet: held after three tries, never an error', r5 === 'held' && late.isHeld(LATE) && Date.now() - t0 >= 4000, r5)
+check('…nothing went out for it', relay.length === before)
+members.set(LATE, new Set([pub('p'), pub('h1')]))
+const sentBefore = answersSent
+const d5 = await late.retryHeld([{ thread: LATE, hosts: HOSTS }])
+check('…once it exists: retryHeld starts it and sends the answers', d5.join() === LATE && !late.isHeld(LATE) && answersSent === sentBefore + 1, { d5, answersSent })
+const o5 = host.open(relay.filter((e) => e.kind === 8572 && hOf(e) === LATE).at(-1) ?? {})
+check('…the host reads them', o5 && typeof o5 !== 'string' && o5.rumor.tags.some((t) => t[0] === 'response' && t[1] === 'prompt'))
+
+// 5c. the form guard (votc 17 Dec: a stand-in form named the event, an empty 1069 went out)
+let fe = ''; try { await late.sendAnswers({ ...app, form: { ...form, coord: app.eventCoord } }) } catch (e) { fe = `${e.name}:${e.code}` }
+check('a form that is not 30168:<host>:<d>: FormError form_coord, nothing sent', fe === 'FormError:form_coord', fe)
+let fv = ''; try { await late.sendAnswers({ ...app, values: { name: 'x' } }) } catch (e) { fv = `${e.name}:${e.code}` }
+check('values that answer no question of the form: FormError no_answers', fv === 'FormError:no_answers', fv)
+
 // 6. refusals
 forged = true
 const site3 = L.createThreads(opts(mem()))

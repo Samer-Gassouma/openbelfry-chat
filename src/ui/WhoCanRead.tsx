@@ -191,7 +191,7 @@ export function AgentAccess({ agent }: { agent: string }) {
 
 /** Who can read this, in a private group (encrypted/group-who, group-who-cant-check): my devices,
  *  then each other member with a count only; when the entries seen don't add up, "Can't check". */
-export function GroupWho({ id }: { id: string }) {
+export function GroupWho({ id, onBack, role }: { id: string; /** opened over another screen (an application thread) */ onBack?: () => void; /** a word under a name: Applicant, Host, Agent */ role?: (pk: string) => string }) {
   useVersion()
   const [rows, setRows] = useState<SessionRow[] | null>(sessionsShown() ?? null)
   const [removing, setRemoving] = useState<Removing | null>(null)
@@ -205,7 +205,7 @@ export function GroupWho({ id }: { id: string }) {
   const name = g?.name ?? ''
   return (
     <div className="screen seal-screen who-can-read">
-      <div className="topbar"><button className="icon-btn" aria-label="Back to the group" onClick={() => up('c/' + encodeURIComponent(id))}>‹</button><h1>Who can read this</h1></div>
+      <div className="topbar"><button className="icon-btn" aria-label={onBack ? 'Back to the conversation' : 'Back to the group'} onClick={() => (onBack ? onBack() : up('c/' + encodeURIComponent(id)))}>‹</button><h1>Who can read this</h1></div>
       <div className="scroll pad">
         <div className="seal-hero">
           <span className="seal-shield"><DoubleLock size={28} /></span>
@@ -221,13 +221,13 @@ export function GroupWho({ id }: { id: string }) {
           <div className="place-section"><h3>Others</h3></div>
           <div className="home-card">
             {others.filter((p) => (devicesOf(p)?.devices.length ?? 0) + (devicesOf(p)?.readers.length ?? 0) > 0).map((p) => { const d = devicesOf(p); return (
-              <div key={p} className="home-row seal-person"><Avatar pubkey={p} size={32} /><span className="t"><b>{displayName(p)}</b></span><span className="seal-count">{d ? devicesWord(d.devices.length + d.readers.length) : '…'}</span></div>
+              <div key={p} className="home-row seal-person"><Avatar pubkey={p} size={32} /><span className="t"><b>{displayName(p)}</b>{role?.(p) && <small>{role(p)}</small>}</span><span className="seal-count">{d ? devicesWord(d.devices.length + d.readers.length) : '…'}</span></div>
             ) })}
           </div>
           {/* §23: a member signed in nowhere gets nothing until they are */}
           {others.some((p) => !((devicesOf(p)?.devices.length ?? 0) + (devicesOf(p)?.readers.length ?? 0))) && <>
             <div className="place-section"><h3>Not signed in on any device</h3></div>
-            <div className="home-card">{others.filter((p) => !((devicesOf(p)?.devices.length ?? 0) + (devicesOf(p)?.readers.length ?? 0))).map((p) => <div key={p} className="home-row seal-person"><Avatar pubkey={p} size={32} /><span className="t"><b>{displayName(p)}</b><small>Gets new messages once signed in</small></span></div>)}</div>
+            <div className="home-card">{others.filter((p) => !((devicesOf(p)?.devices.length ?? 0) + (devicesOf(p)?.readers.length ?? 0))).map((p) => <div key={p} className="home-row seal-person"><Avatar pubkey={p} size={32} /><span className="t"><b>{displayName(p)}</b><small>{role?.(p) ? `${role(p)} · ` : ''}Gets new messages once signed in</small></span></div>)}</div>
           </>}
         </>}
         {done && <p className="hint" role="status">{done}</p>}

@@ -100,7 +100,16 @@ function valueOf(f: Field, v: string | string[] | undefined): string | null {
 /** The kind 1069 rumor of a participant's answers (every answer each time; the newest counts):
  *  a = the form, e = its version, a = the event, ticket, one response per answered field, in the
  *  form's order. Unsigned: it goes inside the thread's 8572 (outer ["silent","1"]). */
+/** answersRumor's refusals, by name: 'form_coord' (the form is not 30168:<64 hex>:<the event's d>),
+ *  'no_answers' (no value names a question of the form). */
+export class FormError extends Error { constructor(public code: 'form_coord' | 'no_answers') { super(code === 'form_coord' ? 'These questions don’t belong to this event. Reload and try again.' : 'Answer at least one question.'); this.name = 'FormError' } }
 export function answersRumor(author: string, form: Form, eventCoord: string, ticket: string, values: Values, at: number) {
+  // votc 17 Dec: a stand-in form named the event (31923) instead of 30168:<host>:<d>, and an answer
+  // went out that read back empty. Refuse both before anything is sent.
+  const d = eventCoord.split(':').slice(2).join(':')
+  if (!new RegExp(`^${FORM}:[0-9a-f]{64}:`).test(form.coord) || !d || form.coord.slice(String(FORM).length + 66) !== d) throw new FormError('form_coord')
+  const ids = new Set(form.fields.map((f) => f.id))
+  if (!Object.keys(values).some((k) => ids.has(k))) throw new FormError('no_answers')
   const tags: string[][] = [['a', form.coord], ['e', form.id], ['a', eventCoord], ['ticket', ticket]]
   for (const f of form.fields) { const v = valueOf(f, values[f.id]); if (v !== null) tags.push(['response', f.id, v, '{}']) }
   return { pubkey: author, kind: ANSWERS, created_at: at, tags, content: '' }

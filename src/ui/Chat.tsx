@@ -803,7 +803,7 @@ export function MenuButton() {
   )
 }
 
-export function Conversation({ id, events = false, readOnly = false, topic, onTopic, focus, activeThread, empty, placeholder }: { id: string; events?: boolean; readOnly?: boolean; topic?: string; onTopic?: (t?: string) => void; focus?: string; activeThread?: string; /** what an empty conversation shows instead of "… is new" (the event screen's one line and one button) */ empty?: ReactNode; /** the composer's placeholder ("Message the event") */ placeholder?: string }) {
+export function Conversation({ id, events = false, readOnly = false, topic, onTopic, focus, activeThread, empty, placeholder, lead, bar }: { /** the first item of the list (an application thread: the application card) */ lead?: ReactNode; /** above the composer (Approve · Decline) */ bar?: ReactNode; id: string; events?: boolean; readOnly?: boolean; topic?: string; onTopic?: (t?: string) => void; focus?: string; activeThread?: string; /** what an empty conversation shows instead of "… is new" (the event screen's one line and one button) */ empty?: ReactNode; /** the composer's placeholder ("Message the event") */ placeholder?: string }) {
   const [newEvent, setNewEvent] = useState(false)
   const writingPlace = useMemo<Place>(() => ({ h: id }), [id])
   const [newMeeting, setNewMeeting] = useState(false)
@@ -962,6 +962,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
         onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; if (stick.current !== atEnd) setAtEnd(stick.current) }}>
         {gone && <div className="msg-gone" role="status"><LockIcon /> This message isn’t available</div>}
         <div className="messages">
+          {lead}
           {list.length === 0 && (topic && g
             ? <div className="empty">{topic === ANNOUNCE ? 'No announcements yet. Only the admins post them.' : `Nothing in #${topic} yet. What you send here carries it.`}</div>
             // a channel that isn't here for me (a guest: the relay shows only their own channels): never "… is new"
@@ -1042,6 +1043,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
       )}
       {privateGuest && <div className="join-bar" role="note"><span>Guests can’t take part in private groups yet.</span></div>}
       {!readOnly && <RecordingBar groupId={id} />}
+      {bar}
       {!readOnly && !noAccess && !only && (topic !== ANNOUNCE || admin) && <Composer groupId={id} onRecord={canRecord() ? () => setRecording(true) : undefined} draft={'c:' + id} placeholder={topic && topic !== ANNOUNCE ? `Message #${topic}` : placeholder} canAnnounce={admin} announcing={topic === ANNOUNCE}
         onEditLast={() => { const m = lastEditable(list); if (m) setEditing(m); return !!m }}
         onSend={(text, files, announce, pv) => { stick.current = true; return postMessage(id, text, files, topic === ANNOUNCE ? undefined : topic, announce, [...eventTags(text), ...pv]) }} prefill={prefill} mention={mention}
@@ -1808,6 +1810,8 @@ function MemberLine({ e, groupId }: { e: Ev; groupId: string }) {
   if (!who) return null
   const by = authorOf(e), byName = by === me() ? 'You' : displayName(by).split(' ')[0]
   const g = group(groupId), mine = who === me(), name = displayName(who)
+  // an application thread (Xavier, 17 Dec: the existing join line, nothing new; the reading rule is said once, at the top)
+  if (e.kind === 9000 && groupId.startsWith('pod-apply-')) return <JoinLine j={{ id: e.id, pubkey: who, at: e.created_at, agent: isAgent(who) || !!agentOwner(who), unsaved: false, member: true, by: agentOwner(who) }} />
   if (e.kind === 9000) return (
     <div className="join-line member-line" role="note">
       <span><b>{mine ? `You joined ${g?.name ?? ''}` : `${name} joined`}</b> · {fmtTime(e.created_at)}<small>{mine ? 'You see messages from when you joined.' : 'They see messages from now on.'}</small></span>

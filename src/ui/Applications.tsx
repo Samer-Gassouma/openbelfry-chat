@@ -6,12 +6,16 @@ import { useState } from 'react'
 import { askedFor, decideThreaded, hostsList, isHeld, myAnswers, answersOf, sendAnswers, unanswered, withdrawThreaded, type AppRecord } from '../core/applications'
 import { safeCheckout, eventEnd, eventLinkOf, type Ticket } from '../core/events'
 import { valuesOf, type Field, type Form as QForm, type Values } from '../core/forms'
-import { displayName, type CalEvent } from '../core/model'
+import { displayName, group, type CalEvent } from '../core/model'
 import { plainError } from '../core/net'
 import { useVersion } from '../core/store'
 import { Conversation } from './Chat'
 import { Avatar, Btn, Sheet } from './common'
-import { LockIcon, PencilIcon } from './icons'
+import { LockIcon, PencilIcon, TicketIcon } from './icons'
+import { GroupWho } from './WhoCanRead'
+import { agentOwner } from '../core/access'
+import { isAgent } from '../core/invite'
+import { me } from '../core/sync'
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
@@ -78,27 +82,85 @@ export function AnswersCard({ form, values, mine, onEdit, held, sent }: { form: 
   )
 }
 
+
+/** Everyone in an application thread, the person who applied first, then the hosts (agents
+ *  marked): who reads it (Xavier, 17 Dec: "like a proper group message"). */
+export function threadPeople(thread: string, applicant?: string): string[] {
+  const g = group(thread)
+  const all = [...(g?.members ?? [])]
+  const first = applicant && (all.includes(applicant) || !g) ? [applicant] : []
+  return [...first, ...all.filter((k) => k !== applicant)]
+}
+function roleWord(k: string, applicant: string | undefined, holder: boolean): string {
+  if (k === applicant) return holder ? 'Has a ticket' : 'Applied'
+  const o = agentOwner(k)
+  if (o) return o === me() ? 'Your agent, a host' : `${displayName(o)}’s agent, a host`
+  return isAgent(k) ? 'Agent, a host' : 'Host'
+}
+/** The faces of a thread (the event's face stack, ev-faces), the applicant first; a tap: Who can read this. */
+function ThreadFaces({ keys, onOpen, label }: { keys: string[]; onOpen: () => void; label: string }) {
+  return (
+    <button type="button" className="thread-faces" onClick={onOpen} aria-label={`${label}: who reads this conversation`}>
+      <span className="ev-faces">{keys.slice(0, 5).map((k) => <Avatar key={k} pubkey={k} size={24} />)}</span>
+      {keys.length > 5 && <small>+{keys.length - 5}</small>}
+    </button>
+  )
+}
+/** Who can read this (encrypted/group-who), over the thread, with each person's part in it. */
+function ThreadWho({ thread, applicant, holder, onClose }: { thread: string; applicant?: string; holder: boolean; onClose: () => void }) {
+  return <div className="ev-overlay"><GroupWho id={thread} onBack={onClose} role={(k) => roleWord(k, applicant, holder)} /></div>
+}
+
+/** The application as the conversation's first item (Xavier, 17 Dec: "like a memo with its preview
+ *  box that I can tap to see the answers"): the reference preview box (ref-pv), the ticket, how many
+ *  answers and the first ones cut; until they arrive the same box says so. Opens the answers. */
+export function ApplicationCard({ form, values, kind, ticket, held, onOpen }: { form: QForm; values: Record<string, string> | null; kind: 'application' | 'holder'; ticket?: string; held?: boolean; onOpen: () => void }) {
+  const answered = values ? form.fields.filter((f) => answerWords(f, values[f.id])) : []
+  const missing = values ? unanswered(form, { id: '', at: 0, values }).length : 0
+  const preview = answered.slice(0, 2).map((f) => `${f.label} ${answerWords(f, values![f.id])}`).join(' · ')
+  const title = (kind === 'holder' ? 'Answers' : 'Application') + (ticket ? ` · ${ticket}` : '')
+  const sub = values ? [plural(answered.length, 'answer', 'answers'), missing ? `${missing} required not answered` : ''].filter(Boolean).join(' · ')
+    : held ? 'Ready, not sent yet' : form.fields.length ? 'Answers not received yet' : 'No questions asked'
+  return (
+    <button type="button" className="ref-pv app-pv" aria-label={`Open the ${kind === 'holder' ? 'answers' : 'application'}`} onClick={onOpen}>
+      <span className="ib" aria-hidden="true"><TicketIcon /></span>
+      <span className="rt"><span className="t1">{title}</span><span className="t2">{sub}</span>
+        {preview && <span className="d">{preview.length > 140 ? preview.slice(0, 139) + '…' : preview}</span>}</span>
+    </button>
+  )
+}
+/** The one quiet line on reading, once, under the card (instead of one per join). */
+const READ_RULE = 'Everyone here reads messages from when they joined.'
+
 const STATE: Record<string, string> = { pending: 'Waiting for the hosts', approved: 'Approved. Pay to get your place', paid: 'You’re in', in: 'You’re in', declined: 'Not this time', withdrawn: 'You withdrew' }
 
 /** The applicant's (or a holder's) thread with the hosts, where the event's chat goes until they are
- *  in (my-application): the lock line, the answers card, the state line, the messages, the composer. */
+ *  in (my-application): who reads it (faces), the state line, then the conversation, the application first. */
 export function MyApplication({ e, rec, tks, onApplyAgain, onEdit }: { e: CalEvent; rec: AppRecord; tks: Ticket[]; onApplyAgain: () => void; onEdit: () => void }) {
   useVersion()
+  const [open, setOpen] = useState<'' | 'answers' | 'who'>('')
   const t = tks.find((x) => x.d === rec.ticket)
   const form = askedFor(e, t ?? null)
   const a = myAnswers(rec.thread, e.d)
   const held = isHeld(rec.thread)
-  const open = Date.now() < eventEnd(e) && e.status !== 'cancelled'
+  const live = Date.now() < eventEnd(e) && e.status !== 'cancelled'
   const pay = rec.state === 'approved' ? safeCheckout(rec.checkout_url) : undefined
+  const people = threadPeople(rec.thread, me())
+  const holder = rec.kind === 'holder'
   return (
     <div className="myapp">
-      <p className="myapp-lock"><LockIcon /> {rec.kind === 'holder' ? 'Your answers' : 'Your application'}{t && !t.implicit ? ` · ${t.title}` : ''} · only you and the hosts</p>
-      {form.fields.length > 0 && (a || held ? <AnswersCard form={form} values={a?.values ?? {}} mine held={held} sent={!held && !!rec.answers_sent_at} onEdit={open ? onEdit : undefined} />
-        : <div className="qcard"><p>The hosts would like a few answers.</p><button className="btn small" onClick={onEdit}>Answer the hosts’ questions</button></div>)}
+      <div className="myapp-lock"><ThreadFaces keys={people} label="You and the hosts" onOpen={() => setOpen('who')} /><span><LockIcon /> Only you and the hosts</span></div>
       {rec.state && <div className={'myapp-state ' + rec.state}><span>{STATE[rec.state]}</span>
         {pay && <a className="btn small" href={pay} target="_blank" rel="noopener noreferrer">Pay</a>}
-        {rec.state === 'withdrawn' && open && <button className="btn small ghost" onClick={onApplyAgain}>Apply again</button>}</div>}
-      <div className="myapp-conv"><Conversation id={rec.thread} placeholder="Message the hosts" empty={<p className="hint myapp-empty">Only you and the hosts read this conversation.</p>} /></div>
+        {rec.state === 'withdrawn' && live && <button className="btn small ghost" onClick={onApplyAgain}>Apply again</button>}</div>}
+      <div className="myapp-conv"><Conversation id={rec.thread} placeholder="Message the hosts"
+        lead={<div className="app-lead"><ApplicationCard form={form} values={a?.values ?? null} kind={holder ? 'holder' : 'application'} ticket={t && !t.implicit ? t.title : undefined} held={held}
+          onOpen={() => (a || held || !form.fields.length ? setOpen('answers') : onEdit())} /><p className="hint app-rule">{READ_RULE}</p></div>}
+        empty={null} /></div>
+      {open === 'answers' && <Sheet title={holder ? 'Your answers' : 'Your application'} onClose={() => setOpen('')}>
+        <AnswersCard form={form} values={a?.values ?? {}} mine held={held} sent={!held && !!rec.answers_sent_at} onEdit={live ? () => { setOpen(''); onEdit() } : undefined} />
+      </Sheet>}
+      {open === 'who' && <ThreadWho thread={rec.thread} applicant={me()} holder={holder} onClose={() => setOpen('')} />}
     </div>
   )
 }
@@ -161,11 +223,12 @@ export function AskingRows({ e, tks, onOpen }: { e: CalEvent; tks: Ticket[]; onO
   </>
 }
 
-/** A host opens someone's application (host-application): the state and ticket line, the answers
- *  card, Approve · Decline (or Mark paid) above the composer. */
+/** A host opens someone's application (host-application): a group conversation's header (the
+ *  applicant's face, then the hosts'; a tap: who reads it), the application as the first item,
+ *  Approve · Decline (or Mark paid) above the composer. */
 export function HostApplication({ e, rec, tks, onClose }: { e: CalEvent; rec: AppRecord; tks: Ticket[]; onClose: () => void }) {
   useVersion()
-  const [ask, setAsk] = useState<'' | 'warn' | 'decline'>('')
+  const [ask, setAsk] = useState<'' | 'warn' | 'decline' | 'answers' | 'who'>('')
   const [err, setErr] = useState('')
   const link = eventLinkOf(e)
   const t = tks.find((x) => x.d === rec.ticket)
@@ -174,24 +237,35 @@ export function HostApplication({ e, rec, tks, onClose }: { e: CalEvent; rec: Ap
   const miss = unanswered(form, a).length
   const name = rec.person?.name || (rec.pubkey ? displayName(rec.pubkey) : 'Someone')
   const first = name.split(' ')[0]
+  const holder = rec.kind === 'holder'
+  const people = threadPeople(rec.thread, rec.pubkey)
   const go = async (action: 'approve' | 'decline', paid?: boolean) => { setErr(''); try { await decideThreaded(e, link, rec, action, paid); setAsk('') } catch (x) { setErr(plainError(x)) } }
+  const line = [holder ? 'Holds a ticket' : rec.state ? STATE_HOST[rec.state] : '', t && !t.implicit ? t.title : '', rec.waitlist ? 'Waitlist' : ''].filter(Boolean).join(' · ')
+  const bar = (err || (rec.kind === 'application' && (rec.state === 'pending' || (rec.state === 'approved' && t?.priced)))) ? <div className="hostapp-bar">
+    {err && <p className="error" role="alert">{err}</p>}
+    {rec.kind === 'application' && rec.state === 'pending' && <>
+      <Btn className="btn" onClick={() => (miss ? setAsk('warn') : go('approve'))}>Approve</Btn>
+      <button className="btn ghost" onClick={() => setAsk('decline')}>Decline</button></>}
+    {rec.kind === 'application' && rec.state === 'approved' && t?.priced && <Btn className="btn" onClick={() => go('approve', true)}>Mark paid</Btn>}
+  </div> : null
   return (
     <div className="screen hostapp" aria-label={`${name}’s application`}>
       <div className="topbar">
         <button className="icon-btn" aria-label="Back" onClick={onClose}>‹</button>
-        <h1><span className="nowrap">{name} <LockIcon /></span><small>{e.title}</small></h1>
+        <button type="button" className="hostapp-head" onClick={() => setAsk('who')} aria-label={`${name} and the hosts: who reads this conversation`}>
+          <span className="ev-faces">{people.slice(0, 5).map((k) => <Avatar key={k} pubkey={k} size={28} />)}</span>
+          <span className="t"><b>{name} <LockIcon /></b><small>{line || e.title}</small></span>
+        </button>
       </div>
-      <div className="scroll hostapp-top">
-        <p className="hostapp-line">{rec.kind === 'holder' ? 'Holds a ticket' : rec.state ? STATE_HOST[rec.state] : ''}{t && !t.implicit ? ` · ${t.title}` : ''}{rec.waitlist ? ' · Waitlist' : ''}</p>
-        {form.fields.length > 0 && <AnswersCard form={form} values={a?.values ?? {}} mine={false} />}
-        {err && <p className="error" role="alert">{err}</p>}
-        {rec.kind === 'application' && rec.state === 'pending' && <div className="hostapp-bar">
-          <Btn className="btn" onClick={() => (miss ? setAsk('warn') : go('approve'))}>Approve</Btn>
-          <button className="btn ghost" onClick={() => setAsk('decline')}>Decline</button>
-        </div>}
-        {rec.kind === 'application' && rec.state === 'approved' && t?.priced && <div className="hostapp-bar"><Btn className="btn" onClick={() => go('approve', true)}>Mark paid</Btn></div>}
-      </div>
-      <div className="myapp-conv"><Conversation id={rec.thread} placeholder={`Message ${first}`} empty={<p className="hint myapp-empty">Only {first} and the hosts read this conversation.</p>} /></div>
+      <Conversation id={rec.thread} placeholder={`Message ${first}`} bar={bar} empty={null}
+        lead={<div className="app-lead"><ApplicationCard form={form} values={a?.values ?? null} kind={holder ? 'holder' : 'application'} ticket={t && !t.implicit ? t.title : undefined} onOpen={() => setAsk('answers')} />
+          <p className="hint app-rule">{READ_RULE}</p></div>} />
+      {ask === 'answers' && <Sheet title={`${first}’s ${holder ? 'answers' : 'application'}`} onClose={() => setAsk('')}>
+        <p className="hint">{line}{line ? ' · ' : ''}{e.title}</p>
+        <AnswersCard form={form} values={a?.values ?? {}} mine={false} />
+        {!a && form.fields.length > 0 && <p className="hint">Answers not received yet.</p>}
+      </Sheet>}
+      {ask === 'who' && <ThreadWho thread={rec.thread} applicant={rec.pubkey} holder={holder} onClose={() => setAsk('')} />}
       {ask === 'warn' && <Sheet title={`${first} hasn’t answered ${plural(miss, 'required question', 'required questions')}`} onClose={() => setAsk('')}>
         <p className="hint">You can approve anyway, or ask {first} here first.</p>
         <Btn className="btn" onClick={() => go('approve')}>Approve anyway</Btn>

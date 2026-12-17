@@ -11,12 +11,13 @@
 // readThread returns only what this device can open.
 import { hexToBytes } from '@noble/hashes/utils'
 import { getPublicKey, verifyEvent, type NostrEvent } from 'nostr-tools'
-import { ThreadEngine, HeldError, isThreadGroup, isHostsGroup, type IO, type KeyAnswer } from '../core/enc/threadengine'
+import { ThreadEngine, HeldError, notYet, isThreadGroup, isHostsGroup, type IO, type KeyAnswer } from '../core/enc/threadengine'
 import { parseList, receivers } from '../core/enc/core'
 import { answersRumor, currentAnswers, ANSWERS, type Form, type Values, type Answers } from '../core/forms'
 
 export const VERSION = 1
 export { HeldError }
+export { FormError } from '../core/forms'
 export type { Form, Values, Answers }
 /** the pure rules the vectors check (vectors/groupkeys.json, forms.json run against this file) */
 export * as groupkeys from '../core/enc/groupkeys'
@@ -106,7 +107,7 @@ export function createThreads(o: Options) {
     },
     groupKey: async (g) => (await call('GET', `/groups/${encodeURIComponent(g)}/key`)) as unknown as KeyAnswer,
     events: (g, kinds) => [...evs.values()].filter((e) => kinds.includes(e.kind) && hOf(e) === g),
-    refresh: async (g) => { await read(g, [8571]) },
+    refresh: async (g) => { await read(g, isThreadGroup(g) ? [8571, 39002] : [8571]) },
     publish: async (t) => {
       const g = hOf(t)
       if (!g) throw fail('publish: no group')
@@ -136,8 +137,9 @@ export function createThreads(o: Options) {
     async sendAnswers(a: { thread: string; hosts: string; link: string; eventCoord: string; ticket: string; form: Form; values: Values }): Promise<'sent' | 'held'> {
       if (!isThreadGroup(a.thread) || !isHostsGroup(a.hosts)) throw fail('sendAnswers: not an application thread')
       await ready
-      await prime(a.thread, a.hosts)
-      const r = answersRumor(o.account, a.form, a.eventCoord, a.ticket, a.values, io.now())
+      const r = answersRumor(o.account, a.form, a.eventCoord, a.ticket, a.values, io.now()) // FormError before any call
+      // right after /apply the thread's group may not be there yet: 404 / 403 not_member → the engine holds
+      await prime(a.thread, a.hosts).catch((x) => { if (!notYet(x)) throw x })
       const tpl = { kind: r.kind, created_at: r.created_at, content: '', tags: [['h', a.thread], ...r.tags] }
       try {
         if (engine.threadKey(a.thread)) { await engine.send(tpl); await io.answersSent(a.link); return 'sent' }

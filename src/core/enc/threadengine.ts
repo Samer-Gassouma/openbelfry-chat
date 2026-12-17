@@ -56,11 +56,14 @@ export interface IO {
 interface HeldG { Gs: string; Gp: string; n: number; ann: string }
 interface HeldT { Ts: string; Tp: string; at: number }
 /** a thread started while the hosts had no key (§6 held): its answers wait here, on the device */
-interface Held { hosts: string; link: string; rumors: Tpl[]; since: number }
+interface Held { hosts: string; link: string; rumors: Tpl[]; since: number; /** the thread's group wasn't on the relay yet: no envelope sent, retryHeld starts it */ start?: boolean }
 interface Saved { g: Record<string, HeldG[]>; t: Record<string, HeldT[]>; held: Record<string, Held>; labels: Record<string, NostrEvent> }
 const KV = 'enc-gk'
 
 export class HeldError extends Error { constructor() { super('held: the hosts have no key yet') } }
+/** The thread's own group isn't there yet (votc 17 Dec: GET /devices/proof 404 a second after
+ *  /apply, 200 seconds later): a 404, a 403 or not_member. Held, never an error (belfry's ruling). */
+export const notYet = (x: unknown) => /(^|\D)(403|404)(\D|$)|not_member/.test(String((x as Error)?.message ?? x))
 
 export class ThreadEngine {
   private s: Saved = { g: {}, t: {}, held: {}, labels: {} }
@@ -213,6 +216,20 @@ export class ThreadEngine {
   startThread(thread: string, hosts: string, link: string, first: Tpl[]): Promise<'sent' | 'held'> {
     return this.once('start:' + thread, async () => {
       if (this.threadKey(thread)) { for (const r of first) await this.send(r); await this.io.answersSent(link); return 'sent' }
+      // right after /apply the thread's group may not be on the relay yet: three tries over ~6 s, then held
+      for (let i = 0; ; i++) {
+        try { await this.myLabel(thread); break } catch (x) {
+          if (!notYet(x)) throw x
+          if (i >= 2) { this.s.held[thread] = { hosts, link, rumors: first, since: this.io.now(), start: true }; await this.save(); return 'held' }
+          await this.io.wait(2000 + i * 1000)
+          await this.io.refresh(thread).catch(() => undefined)
+        }
+      }
+      return this.startThreadNow(thread, hosts, link, first)
+    })
+  }
+  private async startThreadNow(thread: string, hosts: string, link: string, first: Tpl[]): Promise<'sent' | 'held'> {
+    {
       const own = await this.io.ownDevices()
       const devices = [...new Set([...(own ?? []), this.io.device.pub])]
       const group = await this.hostsKeyForStarter(hosts, thread)
@@ -224,7 +241,7 @@ export class ThreadEngine {
       for (const r of first) await this.send(r)
       await this.io.answersSent(link)
       return 'sent'
-    })
+    }
   }
   /** The hosts' key a starter may wrap for: valid, current among what the belfry serves, not stale. */
   private async hostsKeyForStarter(hosts: string, thread: string): Promise<{ id: string; Gp: string; n: number } | null> {
@@ -241,6 +258,13 @@ export class ThreadEngine {
     return this.once('held', async () => {
       const done: string[] = []
       for (const [thread, h] of Object.entries(this.s.held)) {
+        if (h.start) { // never started: the whole start now, if the group is there
+          try { await this.myLabel(thread) } catch (x) { if (notYet(x)) continue; throw x }
+          delete this.s.held[thread]
+          await this.save()
+          if (await this.startThreadNow(thread, h.hosts, h.link, h.rumors) === 'sent') done.push(thread)
+          continue
+        }
         const T = this.threadKey(thread)
         if (!T) continue
         const group = await this.hostsKeyForStarter(h.hosts, thread).catch(() => null)
