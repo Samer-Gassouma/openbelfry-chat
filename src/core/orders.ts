@@ -4,7 +4,11 @@
 // when the hosts ask something its answers go into the thread BEFORE the buyer pays on the
 // community's checkout page. Never the server's text: fixed words by error code.
 import { BELFRY } from '../config'
-import { isLocalOnly, signedFetch } from './sync'
+import { isLocalOnly, me, signedFetch } from './sync'
+import { agentOwner, threadedApplications } from './access'
+import { active } from './accounts'
+import { kvGet, kvSet } from './db'
+import { isGuest } from './invite'
 import type { Price } from './prices'
 
 export interface CodeCheck { code: string; kind: 'percent' | 'amount'; value: number; tickets: number; ticketsLeft?: number; expiresAt?: number | null }
@@ -16,10 +20,15 @@ export interface Order {
   questions?: { event: string; thread: string; hosts: string } | null
 }
 
-/** Is the order made in the app? Not yet on a live belfry: POST /checkout is wired once sales.md §20
- *  says how several tickets are ordered (count or items) and where the buyer's name and e-mail come
- *  from; until then a live belfry keeps the Buy link to the checkout page. Demo mode (tests) shows the screens. */
-export const ordersHere = () => isLocalOnly()
+/** Is the order made in the app (sales.md §20.1)? On a belfry with application threads, for a
+ *  signed-in account with a proven e-mail address (the one it signed in with): not a guest, not an
+ *  agent. Anyone else keeps the Buy link to the community's ticket page. */
+export const ordersHere = () => threadedApplications() && !!me() && (isLocalOnly() || (!!active().email && !isGuest(me()) && !agentOwner(me())))
+
+/** The order this device made for an event, kept to come back to it (nothing on the event's own answer shows it). */
+export interface KeptOrder { order: string; ticket: string; thread?: string }
+export const keptOrder = (link: string) => kvGet<KeptOrder>('order:' + link)
+export const keepOrder = (link: string, k: KeptOrder) => kvSet('order:' + link, k)
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 /** code-refusals: one line per error code */
@@ -85,31 +94,61 @@ export async function checkCode(ticket: string, code: string, count: number, tic
 }
 
 export let demoOrders: Order[] = []
-/** POST /checkout for a ticket, signed by this account; the same client_id gives the same order back. */
-export async function makeOrder(ticket: string, count: number, code: string | undefined, clientId: string, returnUrl: string, opts: { asked?: boolean; each?: number; off?: number } = {}): Promise<Order> {
-  if (isLocalOnly()) {
-    const ev = ticket.split(':')[0]
-    const gross = Math.round(((opts.each ?? 0) * count - (opts.off ?? 0)) * 100) / 100
-    const o: Order = { order: 'o_demo' + clientId.slice(0, 6), state: 'pending', total: { gross }, discount: code ? { code, tickets: count, amount: opts.off ?? 0 } : null, pay: 'https://checkout.example.org/demo', questions: opts.asked ? { event: ev, thread: `pod-apply-demo-${ev}`, hosts: `pod-hosts-demo-${ev}` } : null }
-    demoOrders = [...demoOrders.filter((x) => x.order !== o.order), o]
-    return o
-  }
-  const r = await signedFetch(`${BELFRY.api}/checkout`, 'POST', { ticket, ...(count > 1 ? { count } : {}), ...(code ? { code: normCode(code) } : {}), pay: 'card', return_url: returnUrl, client_id: clientId })
-  const j = await json(r)
-  if (!r.ok) {
-    const e = String(j.error)
-    if (e in ORDER_WORDS) throw new Error(ORDER_WORDS[e])
-    if (['unknown_code', 'paused', 'expired', 'used_up', 'not_for_ticket', 'currency', 'not_combinable', 'code_used'].includes(e)) throw new Error(codeWords(e, '', typeof j.expires_at === 'number' ? j.expires_at : null))
-    throw new Error('Your order did not go through. Try again.')
-  }
+let demoGross: number | null = null
+/** Demo mode only (tests): the order's total as the belfry would count it, when it differs from the preview. */
+export function demoSetOrderGross(n: number | null) { demoGross = n }
+
+/** Why an order was refused, for the one case the sheet handles itself: `invalid_email` (an account
+ *  without a proven address: it buys on the checkout page). */
+export class OrderError extends Error { constructor(public code: string, words: string) { super(words); this.name = 'OrderError' } }
+
+function orderOf(j: Record<string, unknown>): Order {
   const t = (j.total ?? {}) as Record<string, unknown>
   const q = j.questions as Record<string, unknown> | undefined
   const d = j.discount as Record<string, unknown> | undefined
   return {
-    order: String(j.order), state: String(j.state),
+    order: String(j.order ?? ''), state: String(j.state ?? ''),
     total: { gross: Number(t.gross) || 0, net: Number(t.net) || undefined, vat: Number(t.vat) || undefined },
     discount: d ? { code: String(d.code), tickets: Number(d.tickets) || 0, amount: Number(d.amount) || 0 } : null,
     pay: https(j.card_url) ?? https(j.pay_url),
     questions: q && typeof q.thread === 'string' && typeof q.hosts === 'string' && /^pod-apply-/.test(q.thread) && /^pod-hosts-/.test(q.hosts) ? { event: String(q.event ?? ''), thread: q.thread, hosts: q.hosts } : null,
   }
+}
+
+/** GET /checkout/<order>, by the account that made it: its state and a current payment page. */
+export async function readOrder(order: string): Promise<Order | null> {
+  if (isLocalOnly()) return demoOrders.find((o) => o.order === order) ?? null
+  try {
+    const r = await signedFetch(`${BELFRY.api}/checkout/${encodeURIComponent(order)}`, 'GET')
+    if (!r.ok) return null
+    const o = orderOf(await json(r))
+    return o.order ? o : null
+  } catch { return null }
+}
+
+/** POST /checkout for ONE ticket for this account (sales.md §20.1: no quantity; name and e-mail are
+ *  the account's own), signed by it. An order already open for the same ticket and code comes back
+ *  with a current payment page; a replay of the same client_id is the FIRST answer as it was, so the
+ *  order is read again after it. */
+export async function makeOrder(ticket: string, code: string | undefined, clientId: string, returnUrl: string, opts: { asked?: boolean; each?: number; off?: number } = {}): Promise<Order> {
+  if (isLocalOnly()) {
+    const ev = ticket.split(':')[0]
+    const gross = demoGross ?? Math.round(((opts.each ?? 0) - (opts.off ?? 0)) * 100) / 100
+    const o: Order = { order: 'o_demo' + clientId.slice(0, 6), state: 'pending', total: { gross }, discount: code ? { code, tickets: 1, amount: opts.off ?? 0 } : null, pay: 'https://checkout.example.org/demo', questions: opts.asked ? { event: ev, thread: `pod-apply-demo-${ev}`, hosts: `pod-hosts-demo-${ev}` } : null }
+    demoOrders = [...demoOrders.filter((x) => x.order !== o.order), o]
+    return o
+  }
+  const r = await signedFetch(`${BELFRY.api}/checkout`, 'POST', { ticket, ...(code ? { code: normCode(code) } : {}), pay: 'card', return_url: returnUrl, client_id: clientId })
+  const j = await json(r)
+  if (!r.ok) {
+    const e = String(j.error)
+    if (e === 'invalid_email') throw new OrderError(e, 'This ticket is bought on the community’s ticket page.')
+    if (e in ORDER_WORDS) throw new OrderError(e, ORDER_WORDS[e])
+    if (['unknown_code', 'paused', 'expired', 'used_up', 'not_for_ticket', 'currency', 'not_combinable', 'code_used'].includes(e)) throw new OrderError(e, codeWords(e, '', typeof j.expires_at === 'number' ? j.expires_at : null))
+    throw new OrderError(e, 'Your order did not go through. Try again.')
+  }
+  const o = orderOf(j)
+  if (!o.order) throw new OrderError('bad_answer', 'Your order did not go through. Try again.')
+  if (r.headers.get('X-Belfry-Replayed') === '1') { const now = await readOrder(o.order); if (now) return { ...now, questions: now.questions ?? o.questions } }
+  return o
 }

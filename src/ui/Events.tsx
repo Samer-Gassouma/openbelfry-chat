@@ -553,7 +553,7 @@ function RsvpRow({ e, p, tks, st, onPick, onWithdraw, asked }: { e: CalEvent; p:
     return <div className="row" style={{ gap: 8, justifyContent: 'space-between' }}><span>{st === 'applied' && tks.find((t) => t.d === p.applications.find((a) => a.pubkey === me())?.ticket)?.priced ? 'Waiting for the host to confirm your payment' : STATE_LINE[st]}</span><Btn className="btn small ghost" onClick={onWithdraw}>Withdraw</Btn></div>
   if (st === 'declined') return <p className="hint">{STATE_LINE.declined}.</p>
   if (!plain && !held && st === 'none')
-    return <div className="rsvp">{tks.length === 1 && tks[0].checkout && !(threadedApplications() && ordersHere()) ? <BuyLink href={tks[0].checkout} className="on" /> : tks.length === 1 && tks[0].checkout ? <button className="on" onClick={() => onPick(tks[0])}>Buy</button> : tks.length === 1 ? <button className="on" onClick={() => onPick(tks[0])}>{pickWord(tks[0])}</button> : <button className="on" onClick={() => onPick(tks[0])}>Pick a ticket</button>}</div>
+    return <div className="rsvp">{tks.length === 1 && tks[0].checkout && !ordersHere() ? <BuyLink href={tks[0].checkout} className="on" /> : tks.length === 1 && tks[0].checkout ? <button className="on" onClick={() => onPick(tks[0])}>Buy</button> : tks.length === 1 ? <button className="on" onClick={() => onPick(tks[0])}>{pickWord(tks[0])}</button> : <button className="on" onClick={() => onPick(tks[0])}>Pick a ticket</button>}</div>
   const mine = e.rsvps.get(me()) ?? (held ? 'accepted' : undefined)
   return (
     <div className="rsvp">
@@ -578,7 +578,7 @@ function TicketRow({ t, p, onPick }: { t: Ticket; p: People; onPick?: () => void
         <small>{ticketSub(t)}{t.members ? ' · Members only' : ''}{left !== undefined ? ` · ${left} left` : ''}</small>
         {t.summary && <small>{t.summary}</small>}
       </div>
-      {onPick && (t.checkout && !full && threadedApplications() && ordersHere() ? <button className="btn small" onClick={onPick}>Buy</button>
+      {onPick && (t.checkout && !full && ordersHere() ? <button className="btn small" onClick={onPick}>Buy</button>
         : t.checkout && !full ? <BuyLink href={t.checkout} />
         : <button className="btn small" disabled={t.priced && t.onSale === false} onClick={onPick}>{full ? 'Waitlist' : t.priced && t.onSale === false ? 'Not on sale' : t.price ? 'Ask' : pickWord(t)}</button>)}
     </div>
