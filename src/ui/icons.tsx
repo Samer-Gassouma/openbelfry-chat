@@ -87,6 +87,8 @@ export const ChevronRightIcon = () => <Svg><path d="m9 6 6 6-6 6" /></Svg>
 export const FoldLeftIcon = () => <Svg><path d="m11 7-5 5 5 5M18 7l-5 5 5 5" /></Svg>
 export const FoldRightIcon = () => <Svg><path d="m13 7 5 5-5 5M6 7l5 5-5 5" /></Svg>
 export const ChevronUpIcon = () => <Svg><path d="m6 15 6-6 6 6" /></Svg>
+/** UI-90: a header that can be opened always shows a caret: ⌄ folded, ⌃ open. */
+export const Caret = ({ open }: { open: boolean }) => <span className="hcaret" aria-hidden="true">{open ? <ChevronUpIcon /> : <ChevronDownIcon />}</span>
 
 /** A pod's mark: a regular polygon with one side per member (3 at least; from 13 on, a circle). */
 export function PodShape({ members, size = 20 }: { members: number; size?: number }) {

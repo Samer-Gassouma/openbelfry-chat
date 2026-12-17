@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react'
 import { BELFRY } from '../config'
 import { devicesOf, encDevice, groupCantCheck } from '../core/enc/runtime'
 import { displayName, group, realName } from '../core/model'
+import { READ_BELFRY, readByConv, readByGroup } from './readline'
 import { loadKeptSessions, mySessions, sessionsShown, type SessionRow } from '../core/sealedrt'
 import { useVersion } from '../core/store'
 import { me, signedFetch } from '../core/sync'
@@ -47,17 +48,19 @@ export function WhoCanRead({ conv }: { conv: Conv }) {
   const others = peers(conv).filter((p) => p !== me()).sort((a, b) => displayName(a).localeCompare(displayName(b)))
   const mine = devicesOf(me())
   const firstNames = others.map((p) => (realName(p) || displayName(p)).split(' ')[0])
-  const lead = mail ? 'On the belfry, only your devices can read this conversation.'
-    : others.length === 0 ? 'Only your devices can read your notes.' // (Notes: encrypted/notes-self-who)
-    : others.length === 1 ? `Only ${firstNames[0]}’s devices and yours can read this conversation.`
-    : 'Only the devices of the people here can read this conversation.'
+  // UI-89: the one sentence first, the devices below it
+  const lead = mail ? READ_BELFRY : readByConv(conv)
+  const detail = mail ? 'It reads a mail as it passes. Once stored, only your devices open it.'
+    : others.length === 0 ? 'Your notes open on your devices only.' // (Notes: encrypted/notes-self-who)
+    : others.length === 1 ? `On ${firstNames[0]}’s devices and yours.`
+    : 'On their devices, listed below.'
   return (
     <div className="screen seal-screen who-can-read">
       <div className="topbar"><button className="icon-btn" aria-label="Back to the conversation" onClick={() => up('dm/' + encConv(conv))}>‹</button><h1>Who can read this</h1></div>
       <div className="scroll pad">
         <div className="seal-hero">
           <span className="seal-shield"><DoubleLock size={28} /></span>
-          <p className="who-lead">{lead}</p>
+          <b className="who-line">{lead}</b><p className="who-lead">{detail}</p>
         </div>
         {(others.length > 0 || mail) && <>
           <div className="place-section"><h3>Others</h3></div>
@@ -211,7 +214,7 @@ export function GroupWho({ id, onBack, role }: { id: string; /** opened over ano
           <span className="seal-shield"><DoubleLock size={28} /></span>
           {cant
             ? <><b>Can’t check who can read this</b><p className="who-lead">This device couldn’t confirm which devices can read {name}. It keeps trying.</p></>
-            : <p className="who-lead">Only the devices of these {people.length} people can read {name}. Someone who joins later can’t read what was said before.</p>}
+            : <><b className="who-line">{readByGroup(id)}</b><p className="who-lead">On their devices, listed below. Someone who joins later can’t read what was said before.</p></>}
         </div>
         <div className="place-section"><h3>{realName(me()) || 'You'} <span className="seal-you">(you)</span> <span className="seal-count">{mine ? devicesWord(mine.devices.length + mine.readers.length) : ''}</span></h3></div>
         <div className="home-card">

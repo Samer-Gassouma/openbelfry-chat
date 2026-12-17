@@ -35,7 +35,7 @@ import { ordersHere } from '../core/orders'
 import { OrderSheet } from './OrderSheet'
 import { FollowButton } from './Follow'
 import { Markdown } from './markdown'
-import { ShareIcon, CheckIcon, CalendarIcon, CheckCircleIcon, ExternalIcon, CloseIcon, CopyIcon, QrIcon, DocIcon, GlobeIcon, LinkIcon, MoreIcon, PencilIcon, PeopleIcon, TrashIcon, ChevronDownIcon, ChevronUpIcon, ChevronRightIcon, ImageIcon, MessageIcon, PersonPlusIcon, PinIcon, ScanIcon, TicketIcon } from './icons'
+import { ShareIcon, CheckIcon, CalendarIcon, CheckCircleIcon, ExternalIcon, CloseIcon, CopyIcon, QrIcon, DocIcon, GlobeIcon, LinkIcon, MoreIcon, PencilIcon, PeopleIcon, TrashIcon, Caret, ChevronDownIcon, ChevronUpIcon, ChevronRightIcon, ImageIcon, MessageIcon, PersonPlusIcon, PinIcon, ScanIcon, TicketIcon } from './icons'
 import { EventFormSheet, DateChip, when, LABEL, severalDays, spanWords } from './Calendar'
 import { addByName, attendance, checkIn, handOver, mayRemove, removeFromMeeting, removedFromMeeting } from '../core/meetings'
 import { guestJoins } from '../core/model'
@@ -345,7 +345,7 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
     <div className="screen ev-screen">
       <div className="topbar">
         <button className="icon-btn" aria-label="Back" onClick={() => back('events')}>‹</button>
-        <h1 className="tap" onClick={() => setLevel(level === 0 ? 1 : 0)}>{e.title}<small>{e.meeting ? 'Meeting · members only' : 'Event · ' + community}</small></h1>
+        <h1 className="tap" aria-expanded={level > 0} onClick={() => setLevel(level === 0 ? 1 : 0)}>{e.title}<Caret open={level > 0} /><small>{e.meeting ? 'Meeting · members only' : 'Event · ' + community}</small></h1>
         {g && <FollowButton channel={e.groupId} />}
         <button className="icon-btn" aria-label="More" onClick={() => setSheet('menu')}><MoreIcon /></button>
       </div>

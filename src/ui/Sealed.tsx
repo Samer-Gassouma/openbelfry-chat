@@ -9,6 +9,7 @@ import { DeviceRow, deviceName } from './DeviceRow'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { convName, isMail, mailAddress, peers, type Conv } from '../core/dm'
 import { displayName, realName } from '../core/model'
+import { READ_BELFRY, readByConv } from './readline'
 import { touch, useVersion } from '../core/store'
 import { FULL, PENDING_OTHER, active as sealedOn, loadKeptSessions, mySessions, sessionsShown } from '../core/sealedrt'
 import { isLocalOnly, me } from '../core/sync'
@@ -54,7 +55,7 @@ export function LockButton({ conv }: { conv: Conv }) {
   const ps = peers(conv)
   if (ps.length === 1 && runByBelfry(ps[0])) return (
     <>
-      <button className="seal-lock outside-lock" aria-label="Through your belfry: how this conversation travels" title="Through your belfry" onClick={(e) => { e.stopPropagation(); setSheet(true) }}>
+      <button className="seal-lock outside-lock" aria-label={`${READ_BELFRY}: how this conversation travels`} title={READ_BELFRY} onClick={(e) => { e.stopPropagation(); setSheet(true) }}>
         <BelfryLock size={15} />
       </button>
       {sheet && <LockPathSheet kind="agent" onClose={() => setSheet(false)} />}
@@ -62,10 +63,10 @@ export function LockButton({ conv }: { conv: Conv }) {
   )
   return (
     <>
-      <button className="seal-lock" aria-label="End-to-end encrypted: see who can read it" title="End-to-end encrypted" onClick={() => setSheet(true)}>
+      <button className="seal-lock" aria-label={`${readByConv(conv)}: see their devices`} title={readByConv(conv)} onClick={() => setSheet(true)}>
         <DoubleLock size={15} />
       </button>
-      {sheet && <LockPathSheet kind="e2e" onClose={() => setSheet(false)} onWho={() => { setSheet(false); go('dm/' + encConv(conv) + '/lock') }} />}
+      {sheet && <LockPathSheet kind="e2e" who={readByConv(conv)} onClose={() => setSheet(false)} onWho={() => { setSheet(false); go('dm/' + encConv(conv) + '/lock') }} />}
     </>
   )
 }
@@ -209,7 +210,7 @@ export function EncryptionScreen({ conv }: { conv: Conv }) {
       <div className="scroll pad">
         <div className="seal-hero">
           <span className="seal-shield"><DoubleLock size={28} /></span>
-          <h2>Only these devices can read this conversation</h2>
+          <h2>{readByConv(conv)}</h2>
           {group && <span className="seal-sum">{others.length + 1} people · {devicesWord(total)}</span>}
         </div>
         {group ? <>

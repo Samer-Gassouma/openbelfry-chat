@@ -2,6 +2,7 @@
 // events/apply-questions (-missing, -sending), apply-held (-sent), my-application (-menu, -withdraw,
 // -states, -in), host-application (-approve-warn, -approving, -decline, -paid), guest-list-asking;
 // EV-74 events/answers-*: a buyer answers after paying, in the chat). Core: core/applications.ts.
+import { readByPeople } from './readline'
 import { useState } from 'react'
 import { askedFor, decideThreaded, hostsList, isHeld, myAnswers, answersOf, sendAnswers, shownAnswers, unanswered, withdrawThreaded, type AppRecord } from '../core/applications'
 import { safeCheckout, eventEnd, eventLinkOf, type Ticket } from '../core/events'
@@ -151,7 +152,7 @@ export function MyApplication({ e, rec, tks, onApplyAgain, onEdit }: { e: CalEve
   const holder = rec.kind === 'holder'
   return (
     <div className="myapp">
-      <div className="myapp-lock"><ThreadFaces keys={people} label="You and the hosts" onOpen={() => setOpen('who')} /><span><LockIcon /> Only you and the hosts</span></div>
+      <div className="myapp-lock"><ThreadFaces keys={people} label="You and the hosts" onOpen={() => setOpen('who')} /><span><LockIcon /> {readByPeople(people)}</span></div>
       {rec.state && <div className={'myapp-state ' + rec.state}><span>{STATE[rec.state]}</span>
         {pay && <a className="btn small" href={pay} target="_blank" rel="noopener noreferrer">Pay</a>}
         {rec.state === 'withdrawn' && live && <button className="btn small ghost" onClick={onApplyAgain}>Apply again</button>}</div>}

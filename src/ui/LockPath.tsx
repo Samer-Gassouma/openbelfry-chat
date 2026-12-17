@@ -2,12 +2,14 @@
 // from them to you with who can read it at each stop, then at most two short lines. Four kinds:
 // messages/outside-lock-sheet, messages/e2e-lock-sheet, email/thread-lock-sheet (a channel's inbox)
 // and messages/email-lock-sheet (a member's own e-mail; also a private group's inbox, which the
-// belfry seals for the group's devices the same way). No sentence is built from the person's name.
+// belfry seals for the group's devices the same way). The title is UI-89's one sentence (readline.ts):
+// who can read it, or "Your belfry can read this".
 import type { ReactNode } from 'react'
 import { useCommunityName } from './community'
 import { Sheet } from './common'
 import { BelfryLock } from './Outside'
 import { DoubleLock } from './Sealed'
+import { READ_BELFRY } from './readline'
 
 export type LockKind = 'nostr' | 'e2e' | 'mail-channel' | 'mail-sealed' | 'agent'
 
@@ -50,8 +52,10 @@ function Node({ s }: { s: Stop }) {
 
 const Edge = ({ t }: { t: string }) => <li className="lp-ed" aria-label={t}><span className="lp-ln"><EdgeLock /></span><span className="lp-t" aria-hidden="true">{t}</span></li>
 
-export function LockPathSheet({ kind, channel, team, onClose, onWho }: {
+export function LockPathSheet({ kind, who, channel, team, onClose, onWho }: {
   kind: LockKind
+  /** e2e: UI-89's sentence for this conversation (readByConv, readByGroup) */
+  who?: string
   /** mail-channel: the channel the e-mail is kept in, without # */
   channel?: string
   /** mail-sealed in a private group: the team's devices, the team's line */
@@ -63,7 +67,7 @@ export function LockPathSheet({ kind, channel, team, onClose, onWho }: {
   const community = useCommunityName('')
   const belfry = belfryTitle(community)
   const e2e = kind === 'e2e'
-  const title = e2e ? 'End-to-end encrypted' : 'Through your belfry'
+  const title = e2e ? who ?? 'Only the people here can read this' : READ_BELFRY
   const mine: Stop = { icon: <DevicesIco />, name: team || kind === 'mail-channel' ? 'Your team’s devices' : 'Your devices' }
   const theirMail: Stop = { icon: <MailIco />, name: 'Their mail server', pill: ['rd', 'Can read it'] }
   let path: (Stop | string)[]
@@ -105,7 +109,7 @@ export function LockPathSheet({ kind, channel, team, onClose, onWho }: {
       { icon: <BellIco />, name: belfry, sub: 'Stores it and delivers it.', pill: ['no', 'Can’t read it'] }, 'Still encrypted',
       { icon: <DevicesIco />, name: 'Your devices' },
     ]
-    lines = ['Only the devices in this conversation can read it.', 'Each device has its own key. The belfry holds none.']
+    lines = ['End-to-end encrypted: only their devices open it.', 'Each device has its own key. The belfry holds none.']
   }
   return (
     <Sheet title={title} hideTitle onClose={onClose}>

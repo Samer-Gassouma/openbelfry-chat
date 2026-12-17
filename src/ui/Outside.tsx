@@ -1,6 +1,7 @@
 // Outside messages (docs/outside-messages.md; Messages v67 boards messages/outside-*): someone on any
 // Nostr app, carried by the belfry. Lock pair A: members keep the usual lock; through the belfry, a
 // filled lock with the belfry mark, at the top of the conversation only; a tap opens its sheet.
+import { READ_BELFRY } from './readline'
 import { useEffect, useRef, useState } from 'react'
 import type React from 'react'
 import { decideOutside, outsidePeople } from '../core/settings'
@@ -42,7 +43,7 @@ export function BelfryLockButton({ conv, mail }: { conv?: Conv; mail?: { groupId
   const close = () => setSheet(false)
   return (
     <>
-      <button className="seal-lock outside-lock" aria-label="Through your belfry: how this conversation travels" title="Through your belfry" onClick={(e) => { e.stopPropagation(); setSheet(true) }}><BelfryLock /></button>
+      <button className="seal-lock outside-lock" aria-label={`${READ_BELFRY}: how this conversation travels`} title={READ_BELFRY} onClick={(e) => { e.stopPropagation(); setSheet(true) }}><BelfryLock /></button>
       {sheet && (mail ? (isPrivateGroup(mail.groupId) ? <LockPathSheet kind="mail-sealed" team onClose={close} /> : <LockPathSheet kind="mail-channel" channel={nameOf(mail.groupId)} onClose={close} />)
         : conv && <LockPathSheet kind={isMail(conv) ? 'mail-sealed' : 'nostr'} onClose={close} />)}
     </>

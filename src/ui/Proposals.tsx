@@ -9,7 +9,7 @@ import { Markdown } from './markdown'
 import { parsePaths, rootFolder, scopeWords, siteFiles, websiteTitle } from '../core/website'
 import { Conversation } from './Chat'
 import { SaveFailedIcon } from './ChannelHeader'
-import { ChevronDownIcon, ChevronUpIcon, GlobeIcon, MoreIcon, SearchIcon } from './icons'
+import { Caret, ChevronDownIcon, ChevronUpIcon, GlobeIcon, MoreIcon, SearchIcon } from './icons'
 
 const ChannelMenu = lazy(() => import('./ChannelMenu').then((m) => ({ default: m.ChannelMenu })))
 
@@ -320,11 +320,11 @@ export function ProposalView({ id, left, topic, onTopic, focus, activeThread }: 
         {left}
         {level === 0 ? (
           <button className="prop-bar" onClick={() => setLevel(1)} aria-label={`Show the proposal: ${p.title}, ${STATUS_LABEL[p.status] ?? p.status}${tallyText ? ', ' + tallyText : ''}`}>
-            <b>{p.title}</b>
+            <b>{p.title}<Caret open={false} /></b>
             <small><StatusBadge s={p.status} />{p.poll && <FitText className="prop-tally" forms={tallyForms(opts, count)} title={tallyText} />}</small>
           </button>
         ) : (
-          <h1 className="tap" onClick={() => setLevel(0)}>Proposal<small>{where ? 'In ' + where : 'Proposal'}</small></h1>
+          <h1 className="tap" aria-expanded onClick={() => setLevel(0)}>Proposal<Caret open /><small>{where ? 'In ' + where : 'Proposal'}</small></h1>
         )}
         {level === 0 && voting && (mine
           ? <button className="chip on prop-mine" onClick={() => setLevel(1)}>Voted {mineLabel?.toLowerCase()}</button>

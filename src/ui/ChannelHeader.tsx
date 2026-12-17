@@ -4,6 +4,7 @@
 // handle, tap the name or the handle, Esc to close): the description and a menu whose rows open
 // their own screens (ChannelMenu). Opening a channel records that you saw it (markSeen), so the
 // count says how many people a message will actually reach.
+import { READ_MEMBERS, readByGroup } from './readline'
 import { runsGroup } from '../core/access'
 import { GroupName } from './GroupName'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -21,7 +22,7 @@ import { reading } from '../core/guestmode'
 import { channelFacts, SummaryLine } from './ChannelLine'
 import { Markdown } from './markdown'
 import { useTyping, writingWords } from './Typing'
-import { BellIcon, ChevronDownIcon, ChevronUpIcon, GlobeIcon, ImageIcon, LockIcon, PodShape } from './icons'
+import { BellIcon, Caret, ChevronDownIcon, ChevronUpIcon, GlobeIcon, ImageIcon, LockIcon, PodShape } from './icons'
 import { encOn, isPrivateGroup } from '../core/enc/runtime'
 import { LockPathSheet } from './LockPath'
 import { DoubleLock } from './Sealed'
@@ -34,7 +35,7 @@ function ChannelSubtitle({ g }: { g: Group }) {
   const photos = new Set(messages(g.id).flatMap((m) => m.media).filter(isVisual).map((x) => x.url)).size
   const active = recentlyActive(g.id).length
   const pub = isPublicChannel(g)
-  const vis = g.isPod || g.isProposal ? null : pub ? <span className="sub-vis" aria-label="Public"><GlobeIcon /></span> : <span className="sub-vis" aria-label="Members only"><LockIcon /></span>
+  const vis = g.isPod || g.isProposal ? null : pub ? <span className="sub-vis" aria-label="Public"><GlobeIcon /></span> : <span className="sub-vis" aria-label={READ_MEMBERS} title={READ_MEMBERS}><LockIcon /></span>
   const page = pub ? `${PRIMARY}/${webPage(g)!.slug}` : ''
   const place = useMemo(() => ({ h: g.id }), [g.id])
   const writers = useTyping(place)
@@ -147,6 +148,7 @@ export function ChannelHeader({ id, left, right, topic, onTopic, initialOpen = f
         <h1 className="tap" onClick={toggle} aria-expanded={open}>
           {/* a public channel's globe is in the subtitle: one globe, not two (#issues 2026-11-15) */}
           {g?.isPod ? <PodShape members={g.members.size} size={18} /> : g && !g.isEvent && !g.isProposal && isPublicChannel(g) ? '#' : channelIcon(g)} {g ? <GroupName g={g} /> : nameOf(id)}
+          <Caret open={open} />
           {g && !g.isEvent && <ChannelSubtitle g={g} />}
         </h1>
         {/* encrypted/group: a private group's lock opens Who can read this */}
@@ -232,11 +234,10 @@ export function visibilityText(g: Group): { title: string; lines: string[] } {
     lines.push(w?.posts === 'proposal' || w?.posts === 'event' ? 'Members post here; people from outside read.' : `People from outside can open a thread there${isInbox(g) ? ` or write to ${mail}` : ''}; members answer here.`)
     return { title: '🌐 Public', lines }
   }
-  lines.push('Only members read what is posted here.')
   if (page) lines.push(`People from outside can open a thread at ${page}: they see only their own.`)
   lines.push(isInbox(g) ? `Anyone can write to ${mail}: their mail lands here.` : `Members can write to ${mail}.`)
   if (publicPeriods(g).length) lines.push(`What was posted while it was public stays readable at ${page || PRIMARY}.`)
-  return { title: '🔒 Members only', lines }
+  return { title: '🔒 ' + READ_MEMBERS, lines } // UI-89
 }
 
 /** The channel's settings that the relay or the belfry refused for good (a 9002 in the outbox,
@@ -285,8 +286,8 @@ function GroupLock({ id }: { id: string }) {
   const [sheet, setSheet] = useState(false)
   return (
     <>
-      <button className="seal-lock" aria-label="End-to-end encrypted: see who can read it" title="End-to-end encrypted" onClick={() => setSheet(true)}><DoubleLock size={17} /></button>
-      {sheet && <LockPathSheet kind="e2e" onClose={() => setSheet(false)} onWho={() => { setSheet(false); go(`c/${encodeURIComponent(id)}/who`) }} />}
+      <button className="seal-lock" aria-label={`${readByGroup(id)}: see their devices`} title={readByGroup(id)} onClick={() => setSheet(true)}><DoubleLock size={17} /></button>
+      {sheet && <LockPathSheet kind="e2e" who={readByGroup(id)} onClose={() => setSheet(false)} onWho={() => { setSheet(false); go(`c/${encodeURIComponent(id)}/who`) }} />}
     </>
   )
 }

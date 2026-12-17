@@ -3282,3 +3282,10 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 .ord-off { font-variant-numeric: tabular-nums; }
 .ord-total { border-top: 1px solid var(--line); padding-top: 12px; font-size: 16px; font-variant-numeric: tabular-nums; }
 .ord-back { margin-bottom: 12px; }
+
+/* UI-89: the one sentence on who can read it, first on Who can read this; the details under it */
+.who-line { display: block; font-size: 17px; font-weight: 600; text-align: center; }
+
+/* UI-90: the caret of a header that opens (⌄ folded, ⌃ open), after its name */
+.hcaret { display: inline-flex; vertical-align: -3px; margin-left: 3px; color: var(--muted); }
+.hcaret svg { width: 16px; height: 16px; }

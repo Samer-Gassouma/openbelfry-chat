@@ -1,4 +1,5 @@
 import { plainError } from '../core/net'
+import { readByConv } from './readline'
 import { readReceiptsOff } from '../core/settings'
 import { BelfryRow, PullHint, usePullToReveal } from './BelfryEvents'
 import { devicesOf, myListDevices } from '../core/enc/runtime'
@@ -262,7 +263,7 @@ export function MessageThread({ conv }: { conv: Conv }) {
         {notes
           ? <><span className="notes-face"><Avatar pubkey={me()} size={30} /></span>{sealed ? <button type="button" className="notes-head" aria-label={`Notes to myself, encrypted for your ${notesDevices === 1 ? 'device' : `${notesDevices} devices`}. See who can read this`} onClick={() => setNotesLock(true)}><h1><span className="seal-title">{NOTES}<span className="seal-lock" aria-hidden="true"><DoubleLock size={15} /></span></span>{notesDevices > 0 && <small>Encrypted for your {notesDevices === 1 ? 'device' : `${notesDevices} devices`}</small>}</h1></button>
             : <h1><span className="seal-title">{NOTES}</span></h1>}
-            {notesLock && <LockPathSheet kind="e2e" onClose={() => setNotesLock(false)} onWho={() => { setNotesLock(false); go('dm/' + enc(conv) + '/lock') }} />}</>
+            {notesLock && <LockPathSheet kind="e2e" who={readByConv(conv)} onClose={() => setNotesLock(false)} onWho={() => { setNotesLock(false); go('dm/' + enc(conv) + '/lock') }} />}</>
           : outside ? <OutsideHead conv={conv} />
           : !mail && peers(conv).length === 1
           ? <PersonHead pubkey={peers(conv)[0]} sealed={sealed ? conv : undefined} writing={writers.length > 0} conv={conv} />
