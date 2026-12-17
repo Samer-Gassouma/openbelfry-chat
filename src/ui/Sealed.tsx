@@ -17,6 +17,8 @@ import { replaceHash } from '../core/nav'
 import { answerElsewhere, freshElsewhere, signOutOthers, canStartFresh, startFresh, canRemoveDevices, dismissAsking, sealedAt, allowAsking, asking, refuseAsking, removeDevice, shareHistory, anyLockedHere, dayMonth, devicesWord, isSealed, myDevices, recentChange, theirDevices, whenWord, addedNotices, addedWhen, itWasMe, removeAdded, type AddedNotice, type DeviceKind, type DeviceLine, type MyDevice } from '../core/sealed'
 import { MailIcon } from './icons'
 import { LockPathSheet } from './LockPath'
+import { BelfryLock } from './Outside'
+import { runByBelfry } from '../core/access'
 import { Avatar, Sheet, go, up } from './common'
 
 export const encConv = (c: Conv) => encodeURIComponent(c)
@@ -48,6 +50,16 @@ const Chev = () => <Ico size={10}><path d="M9 5l7 7-7 7" /></Ico>
  *  Encryption screen (the face and name still open the profile). */
 export function LockButton({ conv }: { conv: Conv }) {
   const [sheet, setSheet] = useState(false)
+  // one to one with an agent the belfry runs (§31): the single lock, Through your belfry (never the double one)
+  const ps = peers(conv)
+  if (ps.length === 1 && runByBelfry(ps[0])) return (
+    <>
+      <button className="seal-lock outside-lock" aria-label="Through your belfry: how this conversation travels" title="Through your belfry" onClick={(e) => { e.stopPropagation(); setSheet(true) }}>
+        <BelfryLock size={15} />
+      </button>
+      {sheet && <LockPathSheet kind="agent" onClose={() => setSheet(false)} />}
+    </>
+  )
   return (
     <>
       <button className="seal-lock" aria-label="End-to-end encrypted: see who can read it" title="End-to-end encrypted" onClick={() => setSheet(true)}>

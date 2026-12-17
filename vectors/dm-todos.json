@@ -1,5 +1,5 @@
 {
- "about": "To-dos in any private conversation (open-belfry/server CH-103, docs/encrypted.md §30b), extending personal-todos.json (a conversation of one). Written by belfry-webapp 2026-12-16 from src/core/convtodos.ts for web, iPhone and Android. The usual 2100 (content = title) / 2101 (e, action = claim | unclaim | working | idle | done | undone | assign | unassign | delete) / 2103 (e, content = comment) as RUMORS of a people conversation (format 3: one 8572 copy per person), p = every participant of the conversation (exactly that set), no h, no t. assign / unassign carry [\"to\", <account>]: exactly one, a participant. A rumor is dropped when its author is not a participant, its p are not exactly the conversation’s people, it has h or t, its to is missing, repeated or outside, its action is unknown, or its title or comment is empty. Kept rumors apply in date order (the same second: by id): any participant adds, claims, assigns, unassigns and updates; claim = the claimer becomes the assignee; unclaim / unassign only clear the assignee when it is that person; only the author deletes (a delete by anyone else changes nothing). header = {open, assigned (of the open), done}. A 2100 may carry [\"due\", <unix seconds>] as on a channel’s to-do: one tag of digits gives the to-do its due date (shown in after as due, absent when none); anything else is ignored and the to-do kept. Outer [\"silent\",\"1\"] on every copy except the copy to the person an assign gives the to-do to, when that person is not its sender. Keys: me = pubkey of 32 bytes of 0x01 (as personal-todos.json), b = 0x02…, c = 0x03…, x = 0x04… (outside). Ids are NIP-01 hashes of the rumor (no sig). drop = null means kept; a dropped rumor’s drop is a reason in words for people, apps compare only kept (null) or dropped (non-null).",
+ "about": "To-dos in any private conversation (open-belfry/server CH-103, docs/encrypted.md §30b), extending personal-todos.json (a conversation of one). Written by belfry-webapp 2026-12-16, CH-101/CH-106 cases 2026-12-17, from src/core/convtodos.ts for web, iPhone and Android. The usual 2100 (content = title) / 2101 (e, action = claim | unclaim | working | idle | done | undone | assign | unassign | delete) / 2103 (e, content = comment) as RUMORS of a people conversation (format 3: one 8572 copy per person), p = every participant of the conversation (exactly that set), no h, no t. assign / unassign carry [\"to\", <account>]: exactly one, a participant. A rumor is dropped when its author is not a participant, its p are not exactly the conversation’s people, it has h or t, its to is missing, repeated or outside, its action is unknown, or its title or comment is empty. Kept rumors apply in date order (the same second: by id): any participant adds, claims, assigns, unassigns and updates; claim = the claimer becomes the assignee; unclaim / unassign only clear the assignee when it is that person; only the author deletes (a delete by anyone else changes nothing). header = {open, assigned (of the open), done}. A 2100 may carry [\"due\", <unix seconds>] as on a channel’s to-do: one tag of digits gives the to-do its due date (shown in after as due, absent when none); anything else is ignored and the to-do kept. CH-101: a 2100 may carry imeta tags (NIP-92: url, m, size, x, dim, alt …; encrypted.md §23 adds ox, encryption-algorithm, decryption-key, decryption-nonce for an encrypted file); after.files lists the imeta tags with an https url (absent when none). CH-106: anyone who may do the to-do (a participant) edits it with a kind 1010 rumor (e = the to-do, same p, no h): its content is the new title and its due and imeta tags the new ones (no due = cleared, no imeta = no files); kept 1010s apply in date order like the rest, so the latest wins; a 1010 without a title, without one e, or by a non-participant is dropped; after.edits lists the edits that changed something: who, at, changed (title, due, files), with added and removed (files by url) when files changed and due (the new one, null when cleared) when due changed. Edits are silent on every copy. Outer [\"silent\",\"1\"] on every copy except the copy to the person an assign gives the to-do to, when that person is not its sender. Keys: me = pubkey of 32 bytes of 0x01 (as personal-todos.json), b = 0x02…, c = 0x03…, x = 0x04… (outside). Ids are NIP-01 hashes of the rumor (no sig). drop = null means kept; a dropped rumor’s drop is a reason in words for people, apps compare only kept (null) or dropped (non-null).",
  "keys": {
   "me": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
   "b": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
@@ -958,6 +958,637 @@
      "id": "29ecfffab143149a979f8f21483ddf459a9e5e446a7a933cc91598b071e45eb2"
     },
     "drop": "no title"
+   },
+   {
+    "why": "an edit by someone outside the conversation",
+    "rumor": {
+     "pubkey": "462779ad4aad39514614751a71085f2f10e1c7a593e4e030efb5b8721ce55b0b",
+     "created_at": 1797402090,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "821c6b94e846911f8214e1c6f7c649e06c9fa7ed2dbed8a259023b1e486f2566"
+      ]
+     ],
+     "content": "Taken over",
+     "id": "d896a8ed2a0cc6a62697f70804e86114ff7c33b07aebae96fe8d8725683bedfd"
+    },
+    "drop": "its author is not a participant"
+   },
+   {
+    "why": "an edit without a title",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797402091,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "821c6b94e846911f8214e1c6f7c649e06c9fa7ed2dbed8a259023b1e486f2566"
+      ]
+     ],
+     "content": "  ",
+     "id": "110042e216324574e97f55b939587ea93c743f3f74699b4f07bcfbdaeed15a63"
+    },
+    "drop": "an edit without a title"
+   },
+   {
+    "why": "an edit naming no to-do (no e)",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797402092,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ]
+     ],
+     "content": "Which one?",
+     "id": "5fd199718f9ff4ebdf4404bcb0fb921e5a4d3bbc3fe180eb43f6ce787a62dc8b"
+    },
+    "drop": "no single e"
+   }
+  ]
+ },
+ "edits": {
+  "people": [
+   "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+   "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+   "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+  ],
+  "steps": [
+   {
+    "name": "b adds a to-do with a picture (plain imeta, NIP-92)",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797404000,
+     "kind": 2100,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "imeta",
+       "url https://blossom.example/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1.jpg",
+       "m image/jpeg",
+       "size 48213",
+       "x a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+       "dim 1200x900",
+       "alt seeds.jpg"
+      ]
+     ],
+     "content": "Label the seed boxes",
+     "id": "cd98c7ba9f23d23044c896ccfb9c0b81684dec1edb7ad152a6d22ed03d654091"
+    },
+    "drop": null,
+    "after": {
+     "title": "Label the seed boxes",
+     "done": false,
+     "assignee": null,
+     "comments": 0,
+     "files": [
+      [
+       "imeta",
+       "url https://blossom.example/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1.jpg",
+       "m image/jpeg",
+       "size 48213",
+       "x a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+       "dim 1200x900",
+       "alt seeds.jpg"
+      ]
+     ]
+    },
+    "header": {
+     "open": 1,
+     "assigned": 0,
+     "done": 0
+    }
+   },
+   {
+    "name": "me adds one with an encrypted picture (encrypted.md §23 imeta) and a due date",
+    "rumor": {
+     "pubkey": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+     "created_at": 1797404100,
+     "kind": 2100,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "imeta",
+       "url https://blossom.example/b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+       "m image/jpeg",
+       "size 51002",
+       "x b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+       "ox c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+       "encryption-algorithm aes-gcm",
+       "decryption-key d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+       "decryption-nonce e5e5e5e5e5e5e5e5e5e5e5e5",
+       "dim 1200x900"
+      ],
+      [
+       "due",
+       "1797659200"
+      ]
+     ],
+     "content": "Fix the shed door",
+     "id": "83855d644f6f35d67c5eb6b66387029d2df47a6245c35256739b05aee63cffda"
+    },
+    "drop": null,
+    "after": {
+     "title": "Fix the shed door",
+     "done": false,
+     "assignee": null,
+     "comments": 0,
+     "due": 1797659200,
+     "files": [
+      [
+       "imeta",
+       "url https://blossom.example/b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+       "m image/jpeg",
+       "size 51002",
+       "x b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+       "ox c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+       "encryption-algorithm aes-gcm",
+       "decryption-key d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+       "decryption-nonce e5e5e5e5e5e5e5e5e5e5e5e5",
+       "dim 1200x900"
+      ]
+     ]
+    },
+    "header": {
+     "open": 2,
+     "assigned": 0,
+     "done": 0
+    }
+   },
+   {
+    "name": "c, not its author, renames b’s to-do (1010: the whole new version, picture kept)",
+    "rumor": {
+     "pubkey": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+     "created_at": 1797404200,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "cd98c7ba9f23d23044c896ccfb9c0b81684dec1edb7ad152a6d22ed03d654091"
+      ],
+      [
+       "imeta",
+       "url https://blossom.example/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1.jpg",
+       "m image/jpeg",
+       "size 48213",
+       "x a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+       "dim 1200x900",
+       "alt seeds.jpg"
+      ]
+     ],
+     "content": "Label the seed boxes by Friday",
+     "id": "9e46ff2c0f6642ce83fdd9f7fd329511d24cd9c832e95fb8c9053284c720fa05"
+    },
+    "drop": null,
+    "after": {
+     "title": "Label the seed boxes by Friday",
+     "done": false,
+     "assignee": null,
+     "comments": 0,
+     "files": [
+      [
+       "imeta",
+       "url https://blossom.example/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1.jpg",
+       "m image/jpeg",
+       "size 48213",
+       "x a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+       "dim 1200x900",
+       "alt seeds.jpg"
+      ]
+     ],
+     "edits": [
+      {
+       "who": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+       "at": 1797404200,
+       "changed": [
+        "title"
+       ]
+      }
+     ]
+    },
+    "header": {
+     "open": 2,
+     "assigned": 0,
+     "done": 0
+    }
+   },
+   {
+    "name": "b edits it again: due date added, picture removed (latest wins)",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797404300,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "cd98c7ba9f23d23044c896ccfb9c0b81684dec1edb7ad152a6d22ed03d654091"
+      ],
+      [
+       "due",
+       "1797832000"
+      ]
+     ],
+     "content": "Label the seed boxes by Friday",
+     "id": "5f156d586bd1b79bfb8bb02d1de64284d8b517334f09f7af12b7b2a735f75adf"
+    },
+    "drop": null,
+    "after": {
+     "title": "Label the seed boxes by Friday",
+     "done": false,
+     "assignee": null,
+     "comments": 0,
+     "due": 1797832000,
+     "edits": [
+      {
+       "who": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+       "at": 1797404200,
+       "changed": [
+        "title"
+       ]
+      },
+      {
+       "who": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+       "at": 1797404300,
+       "changed": [
+        "due",
+        "files"
+       ],
+       "added": 0,
+       "removed": 1,
+       "due": 1797832000
+      }
+     ]
+    },
+    "header": {
+     "open": 2,
+     "assigned": 0,
+     "done": 0
+    }
+   },
+   {
+    "name": "c changes nothing (same version): kept, no edit line",
+    "rumor": {
+     "pubkey": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+     "created_at": 1797404400,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "cd98c7ba9f23d23044c896ccfb9c0b81684dec1edb7ad152a6d22ed03d654091"
+      ],
+      [
+       "due",
+       "1797832000"
+      ]
+     ],
+     "content": "Label the seed boxes by Friday",
+     "id": "d3399b850315ba3fa9e01dc45b88f4e9b8d91cc00e9d4b891d96140a50be44ca"
+    },
+    "drop": null,
+    "after": {
+     "title": "Label the seed boxes by Friday",
+     "done": false,
+     "assignee": null,
+     "comments": 0,
+     "due": 1797832000,
+     "edits": [
+      {
+       "who": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+       "at": 1797404200,
+       "changed": [
+        "title"
+       ]
+      },
+      {
+       "who": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+       "at": 1797404300,
+       "changed": [
+        "due",
+        "files"
+       ],
+       "added": 0,
+       "removed": 1,
+       "due": 1797832000
+      }
+     ]
+    },
+    "header": {
+     "open": 2,
+     "assigned": 0,
+     "done": 0
+    }
+   },
+   {
+    "name": "b clears the due date of me’s to-do and keeps its encrypted picture",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797404500,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "83855d644f6f35d67c5eb6b66387029d2df47a6245c35256739b05aee63cffda"
+      ],
+      [
+       "imeta",
+       "url https://blossom.example/b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+       "m image/jpeg",
+       "size 51002",
+       "x b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+       "ox c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+       "encryption-algorithm aes-gcm",
+       "decryption-key d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+       "decryption-nonce e5e5e5e5e5e5e5e5e5e5e5e5",
+       "dim 1200x900"
+      ]
+     ],
+     "content": "Fix the shed door",
+     "id": "bd1bc70c5062bed1f6be74fcef9374e7e46ce18b3ca500909b042d6c03980663"
+    },
+    "drop": null,
+    "after": {
+     "title": "Fix the shed door",
+     "done": false,
+     "assignee": null,
+     "comments": 0,
+     "files": [
+      [
+       "imeta",
+       "url https://blossom.example/b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+       "m image/jpeg",
+       "size 51002",
+       "x b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+       "ox c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+       "encryption-algorithm aes-gcm",
+       "decryption-key d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+       "decryption-nonce e5e5e5e5e5e5e5e5e5e5e5e5",
+       "dim 1200x900"
+      ]
+     ],
+     "edits": [
+      {
+       "who": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+       "at": 1797404500,
+       "changed": [
+        "due"
+       ],
+       "due": null
+      }
+     ]
+    },
+    "header": {
+     "open": 2,
+     "assigned": 0,
+     "done": 0
+    }
+   },
+   {
+    "name": "b assigns me’s to-do to c (anyone changes who is on it)",
+    "rumor": {
+     "pubkey": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+     "created_at": 1797404600,
+     "kind": 2101,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "83855d644f6f35d67c5eb6b66387029d2df47a6245c35256739b05aee63cffda"
+      ],
+      [
+       "action",
+       "assign"
+      ],
+      [
+       "to",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ]
+     ],
+     "content": "",
+     "id": "d1ae7f845f2b52bb87b7f3dbe516c009bd5c1e9a5220a781cbda7303b9152ee2"
+    },
+    "drop": null,
+    "after": {
+     "title": "Fix the shed door",
+     "done": false,
+     "assignee": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+     "comments": 0,
+     "files": [
+      [
+       "imeta",
+       "url https://blossom.example/b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+       "m image/jpeg",
+       "size 51002",
+       "x b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+       "ox c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+       "encryption-algorithm aes-gcm",
+       "decryption-key d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+       "decryption-nonce e5e5e5e5e5e5e5e5e5e5e5e5",
+       "dim 1200x900"
+      ]
+     ],
+     "edits": [
+      {
+       "who": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+       "at": 1797404500,
+       "changed": [
+        "due"
+       ],
+       "due": null
+      }
+     ]
+    },
+    "header": {
+     "open": 2,
+     "assigned": 1,
+     "done": 0
+    }
+   },
+   {
+    "name": "an edit dated before the two edits above arrives late: applied in date order, the later version stays",
+    "rumor": {
+     "pubkey": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+     "created_at": 1797404250,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "cd98c7ba9f23d23044c896ccfb9c0b81684dec1edb7ad152a6d22ed03d654091"
+      ]
+     ],
+     "content": "Label the boxes",
+     "id": "817d0c9b6195a841d9a23e6f6cc084529193a3a70b94ffdd040cf4b6712cd71e"
+    },
+    "drop": null,
+    "after": {
+     "title": "Label the seed boxes by Friday",
+     "done": false,
+     "assignee": null,
+     "comments": 0,
+     "due": 1797832000,
+     "edits": [
+      {
+       "who": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+       "at": 1797404200,
+       "changed": [
+        "title"
+       ]
+      },
+      {
+       "who": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+       "at": 1797404250,
+       "changed": [
+        "title",
+        "files"
+       ],
+       "added": 0,
+       "removed": 1
+      },
+      {
+       "who": "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766",
+       "at": 1797404300,
+       "changed": [
+        "title",
+        "due"
+       ],
+       "due": 1797832000
+      }
+     ]
+    },
+    "header": {
+     "open": 2,
+     "assigned": 1,
+     "done": 0
+    }
    }
   ]
  },
@@ -1109,6 +1740,48 @@
      ],
      "content": "",
      "id": "3d13a3fde85127c7493c1c4fc6cebae9ee3f85cef0adaf6d795db1ddf1bce5cf"
+    },
+    "copies": {
+     "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f": true,
+     "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766": true,
+     "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337": true
+    }
+   },
+   {
+    "name": "an edit (1010): all silent",
+    "rumor": {
+     "pubkey": "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337",
+     "created_at": 1797404200,
+     "kind": 1010,
+     "tags": [
+      [
+       "p",
+       "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
+      ],
+      [
+       "p",
+       "4d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
+      ],
+      [
+       "p",
+       "531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337"
+      ],
+      [
+       "e",
+       "cd98c7ba9f23d23044c896ccfb9c0b81684dec1edb7ad152a6d22ed03d654091"
+      ],
+      [
+       "imeta",
+       "url https://blossom.example/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1.jpg",
+       "m image/jpeg",
+       "size 48213",
+       "x a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+       "dim 1200x900",
+       "alt seeds.jpg"
+      ]
+     ],
+     "content": "Label the seed boxes by Friday",
+     "id": "9e46ff2c0f6642ce83fdd9f7fd329511d24cd9c832e95fb8c9053284c720fa05"
     },
     "copies": {
      "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f": true,

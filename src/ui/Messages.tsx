@@ -47,7 +47,8 @@ import { manualTries } from '../core/sync'
 import { useTyping, WritingBubble, writingListWords, writingWords } from './Typing'
 import { cleared, messageSent, onTyping, typed, typingIn, type Place } from '../core/typing'
 import { isAgent } from '../core/invite'
-import { DmTodoList, NewDmTodoSheet, TodoHeadLine, dmTodoFeed } from './DmTodos'
+import { NewDmTodoSheet, TodoHeadLine, dmTasks, dmTodoFeed } from './DmTodos'
+import { convEditLines } from './TodoColumn'
 
 // Direct messages and e-mail in one place (#/dm, #/dm/<conv>): members by NIP-17, anyone else
 // by e-mail through the belfry. Your address here is name@domain; mail to it lands here too.
@@ -207,7 +208,7 @@ function NewMessage({ onClose }: { onClose: () => void }) {
   )
 }
 
-export function MessageThread({ conv, pulled = false }: { conv: Conv; pulled?: boolean }) {
+export function MessageThread({ conv }: { conv: Conv }) {
   useVersion()
   const [notesLock, setNotesLock] = useState(false)
   // boards messages/encryption-locked-thread (v84): a device not yet allowed reads no sealed
@@ -248,7 +249,7 @@ export function MessageThread({ conv, pulled = false }: { conv: Conv; pulled?: b
   // Notes to myself: my personal to-dos as cards, at the time they were made (CH-102)
   const todoRows = notes ? personalTasks(personalTodoRumors()).map((k) => ({ k, t: k.at * 1000 })) : []
   // a people conversation's to-dos (CH-103): a card when one is made, a line for each step
-  const convTodoRows = !notes && !mail && conv.startsWith('n:') ? dmTodoFeed(conv).map((x) => ({ x, t: x.at * 1000 })) : []
+  const convTodoRows = !notes && !mail && conv.startsWith('n:') ? [...dmTodoFeed(conv), ...convEditLines(conv, dmTasks(conv))].map((x) => ({ x, t: x.at * 1000 })) : []
   const rows: ({ d: Dm; files: Dm[]; caption?: Dm } | { l: DeviceLine } | { k: Task } | { x: { at: number; key: string; node: JSX.Element } })[] = [...bs, ...lines.map((l) => ({ l, t: l.at })), ...todoRows, ...convTodoRows].sort((a, b) => a.t - b.t)
   const [sharing, setSharing] = useState<DeviceLine | null>(null)
   const onShare = (l: DeviceLine) => setSharing(l)
@@ -268,7 +269,6 @@ export function MessageThread({ conv, pulled = false }: { conv: Conv; pulled?: b
           : <><Who conv={conv} size={30} /><h1><span className="seal-title">{title}{mail ? <BelfryLockButton conv={conv} /> : sealed && <LockButton conv={conv} />}</span>{writers.length ? <small className="writing-text">{writingWords(writers)}</small> : sub && <small>{sub}</small>}</h1>{!mail && <TodoHeadLine conv={conv} />}</>}
         {mail && !isNewMail(conv) && <button className="icon-btn" aria-label={`New e-mail to ${who}`} title="New e-mail (a new thread)" onClick={() => go('dm/' + enc('m:' + addr))}>＋</button>}
       </div>
-      {pulled && <div className="dmt-pulled"><DmTodoList conv={conv} /><button type="button" className="dmt-handle" aria-label="Close the to-dos" onClick={() => back('dm/' + enc(conv))} /></div>}
       <div className="scroll" ref={scroller}>
         <div className="messages dm-list">
           {notes && <div className="notes-line" role="note">{sealed ? NOTES_SEALED : NOTES_OPEN}</div>}

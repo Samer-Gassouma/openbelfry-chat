@@ -958,13 +958,14 @@ export const tasklist: (groupId: string) => { name?: string; tasks: Task[] } = p
   const raw = idx.tasksByList.get(listIdFor(groupId))
   if (!raw?.length) return { name: undefined, tasks: [] }
   const { name, tasks } = reduceTasks(raw)
-  // its author's edits (kind 1010, e = the to-do; the latest wins, as for messages): the title and the timeline (CH-87)
+  // edits (kind 1010, e = the to-do; the latest wins, as for messages): the title and the timeline (CH-87);
+  // CH-106: by anyone who may do it (anyone writing in the channel), not only its author
   if (tasks.size && idx.editsList.length) {
     const del = idx.deleted
     for (const e of idx.editsList.filter((x) => !del.has(x.id) && tasks.has(tag(x, 'e') ?? '')).sort(byTime)) {
       const t = tasks.get(tag(e, 'e') ?? '')
       const title = e.content.trim().slice(0, 300)
-      if (!t || e.pubkey !== t.author || !title) continue
+      if (!t || !title) continue
       t.title = title
       t.history.push({ at: e.created_at, who: e.pubkey, what: 'edited' })
     }

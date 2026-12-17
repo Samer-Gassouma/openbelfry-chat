@@ -16,7 +16,7 @@ import { addressOf, buildMail, parseMail, type Part } from './mime'
 import { displayName, profiles, realName } from './model'
 import { addEvents, all, outboxItems, putOutbox, subscribe, touch, dropOutbox } from './store'
 import { markRead as markReadState, ownMark, readReady, readUpTo } from './readstate'
-import { currentSigner, enqueueSigned, flush, isLocalOnly, me, onOutbox, queryOnce, retryNow, sendStep, queryAuthed, countManualTry } from './sync'
+import { uploadCipher, currentSigner, enqueueSigned, flush, isLocalOnly, me, onOutbox, queryOnce, retryNow, sendStep, queryAuthed, countManualTry } from './sync'
 import { NoHead, TOO_LONG, acceptedSealed, openReportHere, firstSeenOf, isSealedConv, onDecidable, onHistory, onKeysArrived, openDm, sealMailOut, sealWraps, sendMode, setPartners, setRumorSource, takeV1Secrets, v1SecretsHere } from './sealedrt'
 import { belfryNostrKey, demoSetOutside, onAccessInfo } from './access'
 import { placeOf, type OutsidePeople, type Place } from './outsidecore'
@@ -309,6 +309,19 @@ function convOf(rumor: NostrEvent, bridgePk?: string): Conv {
 }
 
 async function fromRumor(rumor: NostrEvent): Promise<Dm | null> {
+  // CH-106: an edit (1010) of a conversation's to-do: p = the others, no h; kept with its conversation's
+  // to-do rumors and judged when read (convtodos.ts: one that names no to-do there changes nothing)
+  if (rumor.kind === 1010 && !tag(rumor, 'h') && tag(rumor, 'e')) {
+    const self = me()
+    const others = [...tagsOf(rumor, 'p')].filter((p) => p !== self)
+    if (others.length || rumor.pubkey !== self) {
+      const id = rumor.id || getEventHash(rumor)
+      const conv = 'n:' + [...new Set([rumor.pubkey, ...tagsOf(rumor, 'p')])].filter((p) => p !== self).sort().join(',')
+      convTodoRumors.set(id, { ...rumor, id, conv })
+      save()
+    }
+    return null
+  }
   // a personal to-do (§30): mine, in Notes to myself, in no group; anything else of these kinds is dropped
   if (rumor.kind >= 2100 && rumor.kind <= 2103) {
     const self = me()
@@ -1310,11 +1323,13 @@ export function dmTodos(conv: Conv): ConvTodo[] {
 export const dmTodoRumors = (conv: Conv): TodoRumor[] => [...convTodoRumors.values()].filter((r) => r.conv === conv && dropWhy(r, [me(), ...peers(conv)]) === null)
 /** Send a to-do rumor in CONV (§30b): p = every participant, no h; like a message of it (saved, the
  *  outbox sends it), every copy silent but an assignment's to someone else. */
-export async function sendConvTodo(conv: Conv, kind: 2100 | 2101 | 2103, tags: string[][], content = ''): Promise<string> {
+export async function sendConvTodo(conv: Conv, kind: 2100 | 2101 | 2103 | 1010, tags: string[][], content = ''): Promise<string> {
   await load()
   const others = peers(conv)
   if (!conv.startsWith('n:') || !others.length || isNotes(conv)) throw new Error('not a people conversation')
-  const rumor = rumorOf(kind, convTags([me(), ...others], tags), content)
+  // nextAt: one of this device's rumors per second, in order (a claim or assign right after its 2100 never
+  // sorts before it: the same second goes by id, convtodos.ts)
+  const rumor = rumorOf(kind, convTags([me(), ...others], tags), content, nextAt())
   convTodoRumors.set(rumor.id, { ...rumor, conv, pending: !isLocalOnly() })
   save(); touch()
   try { await deliver(rumor, others, true, conv) } catch (e) { convTodoRumors.delete(rumor.id); save(); touch(); throw e }
@@ -1322,6 +1337,79 @@ export async function sendConvTodo(conv: Conv, kind: 2100 | 2101 | 2103, tags: s
   if (r) r.pending = false
   save()
   return rumor.id
+}
+
+/** CH-101: a new to-do in CONV with pictures and files: each file encrypted (AES-GCM) and uploaded
+ *  first, then the 2100 carries its imeta (encrypted.md §23: ox, encryption-algorithm, decryption-key,
+ *  decryption-nonce); then who is on it (me: claim; someone: assign). STEP says how far it is. */
+export async function sendConvTodoWithFiles(conv: Conv, title: string, files: File[], who = '', step?: (s: string) => void): Promise<string> {
+  const imetas = await sealTodoFiles(files, step)
+  step?.('Sending…')
+  const id = await sendConvTodo(conv, 2100, imetas, title.trim().slice(0, 300))
+  if (who === me()) await sendConvTodo(conv, 2101, [['e', id], ['action', 'claim']])
+  else if (who) await sendConvTodo(conv, 2101, [['e', id], ['action', 'assign'], ['to', who]])
+  return id
+}
+/** CH-101: FILES encrypted (AES-GCM) and uploaded, as imeta tags for a to-do (encrypted.md §23). */
+export async function sealTodoFiles(files: File[], step?: (s: string) => void): Promise<string[][]> {
+  const max = isGuest(me()) ? MAX_FILE_GUEST : MAX_FILE
+  if (files.some((f) => f.size > max)) throw new Error(tooLarge(max))
+  const imetas: string[][] = []
+  for (const [i, file] of files.entries()) {
+    const n = files.length > 1 ? ` ${i + 1} of ${files.length}` : ''
+    step?.(`Encrypting${n}…`)
+    const plain = new Uint8Array(await file.arrayBuffer())
+    const sealed = await encryptFile(plain)
+    const mime = file.type || 'application/octet-stream'
+    const dim = mime.startsWith('image/') ? await dimsOf(file) : undefined
+    step?.(`Uploading${n}…`)
+    let url: string
+    if (isLocalOnly()) { await kvSet('dmfile:' + sealed.x, bytesToHex(sealed.cipher)); url = `${BELFRY.blossom.replace(/\/+$/, '')}/${sealed.x}` }
+    else url = await uploadCipher(new Blob([sealed.cipher as BlobPart], { type: 'application/octet-stream' }))
+    if (!/^https:\/\//.test(url)) url = `https://${PRIMARY}/blossom/${sealed.x}` // (demo/local Blossom: an https url as the rule wants)
+    localPlainByX.set(sealed.x, URL.createObjectURL(file))
+    imetas.push(['imeta', `url ${url}`, `m ${mime}`, `size ${plain.length}`, `x ${sealed.x}`, `ox ${sealed.ox}`, 'encryption-algorithm aes-gcm', `decryption-key ${sealed.key}`, `decryption-nonce ${sealed.nonce}`,
+      ...(dim ? [`dim ${dim}`] : []), ...(!mime.startsWith('image/') && !mime.startsWith('audio/') && file.name ? [`alt ${file.name.slice(0, 120)}`] : [])])
+  }
+  return imetas
+}
+/** The fields of one imeta tag ("url …", "m …") as a map. */
+export function imetaFields(t: string[]): Record<string, string> {
+  const f: Record<string, string> = {}
+  for (const x of t.slice(1)) { const i = x.indexOf(' '); if (i > 0 && !(x.slice(0, i) in f)) f[x.slice(0, i)] = x.slice(i + 1) }
+  return f
+}
+const localPlainByX = new Map<string, string>()
+const openedByX = new Map<string, Promise<string>>()
+/** A to-do's picture or file (one imeta tag) as a blob: URL to show: an encrypted one downloaded,
+ *  x checked, decrypted, ox checked (dmfiles.openFile); a plain one by its https url. */
+export function todoFileUrl(t: string[]): Promise<string> {
+  const f = imetaFields(t)
+  if (!f['decryption-key']) return /^https:\/\//.test(f.url ?? '') ? Promise.resolve(f.url) : Promise.reject(new Error(UNREADABLE))
+  const x = f.x ?? ''
+  const mine = localPlainByX.get(x)
+  if (mine) return Promise.resolve(mine)
+  let p = openedByX.get(x)
+  if (!p) {
+    p = (async () => {
+      let bytes: Uint8Array | undefined
+      if (isLocalOnly()) { const h = await kvGet<string>('dmfile:' + x); bytes = h ? hexToBytes(h) : undefined }
+      else for (const u of [f.url, `${BELFRY.blossom.replace(/\/+$/, '')}/${x}`]) {
+        try { const r = await fetch(u); if (r.ok) { bytes = new Uint8Array(await r.arrayBuffer()); break } } catch { /* the next */ }
+      }
+      if (!bytes) throw new Error(UNREADABLE)
+      const o = await openFile([['encryption-algorithm', f['encryption-algorithm'] ?? ''], ['decryption-key', f['decryption-key']], ['decryption-nonce', f['decryption-nonce'] ?? ''], ['x', x], ['ox', f.ox ?? ''], ['file-type', f.m ?? '']], bytes)
+      if (!o.ok) throw new Error(UNREADABLE)
+      return URL.createObjectURL(new Blob([o.plain as BlobPart], { type: o.mime }))
+    })()
+    p.catch(() => openedByX.delete(x))
+    openedByX.set(x, p)
+  }
+  return p
+}
+/** The people conversations that have to-dos here (CH-103), for a person's To-dos column. */
+export function todoConvs(): Conv[] {
+  return [...new Set([...convTodoRumors.values()].map((r) => r.conv))].filter((c) => dmTodos(c).length > 0)
 }
 
 /** My personal to-dos' rumors (§30), for model.personalTasks(). */

@@ -9,7 +9,7 @@ import { Sheet } from './common'
 import { BelfryLock } from './Outside'
 import { DoubleLock } from './Sealed'
 
-export type LockKind = 'nostr' | 'e2e' | 'mail-channel' | 'mail-sealed'
+export type LockKind = 'nostr' | 'e2e' | 'mail-channel' | 'mail-sealed' | 'agent'
 
 /** "<community> Belfry", or the name alone when it already ends in Belfry. */
 export function belfryTitle(name: string) {
@@ -26,6 +26,7 @@ const GlobeIco = () => <G><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3
 const BellIco = () => <G><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /><path d="M12 3V2" /></G>
 const DevicesIco = () => <G><rect x="2" y="5" width="13.5" height="9.5" rx="1.5" /><path d="M1 17.5h15" /><rect x="17" y="8" width="5.5" height="11" rx="1.3" /></G>
 const MailIco = () => <G><rect x="3" y="5.5" width="18" height="13" rx="2" /><path d="M3.5 7l8.5 6 8.5-6" /></G>
+const BotIco = () => <G><rect x="5" y="8" width="14" height="11" rx="3" /><path d="M12 4v4M9 13h.01M15 13h.01M3 13v2M21 13v2" /></G>
 const KeyIco = () => <G><circle cx="7.5" cy="12" r="3.5" /><path d="M11 12h10M18 12v3M15 12v2" /></G>
 const EdgeLock = () => <G><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></G>
 const Eye = ({ off }: { off?: boolean }) => <G><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" /><circle cx="12" cy="12" r="3" />{off && <path d="M4 4l16 16" />}</G>
@@ -89,6 +90,15 @@ export function LockPathSheet({ kind, channel, team, onClose, onWho }: {
       mine,
     ]
     lines = ['Like any e-mail, it’s not end-to-end encrypted.', team ? 'Comments for the team never leave the belfry.' : 'Messages between members are.']
+  } else if (kind === 'agent') {
+    // an agent the belfry runs (docs/belfry-agents.md §13, encrypted.md §31): the belfry holds its key
+    // and sends the conversation to the model provider
+    path = [
+      mine, 'Encrypted',
+      { icon: <BellIco />, name: belfry, hot: true, sub: <><span className="lp-k"><KeyIco />Holds the agent’s key.</span> Opens it and sends it to the agent’s model.</>, pill: ['rd', 'Reads it'] }, 'Sent over HTTPS',
+      { icon: <BotIco />, name: 'OpenRouter', sub: 'The model provider: runs the agent’s model', pill: ['rd', 'Reads it'] },
+    ]
+    lines = ['A conversation with an agent your belfry runs isn’t end-to-end encrypted.', 'Messages between members are.']
   } else {
     path = [
       { icon: <DevicesIco />, name: 'Their devices' }, 'Encrypted on their device',

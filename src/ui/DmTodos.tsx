@@ -31,7 +31,7 @@ export function dmTasks(conv: Conv): Task[] {
     const t = byId.get(c.id)
     if (!t) return []
     const pending = dmTodoRumors(conv).some((r) => (r.id === c.id || r.tags.some((x) => x[0] === 'e' && x[1] === c.id)) && (r as { pending?: boolean }).pending)
-    return [{ ...t, title: c.title, done: c.done, assignee: c.assignee ?? undefined, pending, ...(c.due ? { due: c.due } : {}) } as Task & { due?: number }]
+    return [{ ...t, title: c.title, done: c.done, assignee: c.assignee ?? undefined, pending, files: c.files, edits: c.edits, ...(c.due ? { due: c.due } : {}) } as Task & { due?: number }]
   })
 }
 
@@ -84,48 +84,6 @@ export function TodoHeadLine({ conv }: { conv: Conv }) {
   )
 }
 
-/** The conversation's to-dos: open first (on it, up next, open), then Done today (until midnight, CH-104), Add a to-do. */
-export function DmTodoList({ conv, pane }: { conv: Conv; pane?: boolean }) {
-  const [adding, setAdding] = useState(false)
-  const [opened, setOpened] = useState<string | null>(null)
-  const tasks = dmTasks(conv)
-  const rank = (t: Task) => (working(t) ? 0 : t.assignee ? 1 : 2)
-  const open = tasks.filter((t) => !t.done).sort((a, b) => rank(a) - rank(b) || a.at - b.at)
-  const today = tasks.filter((t) => t.done && doneToday(t)).sort((a, b) => (doneBy(b)?.at ?? 0) - (doneBy(a)?.at ?? 0))
-  const cur = opened ? tasks.find((t) => t.id === opened) : undefined
-  const ag = agentToday(conv)
-  const row = (t: Task) => (
-    <button key={t.id} type="button" className={'dmt-row' + (t.done ? ' done' : '') + (working(t) ? ' now' : '') + (t.pending ? ' pending' : '')} onClick={() => setOpened(t.id)}>
-      <span className="t"><b>{t.title}</b><small>{working(t) && ag ? `Working on it now · since ${fmtTime(onItSince(t))}` : stateLine(t)}</small></span>
-      {pane && (t.done ? doneBy(t) : t.assignee) ? <Avatar pubkey={t.done ? doneBy(t)!.who : t.assignee!} size={24} /> : <span className="chev" aria-hidden="true">›</span>}
-    </button>
-  )
-  return (
-    <section className={'dmt-list' + (pane ? ' pane' : '')} aria-label="To-dos">
-      {pane && <button type="button" className="dmt-add top" onClick={() => setAdding(true)}>Add a to-do…</button>}
-      <div className="dmt-cap"><b>To-dos</b> <small>{open.length} open{today.length ? ` · ${today.length} done today` : ''}</small></div>
-      {open.map(row)}
-      {!open.length && <p className="hint dmt-none">Nothing open.</p>}
-      {today.length > 0 && <><div className="dmt-sub">Done today</div>{today.map(row)}</>}
-      {!pane && <button type="button" className="dmt-add" onClick={() => setAdding(true)}>Add a to-do</button>}
-      {adding && <NewDmTodoSheet conv={conv} onClose={() => setAdding(false)} />}
-      {cur && <DmTodoSheet conv={conv} t={cur} onClose={() => setOpened(null)} />}
-    </section>
-  )
-}
-
-/** #/dm/<conv>/todos on a laptop with room: the list as the right column. */
-export function DmTodosPane({ conv }: { conv: Conv }) {
-  const others = peers(conv)
-  return (
-    <div className="screen dmt-pane">
-      <div className="topbar"><h1>To-dos<small>With {others.map((p) => displayName(p)).join(', ')}</small></h1>
-        <button className="icon-btn" aria-label="Close the to-dos" onClick={() => back('dm/' + enc(conv))}>✕</button></div>
-      <div className="scroll pad"><DmTodoList conv={conv} pane /></div>
-    </div>
-  )
-}
-
 /** Who's on it: Me, each person, Nobody, as one segmented choice while they fit (4 with Nobody), else a list. */
 function WhoPick({ conv, value, onChange }: { conv: Conv; value: string; onChange: (v: string) => void }) {
   const people = [me(), ...peers(conv)]
@@ -172,55 +130,6 @@ export function NewDmTodoSheet({ conv, onClose }: { conv: Conv; onClose: () => v
         {err && <p className="error" role="alert">{err}</p>}
         <button className="btn" disabled={busy || !title.trim()}>{busy ? 'Adding…' : 'Add'}</button>
       </>}</Form>
-    </Sheet>
-  )
-}
-
-/** A to-do of the conversation: done / not done, who is on it (Assign to), take it, delete (its author). */
-function DmTodoSheet({ conv, t, onClose }: { conv: Conv; t: Task; onClose: () => void }) {
-  const [assigning, setAssigning] = useState(false)
-  const [deleting, setDeleting] = useState(false)
-  const [err, setErr] = useState('')
-  const act = (action: string, more: string[][] = []) => sendConvTodo(conv, 2101, [['e', t.id], ['action', action], ...more]).then(() => setErr(''), (e) => setErr(plainError(e)))
-  if (assigning) return <AssignSheet conv={conv} t={t} onClose={() => setAssigning(false)} />
-  return (
-    <Sheet title={t.title} onClose={onClose}>
-      <p className="hint">{stateLine(t)}{(t as Task & { due?: number }).due ? ` · due ${new Date((t as Task & { due?: number }).due! * 1000).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}` : ''}</p>
-      <div className="act-group">
-        <Btn className="act" onClick={() => act(t.done ? 'undone' : 'done')}><span>{t.done ? 'Mark as not done' : 'Mark as done'}</span></Btn>
-        {!t.done && t.assignee !== me() && <Btn className="act" onClick={() => act('claim')}><span>I'll do it</span></Btn>}
-        {!t.done && t.assignee === me() && <Btn className="act" onClick={() => act('unclaim')}><span>I won't do it</span></Btn>}
-        {!t.done && <button className="act" onClick={() => setAssigning(true)}><span>Who is on it<small>{t.assignee ? displayName(t.assignee) : 'Nobody yet'}</small></span></button>}
-        {t.author === me() && <button className="act danger" onClick={() => setDeleting(true)}><span>Delete the to-do</span></button>}
-      </div>
-      {t.comments.length > 0 && <div className="dmt-notes">{t.comments.map((c, i) => <p key={i}><b>{short(c.author)}</b> {c.text}</p>)}</div>}
-      {err && <p className="error" role="alert">{err}</p>}
-      {deleting && <ConfirmSheet title="Delete this to-do?" danger confirmLabel="Delete" onClose={() => setDeleting(false)} onConfirm={async () => { await act('delete'); setDeleting(false); onClose() }}><p>It goes for everyone in this conversation.</p></ConfirmSheet>}
-    </Sheet>
-  )
-}
-
-/** Assign to: the people of this conversation and Nobody (todos/list-swipe-iphone-picker). */
-function AssignSheet({ conv, t, onClose }: { conv: Conv; t: Task; onClose: () => void }) {
-  const open = dmTasks(conv).filter((x) => !x.done)
-  const [err, setErr] = useState('')
-  const pick = async (p: string) => {
-    try {
-      if (!p) { if (t.assignee) await sendConvTodo(conv, 2101, [['e', t.id], ['action', 'unassign'], ['to', t.assignee]]) }
-      else if (p === me()) await sendConvTodo(conv, 2101, [['e', t.id], ['action', 'claim']])
-      else await sendConvTodo(conv, 2101, [['e', t.id], ['action', 'assign'], ['to', p]])
-      onClose()
-    } catch (e) { setErr(plainError(e)) }
-  }
-  return (
-    <Sheet title="Assign to" onClose={onClose}>
-      <p className="hint">{t.title}</p>
-      <div className="dmt-pick">
-        {[me(), ...peers(conv)].map((p) => { const n = open.filter((x) => x.assignee === p).length; return (
-          <Btn key={p} className={'dmt-pick-row' + (t.assignee === p ? ' on' : '')} onClick={() => pick(p)}><Avatar pubkey={p} size={28} /><span className="t"><b>{p === me() ? `Me · ${displayName(p)}` : displayName(p)}</b>{n > 0 && <small>On {n} to-do{n === 1 ? '' : 's'} here</small>}</span>{t.assignee === p && <span aria-hidden="true">✓</span>}</Btn>) })}
-        <Btn className={'dmt-pick-row' + (!t.assignee ? ' on' : '')} onClick={() => pick('')}><span className="dmt-nobody" aria-hidden="true">–</span><span className="t"><b>Nobody</b><small>Anyone of you can take it</small></span>{!t.assignee && <span aria-hidden="true">✓</span>}</Btn>
-      </div>
-      {err && <p className="error" role="alert">{err}</p>}
     </Sheet>
   )
 }

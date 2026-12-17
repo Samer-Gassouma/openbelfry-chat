@@ -34,6 +34,7 @@ export async function loadAccessInfo(): Promise<AccessInfo | null> {
   info ??= (await kvGet<AccessInfo>('access-info')) ?? null
   if (!belfryAdmins.length) belfryAdmins = (await kvGet<string[]>('belfry-admins')) ?? []
   if (!Object.keys(belfryAgents).length) belfryAgents = (await kvGet<Record<string, string>>('belfry-agents')) ?? {}
+  if (!agentsRun.size) agentsRun = new Set((await kvGet<string[]>('belfry-agents-run')) ?? [])
   if (!handlerKeys.length) handlerKeys = (await kvGet<string[]>('belfry-handler-keys')) ?? []
   nostrKey ||= (await kvGet<string>('belfry-nostr-key')) ?? ''
   groupsPub ||= (await kvGet<string>('belfry-groups-key')) ?? ''
@@ -86,6 +87,11 @@ export async function loadAccessInfo(): Promise<AccessInfo | null> {
       const an = (doc as { agent_names?: unknown }).agent_names
       agentNames = an && typeof an === 'object' ? Object.fromEntries(Object.entries(an as Record<string, unknown>).filter(([k, v]) => /^[0-9a-f]{64}$/.test(k) && typeof v === 'string' && v.trim()).map(([k, v]) => [k, (v as string).trim().slice(0, 60)])) : {}
       await kvSet('belfry-agents', belfryAgents)
+      // agents this belfry runs (docs/belfry-agents.md §13, encrypted.md §31): it holds their device key and
+      // sends their conversations to the model provider: a single lock, never the double one
+      const ar = (doc as { agents_run?: unknown }).agents_run
+      agentsRun = new Set(Array.isArray(ar) ? ar.filter((k): k is string => typeof k === 'string' && /^[0-9a-f]{64}$/.test(k)) : [])
+      await kvSet('belfry-agents-run', [...agentsRun])
       setBranding(doc.branding ?? {}) // the admins' logo, cover and colours (absent: none)
     }
   } catch { /* offline: the cached state */ }
@@ -144,6 +150,11 @@ export const belfryGroupsKey = () => groupsPub
 let belfryAgents: Record<string, string> = {}
 /** Whose agent PUBKEY is, when it is a member's own agent. */
 export const agentOwner = (pubkey: string): string | undefined => belfryAgents[pubkey]
+let agentsRun = new Set<string>()
+/** An agent this belfry runs (belfry.json "agents_run"): its conversations go through the belfry to the model provider. */
+export const runByBelfry = (pubkey: string) => agentsRun.has(pubkey)
+/** Demo mode only (tests): the agents this belfry runs. */
+export function demoSetAgentsRun(keys: string[]) { agentsRun = new Set(keys); listeners.forEach((l) => l()) }
 /** Every member's own agent → its member (belfry.json "agents"). */
 export const agentOwners = (): Record<string, string> => ({ ...belfryAgents })
 const REMOTE_KEY = 'belfry-remote-apps'

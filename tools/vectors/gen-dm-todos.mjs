@@ -16,7 +16,7 @@ const key = (b) => getPublicKey(new Uint8Array(32).fill(b))
 const me = key(1), b = key(2), c = key(3), x = key(4) // x: someone outside every conversation
 const T0 = 1797400000
 const rumor = (pubkey, at, kind, tags, content = '') => { const r = { pubkey, created_at: at, kind, tags, content }; return { ...r, id: getEventHash(r) } }
-const after = (todos, id) => { const t = todos.find((y) => y.id === id); return t ? { title: t.title, done: t.done, assignee: t.assignee, comments: t.comments.length, ...(t.due !== undefined ? { due: t.due } : {}) } : null }
+const after = (todos, id) => { const t = todos.find((y) => y.id === id); return t ? { title: t.title, done: t.done, assignee: t.assignee, comments: t.comments.length, ...(t.due !== undefined ? { due: t.due } : {}), ...(t.files.length ? { files: t.files } : {}), ...(t.edits.length ? { edits: t.edits } : {}) } : null }
 
 /** a conversation's steps: each rumor, then the to-do's state and the header's state after it */
 function steps(people, list) {
@@ -60,6 +60,23 @@ const group = steps(P3, [
   ['a due tag that isn’t a number: the to-do is kept, without a due date', t5, t5.id],
 ])
 
+// ---- CH-101 pictures and files on a to-do, CH-106 edits by anyone who may do it (the group me, b, c) -------
+const X = (n) => n.toString(16).padStart(2, '0').repeat(32)
+const plainImeta = ['imeta', `url https://blossom.example/${X(0xa1)}.jpg`, 'm image/jpeg', 'size 48213', `x ${X(0xa1)}`, 'dim 1200x900', 'alt seeds.jpg']
+const encImeta = ['imeta', `url https://blossom.example/${X(0xb2)}`, 'm image/jpeg', 'size 51002', `x ${X(0xb2)}`, `ox ${X(0xc3)}`, 'encryption-algorithm aes-gcm', `decryption-key ${X(0xd4)}`, `decryption-nonce ${'e5'.repeat(12)}`, 'dim 1200x900']
+const t6 = rumor(b, T0 + 4000, 2100, C.convTags(P3, [plainImeta]), 'Label the seed boxes')
+const t7 = rumor(me, T0 + 4100, 2100, C.convTags(P3, [encImeta, ['due', String(T0 + 3 * 86400)]]), 'Fix the shed door')
+const edits = steps(P3, [
+  ['b adds a to-do with a picture (plain imeta, NIP-92)', t6, t6.id],
+  ['me adds one with an encrypted picture (encrypted.md §23 imeta) and a due date', t7, t7.id],
+  ['c, not its author, renames b’s to-do (1010: the whole new version, picture kept)', rumor(c, T0 + 4200, 1010, C.convTags(P3, [['e', t6.id], plainImeta]), 'Label the seed boxes by Friday'), t6.id],
+  ['b edits it again: due date added, picture removed (latest wins)', rumor(b, T0 + 4300, 1010, C.convTags(P3, [['e', t6.id], ['due', String(T0 + 5 * 86400)]]), 'Label the seed boxes by Friday'), t6.id],
+  ['c changes nothing (same version): kept, no edit line', rumor(c, T0 + 4400, 1010, C.convTags(P3, [['e', t6.id], ['due', String(T0 + 5 * 86400)]]), 'Label the seed boxes by Friday'), t6.id],
+  ['b clears the due date of me’s to-do and keeps its encrypted picture', rumor(b, T0 + 4500, 1010, C.convTags(P3, [['e', t7.id], encImeta]), 'Fix the shed door'), t7.id],
+  ['b assigns me’s to-do to c (anyone changes who is on it)', rumor(b, T0 + 4600, 2101, C.convTags(P3, [['e', t7.id], ['action', 'assign'], ['to', c]])), t7.id],
+  ['an edit dated before the two edits above arrives late: applied in date order, the later version stays', rumor(c, T0 + 4250, 1010, C.convTags(P3, [['e', t6.id]]), 'Label the boxes'), t6.id],
+])
+
 // ---- dropped (in the group conversation me, b, c) ---------------------------------------------------
 const drop = [
   ['an author outside the conversation', rumor(x, T0 + 2000, 2100, C.convTags(P3), 'Sneaky')],
@@ -71,6 +88,9 @@ const drop = [
   ['an h tag (a channel’s to-do)', rumor(me, T0 + 2060, 2100, C.convTags(P3, [['h', 'general'], ['t', '0123456789abcdef']]), 'Channel')],
   ['an unknown action', rumor(me, T0 + 2070, 2101, C.convTags(P3, [['e', t2.id], ['action', 'archive']]))],
   ['an empty title', rumor(me, T0 + 2080, 2100, C.convTags(P3), '   ')],
+  ['an edit by someone outside the conversation', rumor(x, T0 + 2090, 1010, C.convTags(P3, [['e', t2.id]]), 'Taken over')],
+  ['an edit without a title', rumor(b, T0 + 2091, 1010, C.convTags(P3, [['e', t2.id]]), '  ')],
+  ['an edit naming no to-do (no e)', rumor(b, T0 + 2092, 1010, C.convTags(P3), 'Which one?')],
 ].map(([why, r]) => ({ why, rumor: r, drop: C.dropWhy(r, P3) }))
 for (const d of drop) if (d.drop === null) throw new Error('kept: ' + d.why)
 
@@ -82,17 +102,19 @@ const silent = [
   ['an assignment to b: b’s copy is a normal one, the others silent', assignB, [me, b, c]],
   ['b assigns to b: all silent (nobody else to tell)', selfAssign, [me, b, c]],
   ['a claim: all silent', claimC, [me, b, c]],
+  ['an edit (1010): all silent', edits[2].rumor, [me, b, c]],
 ].map(([name, r, to]) => ({ name, rumor: r, copies: Object.fromEntries(to.map((p) => [p, C.silentCopy(r, p)])) }))
 
 const doc = {
-  about: 'To-dos in any private conversation (open-belfry/server CH-103, docs/encrypted.md §30b), extending personal-todos.json (a conversation of one). Written by belfry-webapp 2026-12-16 from src/core/convtodos.ts for web, iPhone and Android. The usual 2100 (content = title) / 2101 (e, action = claim | unclaim | working | idle | done | undone | assign | unassign | delete) / 2103 (e, content = comment) as RUMORS of a people conversation (format 3: one 8572 copy per person), p = every participant of the conversation (exactly that set), no h, no t. assign / unassign carry ["to", <account>]: exactly one, a participant. A rumor is dropped when its author is not a participant, its p are not exactly the conversation’s people, it has h or t, its to is missing, repeated or outside, its action is unknown, or its title or comment is empty. Kept rumors apply in date order (the same second: by id): any participant adds, claims, assigns, unassigns and updates; claim = the claimer becomes the assignee; unclaim / unassign only clear the assignee when it is that person; only the author deletes (a delete by anyone else changes nothing). header = {open, assigned (of the open), done}. A 2100 may carry ["due", <unix seconds>] as on a channel’s to-do: one tag of digits gives the to-do its due date (shown in after as due, absent when none); anything else is ignored and the to-do kept. Outer ["silent","1"] on every copy except the copy to the person an assign gives the to-do to, when that person is not its sender. Keys: me = pubkey of 32 bytes of 0x01 (as personal-todos.json), b = 0x02…, c = 0x03…, x = 0x04… (outside). Ids are NIP-01 hashes of the rumor (no sig). drop = null means kept; a dropped rumor’s drop is a reason in words for people, apps compare only kept (null) or dropped (non-null).',
+  about: 'To-dos in any private conversation (open-belfry/server CH-103, docs/encrypted.md §30b), extending personal-todos.json (a conversation of one). Written by belfry-webapp 2026-12-16, CH-101/CH-106 cases 2026-12-17, from src/core/convtodos.ts for web, iPhone and Android. The usual 2100 (content = title) / 2101 (e, action = claim | unclaim | working | idle | done | undone | assign | unassign | delete) / 2103 (e, content = comment) as RUMORS of a people conversation (format 3: one 8572 copy per person), p = every participant of the conversation (exactly that set), no h, no t. assign / unassign carry ["to", <account>]: exactly one, a participant. A rumor is dropped when its author is not a participant, its p are not exactly the conversation’s people, it has h or t, its to is missing, repeated or outside, its action is unknown, or its title or comment is empty. Kept rumors apply in date order (the same second: by id): any participant adds, claims, assigns, unassigns and updates; claim = the claimer becomes the assignee; unclaim / unassign only clear the assignee when it is that person; only the author deletes (a delete by anyone else changes nothing). header = {open, assigned (of the open), done}. A 2100 may carry ["due", <unix seconds>] as on a channel’s to-do: one tag of digits gives the to-do its due date (shown in after as due, absent when none); anything else is ignored and the to-do kept. CH-101: a 2100 may carry imeta tags (NIP-92: url, m, size, x, dim, alt …; encrypted.md §23 adds ox, encryption-algorithm, decryption-key, decryption-nonce for an encrypted file); after.files lists the imeta tags with an https url (absent when none). CH-106: anyone who may do the to-do (a participant) edits it with a kind 1010 rumor (e = the to-do, same p, no h): its content is the new title and its due and imeta tags the new ones (no due = cleared, no imeta = no files); kept 1010s apply in date order like the rest, so the latest wins; a 1010 without a title, without one e, or by a non-participant is dropped; after.edits lists the edits that changed something: who, at, changed (title, due, files), with added and removed (files by url) when files changed and due (the new one, null when cleared) when due changed. Edits are silent on every copy. Outer ["silent","1"] on every copy except the copy to the person an assign gives the to-do to, when that person is not its sender. Keys: me = pubkey of 32 bytes of 0x01 (as personal-todos.json), b = 0x02…, c = 0x03…, x = 0x04… (outside). Ids are NIP-01 hashes of the rumor (no sig). drop = null means kept; a dropped rumor’s drop is a reason in words for people, apps compare only kept (null) or dropped (non-null).',
   keys: { me, b, c, x },
   one_to_one: { people: P1, steps: one },
   group: { people: P3, steps: group },
   drop: { people: P3, cases: drop },
+  edits: { people: P3, steps: edits },
   silent: { people: P3, cases: silent },
 }
 writeFileSync(path.join(root, 'vectors/dm-todos.json'), JSON.stringify(doc, null, 1) + '\n')
-for (const s of [...one, ...group]) console.log((s.drop ?? 'kept').padEnd(6), s.name.padEnd(64), JSON.stringify(s.after), JSON.stringify(s.header))
+for (const s of [...one, ...group, ...edits]) console.log((s.drop ?? 'kept').padEnd(6), s.name.padEnd(64), JSON.stringify(s.after), JSON.stringify(s.header))
 console.log(drop.map((d) => d.why + ' → ' + d.drop).join('\n'))
 console.log(silent.map((s) => s.name + ' ' + JSON.stringify(Object.values(s.copies))).join('\n'))

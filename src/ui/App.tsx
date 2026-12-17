@@ -72,7 +72,8 @@ const Diagnostics = lazyOf(() => import('./Accounts'), 'Diagnostics')
 const RemoteAppsScreen = lazyOf(() => import('./RemoteApps'), 'RemoteAppsScreen')
 const MailClientScreen = lazyOf(() => import('./MailClient'), 'MailClientScreen')
 const AgentPromptScreen = lazyOf(() => import('./AgentPrompt'), 'AgentPromptScreen')
-const DmTodosPane = lazyOf(() => import('./DmTodos'), 'DmTodosPane')
+const ConvTodosColumn = lazyOf(() => import('./TodoColumn'), 'ConvTodosColumn')
+const PersonTodosColumn = lazyOf(() => import('./TodoColumn'), 'PersonTodosColumn')
 const BelfryEventsScreen = lazyOf(() => import('./BelfryEvents'), 'BelfryEventsScreen')
 const BrandingScreen = lazyOf(() => import('./Branding'), 'BrandingScreen')
 const ChannelInfo = lazyOf(() => import('./ChannelInfo'), 'ChannelInfo')
@@ -467,12 +468,17 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   else if (section === 'dm' && a === 'unlock') view = <ShowHowScreen />
   else if (section === 'dm' && a === 'requests') view = <RequestsScreen />
   else if (section === 'dm' && a && b === 'lock') view = <EncryptionScreen conv={a} />
+  else if (section === 'dm' && a && b === 'u' && c && d === 'todos') { // its To-dos (todo-column/one-person): in the profile's place, ‹ back to it
+    const col = <PersonTodosColumn key={c} id={c} backTo={'dm/' + encodeURIComponent(a) + '/u/' + c} />
+    if (wide && three) { view = <MessageThread conv={a} />; pane = col } else view = col
+  }
   else if (section === 'dm' && a && b === 'u' && c) { // a profile opened from the conversation: a column right of it with room (openProfile)
     const prof = <ProfileView key={c + (d === 'in' ? e : '')} id={c} inGroup={d === 'in' ? e : undefined} pane={wide && three ? 'dm/' + encodeURIComponent(a) : undefined} />
     if (wide && three) { view = <MessageThread conv={a} />; pane = prof } else view = prof
   }
-  else if (section === 'dm' && a && b === 'todos') { // CH-103: the conversation's to-dos, a column right of it with room, else pulled down
-    if (wide && three) { view = <MessageThread conv={a} />; pane = <DmTodosPane key={a} conv={a} /> } else view = <MessageThread conv={a} pulled />
+  else if (section === 'dm' && a && b === 'todos') { // CH-103: the conversation's To-dos column (todo-column/*): right of it with room, else its own screen; /todos/<id>: one to-do in its place
+    const col = <ConvTodosColumn key={a + (c ?? '')} conv={a} todo={c} />
+    if (wide && three) { view = <MessageThread conv={a} />; pane = col } else view = col
   }
   else if (section === 'dm' && a) view = <MessageThread conv={a} />
   else if (section === 'dm') view = <MessagesList />
@@ -500,12 +506,16 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   else if (section === 'admin') view = <Admin sub={a} id={b} />
   else if (section === 'search') view = <SearchView channel={a} />
   else if (section === 'u' && a && b === 'prompt') view = <AgentPromptScreen key={a} id={a} />
+  else if (section === 'u' && a && b === 'todos') view = <PersonTodosColumn key={a} id={a} backTo={'u/' + a} />
   else if (section === 'u') view = <ProfileView key={a + (b === 'in' ? c : '')} id={a} inGroup={b === 'in' ? c : undefined} />
   else if (chanState === 'deleted' && !eventOfGroup(chanId)) view = <DeletedGroup /> // whatever the link was to: its chat, page, a thread, a message
   else {
     const id = chanId
     const evOf = eventOfGroup(id) // an event's chat opens as the event
-    if (b === 'u' && c) { // a profile opened from the channel: a column right of it with room (openProfile)
+    if (b === 'u' && c && d === 'todos') { // a person's To-dos from their profile beside the channel
+      const col = <PersonTodosColumn key={c} id={c} backTo={'c/' + encodeURIComponent(id) + '/u/' + c} />
+      if (wide && three) { view = evOf ? <EventScreen key={id} coord={evOf.coord} /> : <ChannelView id={id} />; pane = col } else view = col
+    } else if (b === 'u' && c) { // a profile opened from the channel: a column right of it with room (openProfile)
       const prof = <ProfileView key={c + (d === 'in' ? e : '')} id={c} inGroup={d === 'in' ? e : undefined} pane={wide && three ? 'c/' + encodeURIComponent(id) : undefined} />
       if (wide && three) { view = evOf ? <EventScreen key={id} coord={evOf.coord} /> : <ChannelView id={id} />; pane = prof } else view = prof
     } else if (group(id)?.archived && b && ARCHIVED_READS.has(b)) view = <ChannelInfo key={b} id={id} initial={b === 'info' ? (c === 'members' ? 'members' : 'about') : INFO_PAGES[b] === 'tasks' ? 'about' : INFO_PAGES[b]} />
@@ -567,7 +577,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
           {list && <section className="col col-list" aria-label="List" onPointerDownCapture={tapIn('list')} onClickCapture={tapIn('list')} onKeyDownCapture={tapIn('list')}><Suspense fallback={<div className="screen" />}>{list}</Suspense></section>}
           {!todayAlone && <main className={'main screen col col-main' + (section === 'c' && b === 'todo' ? ' col-todo' : '')} onPointerDownCapture={tapIn('main')} onClickCapture={tapIn('main')} onKeyDownCapture={tapIn('main')}>{content}</main>}
           {xl && <div id="form-slot-main" className="form-slot" />}
-          {pane && <aside className={'thread-pane col col-thread' + (b === 'u' ? ' col-profile' : '')} aria-label={b === 'u' ? 'Profile' : b === 'todos' ? 'To-dos' : 'Thread'} onPointerDownCapture={tapIn('pane')} onClickCapture={tapIn('pane')} onKeyDownCapture={tapIn('pane')}><Suspense fallback={<div className="screen" />}>{pane}</Suspense></aside>}
+          {pane && <aside className={'thread-pane col col-thread' + (b === 'u' ? ' col-profile' : '')} aria-label={b === 'u' ? (d === 'todos' ? 'To-dos' : 'Profile') : b === 'todos' ? 'To-dos' : 'Thread'} onPointerDownCapture={tapIn('pane')} onClickCapture={tapIn('pane')} onKeyDownCapture={tapIn('pane')}><Suspense fallback={<div className="screen" />}>{pane}</Suspense></aside>}
           {xl && <div id="form-slot-side" className="form-slot" />}
         </div>
         {xl && member && (room || todayAlone) && <aside className="wgs-wrap" aria-label="Today" onPointerDownCapture={tapIn('widgets')} onClickCapture={tapIn('widgets')} onKeyDownCapture={tapIn('widgets')}><TodayWidgets /></aside>}

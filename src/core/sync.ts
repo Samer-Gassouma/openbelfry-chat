@@ -606,6 +606,12 @@ export async function uploadBlob(file: File, max = 1600): Promise<string> {
   return upload(small, { blobKey: '', name: file.name || 'cover.jpg', mime: small.type || 'image/jpeg', size: small.size })
 }
 
+/** An encrypted file's bytes (CH-101: a to-do's picture or file, already AES-GCM sealed) to Blossom: its url. */
+export async function uploadCipher(blob: Blob): Promise<string> {
+  if (!signer) throw new Error('Not signed in.')
+  return upload(blob, { blobKey: '', name: 'file', mime: 'application/octet-stream', size: blob.size })
+}
+
 /** A picture as it is (a link preview's, made small already) to Blossom: its address and x (sha256). The
  *  demo (no relay) keeps it in the page. */
 export async function uploadImage(blob: Blob): Promise<{ url: string; x: string }> {

@@ -5,7 +5,7 @@ import { outsidePeople } from './settings'
 import { generateSecretKey, getPublicKey } from 'nostr-tools'
 import * as domainsCfg from '../config'
 import { addOtherBelfry } from './accounts'
-import { demoSetAgents } from './access'
+import { demoSetAgents, demoSetAgentsRun } from './access'
 import { dropUrl } from './actions'
 import { demoButtons } from './buttons'
 import { cardUrl } from './cards'
@@ -135,7 +135,7 @@ export function installDemo() {
   Object.assign(window, {
     demoRole: applyRole, demoButtons, demoMail, demoMailPost, demoInboxMail, demoInboxChannel, lastChannelMail,
     demoGuestJoin, demoGuestReading, demoPeople, demoApply, demoGuest, demoRoles, demoAgentPost, demoRequests,
-    demoGroup, demoEvent, demoCheckedIn, demoSteward, demoCode, demoApplyStatus, demoCharter, demoSetAgents,
+    demoGroup, demoEvent, demoCheckedIn, demoSteward, demoCode, demoApplyStatus, demoCharter, demoSetAgents, demoSetAgentsRun,
     demoSealed, demoAsk, demoAdded, demoLinked, demoUnlockHere, demoFreshElsewhere,
     __demoTyping: demoTyping, __demoTypingSent: () => demoTypingSent, __demoMe: () => me(), __storeAll: () => all(me()),
     __demoOrder: () => orderContent(), __demoDomains: demoDomains, demoDmAt, demoConvTodo, demoDmTodos, demoPersonKey, demoReceipt, demoOutsideOn, demoOutside, demoOutsideReport, demoLastOutside, demoLastOutsideRid, __outsidePeople: outsidePeople, __threads: () => threads().map((t) => t.conv),

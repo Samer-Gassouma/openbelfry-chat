@@ -556,14 +556,14 @@ console.log(bad ? `vectors: ${bad} failed` : 'vectors: all ok')
   await build({ entryPoints: [path.join(root, 'src/core/convtodos.ts')], bundle: true, platform: 'node', format: 'esm', outfile: o, logLevel: 'error' })
   const C = await import(o + '?' + Date.now())
   const f = path.join(root, 'vectors/dm-todos.json'), v = JSON.parse(readFileSync(f, 'utf8'))
-  const after = (todos, id) => { const t = todos.find((y) => y.id === id); return t ? { title: t.title, done: t.done, assignee: t.assignee, comments: t.comments.length, ...(t.due !== undefined ? { due: t.due } : {}) } : null }
-  for (const conv of [v.one_to_one, v.group]) {
+  const after = (todos, id) => { const t = todos.find((y) => y.id === id); return t ? { title: t.title, done: t.done, assignee: t.assignee, comments: t.comments.length, ...(t.due !== undefined ? { due: t.due } : {}), ...(t.files.length ? { files: t.files } : {}), ...(t.edits.length ? { edits: t.edits } : {}) } : null }
+  for (const conv of [v.one_to_one, v.group, v.edits]) {
     const seen = []
     for (const s of conv.steps) {
       seen.push(s.rumor)
       const todos = C.convTodos(seen, conv.people)
-      const id = s.after ? conv.steps.find((x) => x.rumor.kind === 2100 && x.after?.title === s.after.title)?.rumor.id : (s.rumor.tags.find((t) => t[0] === 'e')?.[1] ?? s.rumor.id)
-      check(`dm-todos ${conv.people.length === 2 ? '1:1' : 'group'}: ${s.name}`, (C.dropWhy(s.rumor, conv.people) === null) === (s.drop === null) && eq(after(todos, id), s.after) && eq(C.todoState(todos), s.header), { after: after(todos, id), header: C.todoState(todos) })
+      const id = s.rumor.tags.find((t) => t[0] === 'e')?.[1] ?? s.rumor.id
+      check(`dm-todos ${conv === v.edits ? 'files+edits' : conv.people.length === 2 ? '1:1' : 'group'}: ${s.name}`, (C.dropWhy(s.rumor, conv.people) === null) === (s.drop === null) && eq(after(todos, id), s.after) && eq(C.todoState(todos), s.header), { after: after(todos, id), header: C.todoState(todos) })
     }
   }
   for (const d of v.drop.cases) check(`dm-todos drop: ${d.why}`, C.dropWhy(d.rumor, v.drop.people) !== null)
