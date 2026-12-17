@@ -318,6 +318,13 @@ function claimerOf(group: string): string | undefined {
   }
   return claimers.map.get(group)
 }
+/** A decision a host made from Airtable (docs/airtable.md §4): the groups key's 9000 / 9001 with
+ *  ["by", <host>] and ["via", "airtable"]. The apps say "<Name> via Airtable". Honoured only on the
+ *  groups key's own events, like `by`. */
+export function viaAirtable(e: { pubkey: string; kind: number; tags: string[][] }): boolean {
+  const gk = belfryGroupsKey()
+  return !!gk && e.pubkey === gk && (e.kind === 9000 || e.kind === 9001) && e.tags.some((t) => t[0] === 'via' && t[1] === 'airtable') && e.tags.some((t) => t[0] === 'by' && /^[0-9a-f]{64}$/.test(t[1] ?? ''))
+}
 /** E's real author: the person behind an event the groups key signed for them (["by"], or the
  *  card's claimer); anyone else's events are their own. */
 export function authorOf(e: { pubkey: string; kind: number; tags: string[][] }): string {

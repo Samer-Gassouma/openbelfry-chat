@@ -149,6 +149,8 @@ export const testFormat3 = () => setFormat(3)
 /** The belfry's groups key (belfry.json "groups_key"): it signs the relay's group events. */
 let groupsPub = ''
 export const belfryGroupsKey = () => groupsPub
+/** Demo mode only (tests). */
+export function demoSetGroupsKey(k: string) { groupsPub = k; listeners.forEach((l) => l()) }
 
 // A member's own agent (belfry.json "agents", Belfry's agents.py): a member for as long as its
 // member is one. Not a guest.

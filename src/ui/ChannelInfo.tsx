@@ -19,7 +19,7 @@ import { setArchived, mayPickAddress, setInbox, setVisibility, setWebPage } from
 import { inboxKnown, isInbox, isPublicChannel, mailLocal, publicPeriods, slugify, webPage, WEB_RESERVED, type ChannelVisibility, type Group, type WebPage, nameOf } from '../core/model'
 import { NAME, PRIMARY } from '../config'
 import { addTask, admit, assignTask, commentTask, decline, DEFAULT_PROMPT, editChannel, editPod, joinGroup, leaveGroup, setMemberLabels, taskAction } from '../core/actions'
-import { parseMedia, allGroups, archivable, authorOf, followsIt, channelIcon, displayName, group, groups, guestJoins, memberLabels, messages, onIt, doneBy, doneToday, recentlyActive, tasklist, isWorking, workingSince, type Task } from '../core/model'
+import { parseMedia, allGroups, archivable, authorOf, viaAirtable, followsIt, channelIcon, displayName, group, groups, guestJoins, memberLabels, messages, onIt, doneBy, doneToday, recentlyActive, tasklist, isWorking, workingSince, type Task } from '../core/model'
 import { isGuest } from '../core/invite'
 import { useVersion } from '../core/store'
 import { DropBox } from './Drop'
@@ -763,7 +763,7 @@ export function Log({ groupId }: { groupId: string }) {
             <div key={it.ev.id} className={'log-row' + (open === it.ev.id ? ' open' : '')}>
               <button className="log-main" onClick={() => setOpen(open === it.ev.id ? null : it.ev.id)} aria-expanded={open === it.ev.id}>
                 <span className="log-ico" aria-hidden="true">{it.icon}</span>
-                <span className="log-text"><b>{who(authorOf(it.ev))}</b> {it.text}{it.detail && open !== it.ev.id ? <small>{short(it.detail, 60)}</small> : null}</span>
+                <span className="log-text"><b>{who(authorOf(it.ev))}{viaAirtable(it.ev) ? ' via Airtable' : ''}</b> {it.text}{it.detail && open !== it.ev.id ? <small>{short(it.detail, 60)}</small> : null}</span>
                 <time className="hint">{fmtTime(it.ev.created_at)}</time>
               </button>
               {open === it.ev.id && (

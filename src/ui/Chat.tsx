@@ -15,7 +15,7 @@ import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, 
 import { useGroupState } from '../core/groupstate'
 import { ArchivedBar } from './GroupPage'
 import { addTask, addressFor, admit, mayPickAddress, slug, createChannel, createPod, DEFAULT_PROMPT, deleteMessage, editMessage, joinGroup, pinMessage, taskAction, postGuestMessage, postMessage, postThreadReply, react, topEmojis } from '../core/actions'
-import { ANNOUNCE, NADDR, webPage, isPublicChannel, calendar, eventLink, eventLinksIn, eventCoordsOf, eventByCoord, eventByLinkLocal, channelIcon, channelRef, plainRefs, group, allGroups, archivedGroups, deletedGroup, guestJoins, type GuestJoin, isAnnouncement, displayName, eventCoordOf, groups, hashtags, messages, belfryJoins, plainLabel, type BelfryJoin, podOf, proposalOf, profiles, reactions, threadReplies, threadsOf, isInbox, mailLocal, pinned, tasklist, isWorking, workingSince, type Task, type TaskStep, type ChannelVisibility, type Group, type Message, type Reaction, type ThreadInfo, eventOfGroup, nameOf as groupName, fallbackName, rootOf, deletedMessage , hiddenFromMe, authorOf, newTopicOf, noExtrasHere, privateNow } from '../core/model'
+import { ANNOUNCE, NADDR, webPage, isPublicChannel, calendar, eventLink, eventLinksIn, eventCoordsOf, eventByCoord, eventByLinkLocal, channelIcon, channelRef, plainRefs, group, allGroups, archivedGroups, deletedGroup, guestJoins, type GuestJoin, isAnnouncement, displayName, eventCoordOf, groups, hashtags, messages, belfryJoins, plainLabel, type BelfryJoin, podOf, proposalOf, profiles, reactions, threadReplies, threadsOf, isInbox, mailLocal, pinned, tasklist, isWorking, workingSince, type Task, type TaskStep, type ChannelVisibility, type Group, type Message, type Reaction, type ThreadInfo, eventOfGroup, nameOf as groupName, fallbackName, rootOf, deletedMessage , hiddenFromMe, authorOf, viaAirtable, newTopicOf, noExtrasHere, privateNow } from '../core/model'
 import { all, outboxItems, status, useVersion, type Ev, dropOutbox } from '../core/store'
 import { isLocalOnly, joinWithAccount, me, retry, sendStep, signedFetch } from '../core/sync'
 import { isBelfryAdmin } from '../core/people'
@@ -1808,7 +1808,7 @@ function MemberLine({ e, groupId }: { e: Ev; groupId: string }) {
   const [info, setInfo] = useState(false)
   const who = e.tags.find((t) => t[0] === 'p' && /^[0-9a-f]{64}$/.test(t[1] ?? ''))?.[1]
   if (!who) return null
-  const by = authorOf(e), byName = by === me() ? 'You' : displayName(by).split(' ')[0]
+  const by = authorOf(e), byName = (by === me() ? 'You' : displayName(by).split(' ')[0]) + (viaAirtable(e) ? ' via Airtable' : '')
   const g = group(groupId), mine = who === me(), name = displayName(who)
   // an application thread (Xavier, 17 Dec: the existing join line, nothing new; the reading rule is said once, at the top)
   if (e.kind === 9000 && groupId.startsWith('pod-apply-')) return <JoinLine j={{ id: e.id, pubkey: who, at: e.created_at, agent: isAgent(who) || !!agentOwner(who), unsaved: false, member: true, by: agentOwner(who) }} />

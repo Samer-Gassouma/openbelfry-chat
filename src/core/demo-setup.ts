@@ -5,7 +5,7 @@ import { outsidePeople } from './settings'
 import { generateSecretKey, getPublicKey } from 'nostr-tools'
 import * as domainsCfg from '../config'
 import { addOtherBelfry } from './accounts'
-import { demoSetAgents, demoSetAgentsRun, demoSetThreadApps } from './access'
+import { demoSetAgents, demoSetAgentsRun, demoSetGroupsKey, demoSetThreadApps } from './access'
 import { demoOrders, demoSetCodes, demoSetOrderGross, demoSetOrderState } from './orders'
 import { demoSetRecord, demoSetHostsList } from './applications'
 import { dropUrl } from './actions'
@@ -137,7 +137,7 @@ export function installDemo() {
   Object.assign(window, {
     demoRole: applyRole, demoButtons, demoMail, demoMailPost, demoInboxMail, demoInboxChannel, lastChannelMail,
     demoGuestJoin, demoGuestReading, demoPeople, demoApply, demoGuest, demoRoles, demoAgentPost, demoRequests,
-    demoGroup, demoEvent, demoCheckedIn, demoSteward, demoCode, demoApplyStatus, demoCharter, demoSetAgents, demoSetAgentsRun, demoSetThreadApps, demoSetCodes, demoSetOrderGross, demoSetOrderState, demoOrders: () => demoOrders, demoSetRecord, demoSetHostsList, __demoAdd: (evs: Parameters<typeof addEvents>[0]) => { addEvents(evs); touch() },
+    demoGroup, demoEvent, demoCheckedIn, demoSteward, demoCode, demoApplyStatus, demoCharter, demoSetAgents, demoSetAgentsRun, demoSetThreadApps, demoSetGroupsKey, demoSetCodes, demoSetOrderGross, demoSetOrderState, demoOrders: () => demoOrders, demoSetRecord, demoSetHostsList, __demoAdd: (evs: Parameters<typeof addEvents>[0]) => { addEvents(evs); touch() },
     demoSealed, demoAsk, demoAdded, demoLinked, demoUnlockHere, demoFreshElsewhere,
     __demoTyping: demoTyping, __demoTypingSent: () => demoTypingSent, __demoMe: () => me(), __storeAll: () => all(me()),
     __demoOrder: () => orderContent(), __demoDomains: demoDomains, demoDmAt, demoConvTodo, demoDmTodos, demoPersonKey, demoReceipt, demoOutsideOn, demoOutside, demoOutsideReport, demoLastOutside, demoLastOutsideRid, __outsidePeople: outsidePeople, __threads: () => threads().map((t) => t.conv),
