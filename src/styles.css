@@ -3289,3 +3289,10 @@ html.kb .mail-head .who-has-it, html.kb .mail-head .mh-note { display: none; }
 /* UI-90: the caret of a header that opens (⌄ folded, ⌃ open), after its name */
 .hcaret { display: inline-flex; vertical-align: -3px; margin-left: 3px; color: var(--muted); }
 .hcaret svg { width: 16px; height: 16px; }
+
+/* The event's URL as three icons after the hosts' line (Xavier, 17 Dec), "Event URL copied" on their right */
+.evh-going-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+.evh-going-row .evh-going { flex: 0 1 auto; min-width: 0; }
+.evh-url { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.evh-url .ev-addr-ok { font-size: 13px; color: var(--muted); }
+.evh-url .ev-addr-b { background: var(--soft, #f2f2f2); }

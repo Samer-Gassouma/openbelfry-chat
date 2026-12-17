@@ -263,7 +263,7 @@ export function HostApplication({ e, rec, tks, onClose }: { e: CalEvent; rec: Ap
       </div>
       <Conversation id={rec.thread} placeholder={`Message ${first}`} bar={bar} empty={null}
         lead={<div className="app-lead"><ApplicationCard form={shown.form} values={shown.a?.values ?? null} kind={holder ? 'holder' : 'application'} ticket={t && !t.implicit ? t.title : undefined} onOpen={() => setAsk('answers')} />
-          <p className="hint app-rule">{READ_RULE}</p></div>} />
+          <p className="hint app-rule">{readByPeople(people)}: {first} and every host of the event. {READ_RULE}</p></div>} />
       {ask === 'answers' && <Sheet title={`${first}’s ${holder ? 'answers' : 'application'}`} onClose={() => setAsk('')}>
         <p className="hint">{line}{line ? ' · ' : ''}{e.title}</p>
         <AnswersCard form={shown.form} values={shown.a?.values ?? {}} mine={false} />

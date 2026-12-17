@@ -280,6 +280,7 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
     <button className="ev-person" onClick={() => openProfile(k, e.groupId)}><Avatar pubkey={k} size={32} /><span className="t"><b>{api?.hosts?.find((x) => x.pubkey === k)?.name || displayName(k)}</b>{sub && <small>{sub}</small>}</span></button>
   )
 
+  const copyUrl = () => { void copyText(eventUrl(e)); setCopied(true); clearTimeout(copyT.current); copyT.current = setTimeout(() => setCopied(false), 2000) }
   const header = (
     <div className={'evh lvl' + level + (drag ? ' dragging' : '')} {...pull} style={drag ? { transform: `translateY(${Math.max(-30, Math.min(30, drag / 3))}px)` } : undefined}>
       {level === 0 ? (
@@ -297,10 +298,19 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
             {!e.location && online && <p className="evh-where"><LinkIcon /> Online</p>}
             <CohostBanner e={e} invite={v?.cohost_invite ?? null} />
             {/* Event form canvas (evview-*): hosts and people going in one line under the place; fully open, › → People */}
-            <button className="evh-going" onClick={() => (level === 2 ? setSheet('people') : setLevel(2))} aria-label={level === 2 ? 'See everyone going' : undefined}>
-              {faces([...hostOrder, ...going.filter((k) => !hostKeys.includes(k) && !hostOrder.includes(k))])}
-              <span>Hosted by {hostLine}{going.length ? <span className="nowrap"> · {going.length} going</span> : ''}</span>{level === 2 && <span className="evh-more" aria-hidden="true">›</span>}
-            </button>
+            {/* Xavier, 17 Dec: no "Our page" box; the event's URL as three icons right after the hosts' line (copy, share, QR), each saying what it does */}
+            <div className="evh-going-row">
+              <button className="evh-going" onClick={() => (level === 2 ? setSheet('people') : setLevel(2))} aria-label={level === 2 ? 'See everyone going' : undefined}>
+                {faces([...hostOrder, ...going.filter((k) => !hostKeys.includes(k) && !hostOrder.includes(k))])}
+                <span>Hosted by {hostLine}{going.length ? <span className="nowrap"> · {going.length} going</span> : ''}</span>{level === 2 && <span className="evh-more" aria-hidden="true">›</span>}
+              </button>
+              <span className="evh-url">
+                <button className={'ev-addr-b' + (copied ? ' ok' : '')} aria-label="Copy the event’s URL" title="Copy the event’s URL" onClick={copyUrl}>{copied ? <CheckIcon /> : <LinkIcon />}</button>
+                <button className="ev-addr-b" aria-label="Share the event’s URL" title="Share the event’s URL" onClick={async () => { const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> }; if (nav.share) { try { await nav.share({ title: e.title, url: eventUrl(e) }) } catch { /* cancelled */ } } else copyUrl() }}><ShareIcon /></button>
+                <button className="ev-addr-b" aria-label="Show the QR code of the event’s URL" title="Show the QR code of the event’s URL" onClick={() => setSheet('qr')}><QrIcon /></button>
+                {copied && <span className="ev-addr-ok" role="status">Event URL copied</span>}
+              </span>
+            </div>
             {control}
             <div className="evr-rows">
               {rec && inside && <button className="evr evr-app" onClick={() => go('c/' + encodeURIComponent(rec.thread))}><span className="evr-t"><b>{rec.kind === 'holder' ? 'Your answers' : 'Your application'}</b><small>Only you and the hosts</small></span><span aria-hidden="true">›</span></button>}
@@ -308,14 +318,6 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
                 {joinNow && e.links[0] && <a className="btn small evr-join" href={e.links[0]} target="_blank" rel="noopener noreferrer">Join</a>}</div>}
               {e.website && <div className="evr"><span className="evr-t"><b>Event website</b><small>{e.website.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, '')}</small></span>
                 <a className="icon-btn evr-ic" href={e.website} target="_blank" rel="noopener noreferrer" aria-label="Open the event website"><ExternalIcon /></a></div>}
-              {/* the address row (Xavier 16 Dec; events/event-full-top, meeting-full, meeting-full-started): one grey line, cut with …, then Copy · Share · QR */}
-              <div className="evr evr-page"><span className="evr-t"><b>Our page</b></span>
-                <div className="ev-addr"><span className="ev-addr-t" title={eventUrl(e)}>{eventUrl(e).replace(/^https?:\/\//, '')}</span>
-                  {copied && <span className="ev-addr-ok" aria-live="polite">Copied</span>}
-                  <button className={'ev-addr-b' + (copied ? ' ok' : '')} aria-label="Copy link" onClick={() => { void copyText(eventUrl(e)); setCopied(true); clearTimeout(copyT.current); copyT.current = setTimeout(() => setCopied(false), 2000) }}>{copied ? <CheckIcon /> : <CopyIcon />}</button>
-                  <button className="ev-addr-b" aria-label="Share" onClick={async () => { const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> }; if (nav.share) { try { await nav.share({ title: e.title, url: eventUrl(e) }) } catch { /* cancelled */ } } else { await copyText(eventUrl(e)); setCopied(true); clearTimeout(copyT.current); copyT.current = setTimeout(() => setCopied(false), 2000) } }}><ShareIcon /></button>
-                  <button className="ev-addr-b" aria-label="QR code" onClick={() => setSheet('qr')}><QrIcon /></button>
-                </div></div>
             </div>
             {!inside && e.description && level === 1 && <Markdown className="ev-about evh-teaser" text={e.description} />}
             {level === 2 && <>
@@ -360,7 +362,7 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
           {tab === 'chat' && <Conversation id={e.groupId} readOnly={readOnly || e.remote === true && !p.holders.has(me())} activeThread={activeThread} empty={emptyChat} placeholder={e.meeting ? undefined : 'Message the event'} />}
           {tab === 'photos' && <EventPhotos groupId={e.groupId} readOnly={readOnly || reading()} />}
           {tab === 'people' && e.meeting && <div className="scroll ev-people pad-x"><MeetingPeople e={e} host={host} /></div>}
-          {tab === 'people' && !e.meeting && <EventPeople e={e} p={p} holders={holders} titles={titles} may={may} plain={plain} onCheckIn={() => setSheet('checkin')} />}
+          {tab === 'people' && !e.meeting && <EventPeople e={e} p={p} holders={holders} titles={titles} may={may} plain={plain} threads={hl ? new Map([...hl.holders, ...hl.applications].filter((r) => r.pubkey).map((r) => [r.pubkey!, r.thread])) : undefined} onCheckIn={() => setSheet('checkin')} />}
         </div>
       </> : rec && !host ? <div className="ev-content"><MyApplication e={e} rec={rec} tks={tks} onEdit={() => setSheet('answer')} onApplyAgain={take} /></div>
         : <div className="scroll"><div className="empty ev-closed">
@@ -456,7 +458,7 @@ const StatusMark = ({ s }: { s: MStatus }) => <span className={'meet-mark ' + s}
 
 /** Hosts first (Host / Co-host / Door under the name), then Going, then Maybe. Tap → the
  *  profile; the message button opens a conversation. A check for who is in, for those who check in. */
-function EventPeople({ e, p, holders, titles, may, plain, onCheckIn }: { e: CalEvent; p: People; holders: Map<string, string>; titles: Map<string, string>; may: boolean; plain: boolean; onCheckIn: () => void }) {
+function EventPeople({ e, p, holders, titles, may, plain, threads, onCheckIn }: { e: CalEvent; p: People; holders: Map<string, string>; titles: Map<string, string>; may: boolean; plain: boolean; /** a host, with threads: each person's thread with the hosts (their responses), by pubkey */ threads?: Map<string, string>; onCheckIn: () => void }) {
   useVersion()
   const going = goingList(e, p)
   const maybe = [...e.rsvps].filter(([, s]) => s === 'tentative').map(([k]) => k)
@@ -473,7 +475,9 @@ function EventPeople({ e, p, holders, titles, may, plain, onCheckIn }: { e: CalE
           <span>{displayName(k)}{checked ? <span className="in-mark" title="Checked in" aria-label="checked in"> ✓</span> : null}</span>
           {sub && <small>{sub}</small>}
         </button>
-        {canDm && k !== me() && <button className="icon-btn" aria-label={`Message ${displayName(k)}`} onClick={() => go('dm/' + encodeURIComponent('n:' + k))}><MessageIcon /></button>}
+        {/* Xavier, 17 Dec: someone let in without an application (a paid or open ticket) answered too: their responses, where a host can ask more */}
+        {threads?.get(k) && <button className="icon-btn ev-responses" aria-label={`Open ${displayName(k)}’s responses`} title={`Open ${displayName(k)}’s responses`} onClick={() => go('events/' + encodeURIComponent(eventLinkOf(e)) + '/app/' + threads.get(k))}><DocIcon /></button>}
+        {canDm && k !== me() && <button className="icon-btn" aria-label={`Send a direct message to ${displayName(k)}`} title={`Send a direct message to ${displayName(k)}`} onClick={() => go('dm/' + encodeURIComponent('n:' + k))}><MessageIcon /></button>}
       </div>
     )
   }
