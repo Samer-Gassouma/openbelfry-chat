@@ -21,6 +21,7 @@ import { allGroups, group as groupOf, setEncryptedHere } from '../model'
 import { connectionOf, enqueueSigned, me, onOutbox, queryPaged, setEncryptsFiles, setExtraGroupsFilters, setExtraMainFilters, setGroupWrap, setPagedMainFilters, syncMark } from '../sync'
 import * as E from './core'
 import { isKeyedGroup, openKeyed, startThreads, threadsMaybeChanged, wrapKeyed } from './threads'
+import { ensureMyHostsGroups } from '../applications'
 
 let device: { secret: Uint8Array; pub: string } | null = null
 let startedAt = 0
@@ -267,6 +268,7 @@ async function startEncNow(clientSecret: string) {
     const ids = myPrivateGroups().sort().join(); if (ids !== groupIds) { groupIds = ids; setExtraGroupsFilters(() => { const l = myPrivateGroups(); return device && l.length ? [{ kinds: [E.KEY, E.MSG], '#h': l }] : [] }, 'enc') }
     void openGroupMessages()
     threadsMaybeChanged()
+    ensureMyHostsGroups() // a host: the hosts group (then key n = 1) of every event it hosts, not only the opened one
   }, 200) })
   // removed by another device? at start, every 5 minutes, and back in the foreground (§16.6)
   void checkRemoved()

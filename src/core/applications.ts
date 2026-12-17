@@ -7,13 +7,13 @@
 // Never log or throw an answer's text.
 import { BELFRY } from '../config'
 import { kvGet, kvSet } from './db'
-import { learnThreadedApplications } from './access'
+import { learnThreadedApplications, threadedApplications } from './access'
 import { currentForm, currentAnswers, answersRumor, formEvent, parseField, unanswered, FORM, PROMPT, type Field, type Form, type Values, type Answers } from './forms'
 import { threadEngine, HeldError } from './enc/threads'
 import { addEvents, all, touch } from './store'
 import { enqueue, isLocalOnly, me, signedFetch } from './sync'
-import type { Ticket } from './events'
-import type { CalEvent } from './model'
+import { eventEnd, type Ticket } from './events'
+import { calendar, type CalEvent } from './model'
 
 export type AppState = 'pending' | 'approved' | 'paid' | 'in' | 'declined' | 'withdrawn'
 /** The belfry's record (§9; a holder's: §4b): no answers in it, ever. */
@@ -140,10 +140,10 @@ const hostsGroups = new Set<string>() // event d asked this session
  *  hosts group (POST /events/<d>/hosts-group, §9). Its 39002 then reaches this device and threads.ts makes
  *  key n = 1 at once (rotate: no key yet), so the first applicant's answers aren't held. Once per event and
  *  device (kv); a failure asks again on the next open. */
-export function ensureHostsGroup(d: string) {
-  if (!d || isLocalOnly() || !me() || hostsGroups.has(d)) return
+export function ensureHostsGroup(d: string): Promise<void> {
+  if (!d || isLocalOnly() || !me() || hostsGroups.has(d)) return Promise.resolve()
   hostsGroups.add(d)
-  void (async () => {
+  return (async () => {
     if (await kvGet<string>('hosts-group:' + d)) return
     try {
       const r = await signedFetch(`${BELFRY.api}/events/${encodeURIComponent(d)}/hosts-group`, 'POST', { client_id: 'hg-' + d })
@@ -152,6 +152,22 @@ export function ensureHostsGroup(d: string) {
       if (typeof j.group === 'string' && j.group.startsWith('pod-hosts-')) await kvSet('hosts-group:' + d, j.group)
     } catch { hostsGroups.delete(d) }
   })()
+}
+
+/** An applicant never waits on a host (Xavier, #website, 17 Dec: "It's not the user's problem"): a
+ *  host's app asks for the hosts group of EVERY event it hosts that hasn't ended, in the background
+ *  (runtime.ts: at start and whenever the store changes, at most once a minute), not only when the
+ *  event is opened. Each group's 39002 then reaches this device and threads.ts makes key n = 1. One
+ *  event at a time; an event asked this session, or already answered on this device (kv), costs nothing. */
+let sweeping = false, sweptAt = 0
+export function ensureMyHostsGroups() {
+  if (sweeping || !threadedApplications() || isLocalOnly() || !me() || Date.now() - sweptAt < 60e3) return
+  const k = me(), now = Date.now()
+  const ds = calendar().filter((e) => e.isNew && !e.meeting && e.status !== 'cancelled' && e.hosts.has(k) && eventEnd(e) > now && !hostsGroups.has(e.d)).map((e) => e.d)
+  sweptAt = now
+  if (!ds.length) return
+  sweeping = true
+  void (async () => { try { for (const d of ds) await ensureHostsGroup(d) } finally { sweeping = false } })()
 }
 
 // ---- the participant ------------------------------------------------------------------------------
