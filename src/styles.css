@@ -3375,3 +3375,9 @@ html:not(:has(.screen.login)), html:not(:has(.screen.login)) body { overflow: hi
 .group-filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 2px 16px 10px; margin: 0; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
 .group-filters::-webkit-scrollbar { display: none; }
 .group-filters .chip { flex: none; white-space: nowrap; min-height: 32px; padding: 6px 12px; cursor: pointer; }
+/* EV-95: an event that is part of another; a ticket that needs the parent's ticket */
+.evf-partof { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 12px; }
+.evf-partof-pick { position: relative; margin-bottom: 12px; }
+.evf-partof-pick .hint { margin: 4px 0 0; }
+.evr-partof { width: 100%; text-align: left; background: none; border: 0; font: inherit; color: inherit; cursor: pointer; }
+.t-needs a { color: var(--accent); }

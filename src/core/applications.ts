@@ -12,7 +12,7 @@ import { currentForm, currentAnswers, answersRumor, formEvent, parseField, unans
 import { threadEngine, HeldError } from './enc/threads'
 import { addEvents, all, touch } from './store'
 import { enqueue, isLocalOnly, me, signedFetch } from './sync'
-import { eventEnd, type Ticket } from './events'
+import { eventEnd, requiresWords, type Ticket } from './events'
 import { calendar, type CalEvent } from './model'
 
 export type AppState = 'pending' | 'approved' | 'paid' | 'in' | 'declined' | 'withdrawn'
@@ -66,7 +66,7 @@ const WORDS: Record<string, string> = {
   not_found: 'This event is no longer here.', already_in: 'You already have your place.', none: 'There is no application to change.',
   not_allowed: 'Only the event’s hosts can do this.', unsupported: 'This belfry can’t take applications this way yet.',
 }
-const fail = (j: Record<string, unknown>, fallback: string) => new Error(WORDS[String(j.error)] ?? fallback)
+const fail = (j: Record<string, unknown>, fallback: string) => new Error(j.error === 'requires' ? requiresWords(j) : WORDS[String(j.error)] ?? fallback)
 
 // ---- the questions ---------------------------------------------------------------------------------
 

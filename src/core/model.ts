@@ -1062,6 +1062,8 @@ export type Visibility = 'members' | 'link' | 'public'
 
 export interface CalEvent {
   coord: string // kind:creator:d
+  /** EV-95: the event this one is part of, as its coordinate (the `a` tag marked "parent", else a plain `a` tag to a calendar event) */
+  parent?: string
   d: string
   ev: Ev
   title: string
@@ -1226,6 +1228,7 @@ const calendarIndex: () => CalendarIndex = perLog((list) => {
       cover: tag(e, 'image') || undefined,
       visibility: vis === 'public' || vis === 'link' ? vis : 'members',
       slug: tag(e, 'slug') || undefined,
+      parent: parentOf(e, coord),
       status, statusReason,
       meeting: e.tags.some((t) => t[0] === 't' && t[1] === 'meeting'),
       invited: [...new Set(e.tags.filter((t) => t[0] === 'p' && t[3] === 'invited' && /^[0-9a-f]{64}$/.test(t[1] ?? '')).map((t) => t[1]))],
@@ -1257,6 +1260,14 @@ const calendarIndex: () => CalendarIndex = perLog((list) => {
   return { list: out, byCoord, byLink, byGroup }
 })
 export const calendar = (): CalEvent[] => calendarIndex().list
+/** EV-95: an event's parent from its tags: ["a", coord, "", "parent"], else the first plain `a` to a calendar event (never itself). */
+const CAL_COORD = /^3192[23]:[0-9a-f]{64}:.+/
+export function parentOf(e: { tags: string[][] }, own: string): string | undefined {
+  const as = e.tags.filter((t) => t[0] === 'a' && CAL_COORD.test(t[1] ?? '') && t[1] !== own)
+  return (as.find((t) => t[3] === 'parent') ?? as.find((t) => !t[3]))?.[1]
+}
+/** The events that are part of E, by date. */
+export const childrenOf = (e: Pick<CalEvent, 'coord'>): CalEvent[] => calendar().filter((c) => c.parent === e.coord && c.status !== 'cancelled').sort((a, b) => +a.start - +b.start)
 export const eventByCoord = (coord: string) => calendarIndex().byCoord.get(coord)
 export const eventByLinkLocal = (link: string) => calendarIndex().byLink.get(link)
 /** A group's name to show, never its id (a group not loaded yet: a neutral word). */

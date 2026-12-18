@@ -10,6 +10,7 @@ import { active } from './accounts'
 import { kvGet, kvSet } from './db'
 import { isGuest } from './invite'
 import type { Price } from './prices'
+import { requiresWords } from './events'
 
 export interface CodeCheck { code: string; kind: 'percent' | 'amount'; value: number; tickets: number; ticketsLeft?: number; expiresAt?: number | null }
 export interface Order {
@@ -147,6 +148,7 @@ export async function makeOrder(ticket: string, code: string | undefined, client
   if (!r.ok) {
     const e = String(j.error)
     if (e === 'invalid_email') throw new OrderError(e, 'This ticket is bought on the community’s ticket page.')
+    if (e === 'requires') throw new OrderError(e, requiresWords(j)) // EV-95: it needs a ticket to another event
     if (e in ORDER_WORDS) throw new OrderError(e, ORDER_WORDS[e])
     if (['unknown_code', 'paused', 'expired', 'used_up', 'not_for_ticket', 'currency', 'not_combinable', 'code_used'].includes(e)) throw new OrderError(e, codeWords(e, '', typeof j.expires_at === 'number' ? j.expires_at : null))
     throw new OrderError(e, 'Your order did not go through. Try again.')

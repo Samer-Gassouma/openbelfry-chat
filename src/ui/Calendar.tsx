@@ -9,11 +9,11 @@ import { typingSlug } from '../core/cards'
 import { displayName } from '../core/model'
 import { useCommunityName } from './community'
 import { jitsiLink, mayPickAddress, randomEnd } from '../core/actions'
-import { calendar, eventByCoord, eventLink, group, type CalEvent, type Rsvp, type Visibility, nameOf } from '../core/model'
+import { calendar, childrenOf, eventByCoord, eventLink, group, type CalEvent, type Rsvp, type Visibility, nameOf } from '../core/model'
 import { useVersion } from '../core/store'
 import { me } from '../core/sync'
 import PlaceInput from './PlaceInput'
-import { allDayWord, isPastEvent, createEvent, editEvent, eventByLink, formOf, goingList, localTz, myState, people, rsvp, slugFree, slugOf, slugProblem, tickets, uploadCover, askVersions, fetchEventDetails, utcToZoned, type EventForm } from '../core/events'
+import { allDayWord, eventEnd, isPastEvent, createEvent, editEvent, eventByLink, formOf, goingList, localTz, myState, people, rsvp, slugFree, slugOf, slugProblem, tickets, uploadCover, askVersions, fetchEventDetails, utcToZoned, type EventForm } from '../core/events'
 import { back, fmtDay, go, localInput, Sheet, Btn, Form, Tabs, up, useFormDraft } from './common'
 import { CalendarIcon, ImageIcon } from './icons'
 import { eventForm } from '../core/applications'
@@ -110,6 +110,37 @@ export function EventsScreen({ channel }: { channel?: string }) {
 /** The older name (other screens import it). */
 export const CalendarList = EventsScreen
 
+/** EV-95 "Part of": one event, or none. Search the upcoming and current events on this device
+ *  (never a meeting, a cancelled event, this event, or an event that is itself part of another). */
+function ParentPicker({ value, self, onChange }: { value: string; self?: string; onChange: (coord: string) => void }) {
+  const [q, setQ] = useState('')
+  const [open, setOpen] = useState(false)
+  const picked = value ? eventByCoord(value) : undefined
+  if (value) return (
+    <div className="evf-partof" data-parent={value}>
+      <span className="evr-t"><b>{picked?.title ?? 'An event this device doesn’t have'}</b>{picked && <small>{fmtDay(picked.start)}</small>}</span>
+      <button type="button" className="link" onClick={() => { onChange(''); setQ('') }}>Remove</button>
+    </div>
+  )
+  const now = Date.now()
+  const words = q.trim().toLowerCase()
+  const list = calendar().filter((c) => c.coord !== self && !c.meeting && c.status !== 'cancelled' && !c.parent && eventEnd(c) >= now && (!words || c.title.toLowerCase().includes(words)))
+    .sort((a, b) => +a.start - +b.start).slice(0, 8)
+  return (
+    <div className="evf-partof-pick">
+      <input className="input" aria-label="Part of" placeholder="None · search an event" value={q} autoComplete="off" role="combobox" aria-expanded={open && list.length > 0}
+        onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} onChange={(x) => { setQ(x.target.value); setOpen(true) }}
+        onKeyDown={(x) => { if (x.key === 'Escape') setOpen(false); if (x.key === 'Enter') { x.preventDefault(); if (open && list.length === 1) onChange(list[0].coord) } }} />
+      {open && list.length > 0 && (
+        <ul className="place-list" role="listbox">
+          {list.map((c) => <li key={c.coord} role="option" aria-selected={false} onMouseDown={(x) => { x.preventDefault(); onChange(c.coord); setOpen(false) }}><span className="evr-t"><b>{c.title}</b><small>{fmtDay(c.start)}</small></span></li>)}
+        </ul>
+      )}
+      {open && words && list.length === 0 && <p className="hint">No upcoming event with that name.</p>}
+    </div>
+  )
+}
+
 function EventRows({ list, days = true }: { list: CalEvent[]; days?: boolean }) {
   let lastDay = ''
   return (
@@ -124,7 +155,7 @@ function EventRows({ list, days = true }: { list: CalEvent[]; days?: boolean }) 
   )
 }
 
-function EventRow({ e }: { e: CalEvent }) {
+export function EventRow({ e }: { e: CalEvent }) {
   const s = stateLabel(e)
   return (
     <button className="ev" onClick={() => openEvent(e)} style={{ opacity: e.ev.pending ? 0.6 : 1 }}>
@@ -217,6 +248,8 @@ export function eventChanges(a: EventForm, b: EventForm): { lines: string[]; cha
   if ((a.website ?? '').trim() !== (b.website ?? '').trim()) { changed.add('website'); lines.push(b.website?.trim() ? `Event website: ${hostOf(b.website.trim())}` : 'No event website any more') }
   if (a.visibility !== b.visibility) { changed.add('visibility'); lines.push(`Who sees it: ${VIS3.find(([v]) => v === b.visibility)?.[1] ?? b.visibility}`) }
   if (a.slug !== b.slug && b.visibility === 'public') { changed.add('page'); lines.push(`Our page: ${PRIMARY}/events/${b.slug}`) }
+  // EV-95 (a line only: no `changed` value of its own on the wire)
+  if ((a.parent ?? '') !== (b.parent ?? '')) lines.push(b.parent ? `Part of ${eventByCoord(b.parent)?.title ?? 'another event'}` : 'Not part of another event any more')
   return { lines, changed: [...changed], tell: changed.has('time') || changed.has('place') || changed.has('online') }
 }
 
@@ -416,6 +449,10 @@ export function EventFormSheet({ edit, onClose, onSaved, visibility = 'members',
           </div>
         </div>
         <div className="evf-col">
+          {/* EV-95: the event this one is part of (one level: an event with events in it has no parent) */}
+          {edit && childrenOf(edit).length > 0
+            ? <><div className="field"><span>Part of</span></div><p className="hint evf-partof-no">Other events are part of this one, so it can’t be part of another.</p></>
+            : <><div className="field"><span>Part of{changedChip('parent')}</span></div><ParentPicker value={n.parent ?? ''} self={edit?.coord} onChange={(v) => set({ parent: v })} /></>}
           {field('Description', changedChip('description'), <textarea className="input" rows={4} value={n.description} onChange={(e) => set({ description: e.target.value })} />)}
           <div className="field"><span>Who sees it{changedChip('visibility')}</span></div>
           <div className="seg2" role="radiogroup" aria-label="Who sees it">

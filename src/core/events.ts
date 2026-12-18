@@ -15,7 +15,7 @@ import { nip19 } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
 import { BELFRY, getBackend, TZ, PRIMARY, OWN } from '../config'
-import { calendar, eventByLinkLocal, EVENT_D, EVENT_STATUS_NS, eventUrl, group, groups, type CalEvent, type Rsvp, type Visibility } from './model'
+import { eventByCoord, eventLink, calendar, eventByLinkLocal, EVENT_D, EVENT_STATUS_NS, eventUrl, group, groups, type CalEvent, type Rsvp, type Visibility } from './model'
 import { all, addEvents, touch, type Ev } from './store'
 import { currentSigner, enqueue, isLocalOnly, me, newId, queryComplete, signedFetch, uploadBlob } from './sync'
 import { isGuest } from './invite'
@@ -46,7 +46,8 @@ export const slugOf = (title: string) => title.toLowerCase().normalize('NFKD').r
 
 export interface ApiTicket { d: string; id: string; title: string; summary: string; quantity: number | null; left: number | null; closed: boolean; prompt: string; members: boolean; position: number; implicit: boolean
   price?: { amount: string; currency: string; vat?: string | null; vat_included?: boolean; until?: number | null } | null; prices?: { amount: string; currency: string; from?: number | null; until?: number | null }[]; on_sale?: boolean
-  /** docs/sales.md §10: this viewer can buy it through the community's checkout now, and where */ can_pay?: boolean; checkout_url?: string | null }
+  /** docs/sales.md §10: this viewer can buy it through the community's checkout now, and where */ can_pay?: boolean; checkout_url?: string | null
+  /** checkin.md: the ticket it needs, and (a signed read) whether this viewer holds it */ requires?: { event_link?: string | null; event_title?: string | null; ticket?: string | null; ticket_title?: string | null } | null; eligible?: boolean }
 export interface ApiViewer {
   host: boolean; ticket: string | null; applied: boolean; waitlist: boolean; declined: boolean; rsvp: Rsvp | null; member: boolean
   /** check-in (docs/checkin.md): my ticket's code and the URL its QR holds, when I hold one */
@@ -164,7 +165,16 @@ export function eventByLink(link: string): { e?: CalEvent; api?: ApiEvent; error
 
 export * from './prices'
 import { isMoney, PRICE_AMOUNT, PRICE_LABEL, pricesOf, VAT_RATE, type Price, type PriceRow } from './prices'
-export interface Ticket { d: string; id: string; title: string; summary: string; quantity?: number; closed: boolean; prompt: string; members: boolean; position: number; implicit: boolean; ev?: Ev
+/** EV-95 / checkin.md "Tickets that need another ticket": the one `requires` tag. `event`: as written (a coordinate or a d);
+ *  `ticket`: a d or an id; `bad`: unreadable (several tags, an empty value): nobody qualifies. From the belfry: the titles and the link. */
+export interface Requires { event: string; ticket?: string; bad?: boolean; eventLink?: string; eventTitle?: string; ticketTitle?: string }
+export function requiresOf(tags: string[][]): Requires | undefined {
+  const r = tags.filter((t) => t[0] === 'requires')
+  if (!r.length) return undefined
+  if (r.length > 1 || !r[0][1]) return { event: r[0][1] ?? '', bad: true }
+  return { event: r[0][1], ...(r[0][2] ? { ticket: r[0][2] } : {}) }
+}
+export interface Ticket { requires?: Requires; /** the belfry's word for this viewer (a signed read); undefined: not said */ eligible?: boolean; d: string; id: string; title: string; summary: string; quantity?: number; closed: boolean; prompt: string; members: boolean; position: number; implicit: boolean; ev?: Ev
   /** the price now (none: free, or not on sale when `priced`) */ price?: Price;
   /** sales.md §10: bought through the community's checkout, at this address (safeCheckout) */ checkout?: string; /** places left as the belfry counts them (orders holding one too) */ left?: number | null; /** it has a price at all */ priced?: boolean; prices?: PriceRow[]; /** false: priced, but no price is on now */ onSale?: boolean }
 
@@ -192,11 +202,19 @@ export function withSales(tks: Ticket[], api?: ApiEvent): Ticket[] {
   return tks.map((t) => {
     const a = by.get(t.d)
     if (!a) return t
-    return { ...t, left: a.left, checkout: a.can_pay ? safeCheckout(a.checkout_url) : undefined }
+    return { ...t, left: a.left, checkout: a.can_pay ? safeCheckout(a.checkout_url) : undefined, ...apiRequires(a, t.requires) }
   })
 }
+/** What the belfry says of a ticket's condition: the titles, the link, and whether this viewer qualifies. */
+function apiRequires(a: ApiTicket, had?: Requires): { requires: Requires | undefined; eligible: boolean | undefined } {
+  const r = a.requires
+  const eligible = typeof a.eligible === 'boolean' ? a.eligible : undefined
+  if (!r || typeof r !== 'object') return { requires: had, eligible }
+  const s = (v: unknown) => (typeof v === 'string' && v ? v.slice(0, 200) : undefined)
+  return { requires: { event: had?.event ?? s(r.event_link) ?? '', ticket: had?.ticket ?? s(r.ticket), bad: !r.event_link, eventLink: s(r.event_link), eventTitle: s(r.event_title), ticketTitle: s(r.ticket_title) }, eligible }
+}
 export const apiTicket = (t: ApiTicket): Ticket & { left: number | null } => ({
-  ...t, quantity: t.quantity ?? undefined, checkout: t.can_pay ? safeCheckout(t.checkout_url) : undefined,
+  ...t, ...apiRequires(t), quantity: t.quantity ?? undefined, checkout: t.can_pay ? safeCheckout(t.checkout_url) : undefined,
   price: t.price ? { amount: t.price.amount, currency: t.price.currency, vat: t.price.vat ?? undefined, vatIncluded: !!t.price.vat_included, until: t.price.until ?? undefined } : undefined,
   prices: (t.prices ?? []).map((r) => ({ amount: r.amount, currency: r.currency, from: r.from ?? undefined, until: r.until ?? undefined })),
   priced: !!t.price || (t.prices?.length ?? 0) > 0, onSale: t.on_sale ?? true,
@@ -227,12 +245,40 @@ export function tickets(e: CalEvent, api?: ApiEvent): Ticket[] {
     out.push({
       d, id: d.slice(e.d.length + 1), title: tag(x, 'title') || 'Ticket', summary: tag(x, 'summary') ?? '',
       quantity: tag(x, 'quantity') !== undefined && q >= 0 ? q : undefined, closed: x.tags.some((t) => t[0] === 'closed'),
-      prompt: tag(x, 'prompt') ?? '', members: x.tags.some((t) => t[0] === 'members'), position: Number(tag(x, 'position')) || 0, implicit: false, ev: x, ...pricesOf(x.tags),
+      prompt: tag(x, 'prompt') ?? '', members: x.tags.some((t) => t[0] === 'members'), position: Number(tag(x, 'position')) || 0, implicit: false, ev: x, ...pricesOf(x.tags), requires: requiresOf(x.tags),
     })
   }
   const res = out.length ? out.sort((a, b) => a.position - b.position || a.title.localeCompare(b.title)) : [freeTicket(e)]
   ticketCache.map.set(e.coord, res)
   return res
+}
+
+// ---- EV-95: a ticket that needs another ticket (checkin.md) --------------------------------------
+/** The event a `requires` names (a coordinate or a d), when this device has it. */
+export function requiredEvent(r: Pick<Requires, 'event'>): CalEvent | undefined {
+  return eventByCoord(r.event) ?? calendar().find((c) => c.d === r.event)
+}
+const short = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 120) : '')
+/** The one line, everywhere: "For people with <ticket title | a ticket> to <event title>". */
+export const needsWords = (eventTitle?: string, ticketTitle?: string) =>
+  eventTitle ? `For people with ${ticketTitle || 'a ticket'} to ${eventTitle}` : 'This ticket needs another ticket first.'
+/** The same words from a 409 `requires` (its event_title / ticket_title: titles, never the server's message). */
+export const requiresWords = (j: Record<string, unknown>) => needsWords(short(j.event_title), short(j.ticket_title))
+/** What this ticket needs that I don't hold (the words, the event to open), or null: no condition, or I qualify.
+ *  The belfry's word (`eligible`) when it gave one; else what this device knows; an event this device
+ *  doesn't have: not said here (the belfry answers 409 `requires`). */
+export function needs(t: Ticket): { words: string; link?: string; title?: string; ticket?: string } | null {
+  const r = t.requires
+  if (!r || t.eligible === true || !me()) return null
+  const ev = r.bad ? undefined : requiredEvent(r)
+  const tk = ev && r.ticket ? tickets(ev).find((x) => !x.implicit && (x.d === r.ticket || x.id === r.ticket)) : undefined
+  const title = r.eventTitle ?? ev?.title, ticket = r.ticketTitle ?? tk?.title
+  const out = { words: needsWords(title, ticket), link: r.eventLink ?? (ev ? eventLink(ev) : undefined), title, ticket }
+  if (t.eligible === false || r.bad) return out
+  if (!ev) return null
+  if (r.ticket && !tk) return out // not a ticket of that event: nobody qualifies
+  const held = people(ev).holders.get(me())
+  return held && (!tk || held === tk.d) ? null : out
 }
 
 export interface Application { pubkey: string; answer: string; ticket?: string; waitlist: boolean; at: number; ev: Ev }
@@ -335,6 +381,8 @@ export interface EventForm {
   /** the event's own outside site ("Event website"), https */
   website?: string
   visibility: Visibility
+  /** EV-95: the coordinate of the event this one is part of ('' or absent: none) */
+  parent?: string
   slug: string
   cover?: string // a Blossom URL (uploaded before)
   closed?: boolean
@@ -410,6 +458,7 @@ function versionTags(d: string, n: EventForm, extra: string[][] = []): { kind: n
   if (n.online.trim() && /^https:\/\//.test(n.online.trim())) tags.push(['r', n.online.trim()])
   if (n.website?.trim() && /^https:\/\//.test(n.website.trim())) tags.push(['website', n.website.trim()])
   if (n.cover) tags.push(['image', n.cover])
+  if (n.parent && /^3192[23]:[0-9a-f]{64}:.+/.test(n.parent)) tags.push(['a', n.parent, '', 'parent']) // EV-95: the event this one is part of
   if (n.slug) tags.push(['slug', n.slug])
   return { kind: n.allDay ? 31922 : 31923, tags: [...tags, ...extra] }
 }
@@ -433,7 +482,8 @@ export async function createEvent(n: EventForm, extra: string[][] = []): Promise
 export async function editEvent(e: CalEvent, n: EventForm, extra: string[][] = [], uninvite: string[] = []) {
   // a meeting's own tags stay (core/meetings.ts): what it is, where it was made, who is invited
   // (UNINVITE: people removed, SPEC 19.63)
-  const keep = e.ev.tags.filter((t) => (t[0] === 't' && t[1] === 'meeting') || t[0] === 'channel' || (t[0] === 'p' && t[3] === 'invited' && !uninvite.includes(t[1])))
+  // …and its other `a` tags (never the parent's: the form writes that one, EV-95)
+  const keep = e.ev.tags.filter((t) => (t[0] === 't' && t[1] === 'meeting') || t[0] === 'channel' || (t[0] === 'p' && t[3] === 'invited' && !uninvite.includes(t[1])) || (t[0] === 'a' && t[1] !== e.parent && t[3] !== 'parent'))
   const v = versionTags(e.d, n, [...keep.filter((k) => !extra.some((x) => x.join() === k.join())), ...extra, ...(e.status === 'cancelled' ? [['status', 'cancelled']] : [])])
   await enqueue('main', { kind: v.kind, content: n.description, tags: v.tags })
   const g = group(e.groupId)
@@ -447,7 +497,7 @@ export function formOf(e: CalEvent): EventForm {
     title: e.title, description: e.description, allDay: e.allDay,
     start: e.allDay ? tag(e.ev, 'start') ?? '' : utcToZoned(e.start, tz),
     end: e.end ? (e.allDay ? tag(e.ev, 'end') ?? '' : utcToZoned(e.end, tz)) : '',
-    tz, location: e.location ?? '', online: e.links[0] ?? '', website: e.website ?? '', visibility: e.visibility, slug: e.slug ?? '', cover: e.cover,
+    tz, location: e.location ?? '', online: e.links[0] ?? '', website: e.website ?? '', visibility: e.visibility, slug: e.slug ?? '', cover: e.cover, parent: e.parent ?? '',
   }
 }
 
@@ -535,7 +585,7 @@ export async function setStatus(e: CalEvent, status: 'cancelled' | 'scheduled', 
 
 /** A price row of the sheet: an amount, and optional dates (YYYY-MM-DD, this device's time zone). */
 export interface FormPrice { amount: string; from: string; until: string }
-export interface TicketForm { id?: string; title: string; summary: string; quantity: string; closed: boolean; prompt: string; members: boolean; position: number
+export interface TicketForm { /** EV-95: the one `requires` tag (event as written; ticket: a d, '' = any ticket); null / absent: none */ requires?: { event: string; ticket: string } | null; id?: string; title: string; summary: string; quantity: string; closed: boolean; prompt: string; members: boolean; position: number
   /** empty amounts: free */ prices: FormPrice[]; /** EUR, HOUR, or the host's label */ currency: string; /** money only; empty: no VAT */ vat: string; vatIncluded: boolean }
 const dayStart = (s: string) => (s ? Math.floor(new Date(s + 'T00:00:00').getTime() / 1000) : undefined)
 export const dayInput = (t?: number) => { if (!t) return ''; const d = new Date(t * 1000); const z = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}` }
@@ -567,6 +617,7 @@ export async function saveTicket(e: CalEvent, t: TicketForm) {
   if (/^\d+$/.test(t.quantity.trim())) tags.push(['quantity', t.quantity.trim()])
   if (t.closed) tags.push(['closed'], ['prompt', t.prompt.trim() || 'Why would you like to come?'])
   if (t.members) tags.push(['members'])
+  if (t.requires?.event) tags.push(t.requires.ticket ? ['requires', t.requires.event, t.requires.ticket] : ['requires', t.requires.event])
   const money = formPriceTags(t)
   if (money.error) throw new Error(money.error)
   tags.push(...money.tags)
@@ -677,7 +728,7 @@ export const APPLY_REFUSED: Record<string, string> = {
   no_ticket: 'This ticket is no longer offered.',
   not_on_sale: 'This ticket is not on sale now.',
   members_only: 'This ticket is for members.',
-  requires: 'This ticket needs another ticket first.',
+  requires: needsWords(),
   not_found: 'This event is no longer here.',
 }
 /** "Welcome back": the code found an account of that address, which went straight to the event. */

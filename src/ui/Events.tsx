@@ -17,7 +17,7 @@ import { reading } from '../core/guestmode'
 import { CHECK_ERRORS, CheckFailed, checkedLive, demoCode, eventRoles, mayCheckIn, onTheDay, roleWord, setGroupRole } from '../core/checkin'
 import { postMessage } from '../core/actions'
 import { CheckInScreen, TicketCard, TicketScreen } from './CheckIn'
-import { addCoHost, askVersions, eventEnd, eventStart, isPastEvent, apiTicket, refreshEvent, hiddenHost, withSales, applyFor, asks, dayInput, formPriceTags, pricesOf, isMoney, priceLabel, priceLine, type FormPrice, type Price, coHostLink, decide, eventByLink, eventLinkOf, goingList, isHost, localTz, myState, people, placesLeft, remoteEvent, rsvp, saveTicket, deleteTicket, setStatus, stillGoing, takeTicket, tickets, withdraw, fetchEvent, setPendingApplication, setUnsentApplication, setWelcomeBack, APPLY_REFUSED, unsentApplication, sendUnsentApplication, type ApiEvent, type People, type Ticket, type TicketForm } from '../core/events'
+import { needs as ticketNeeds, requiredEvent, requiresWords, addCoHost, askVersions, eventEnd, eventStart, isPastEvent, apiTicket, refreshEvent, hiddenHost, withSales, applyFor, asks, dayInput, formPriceTags, pricesOf, isMoney, priceLabel, priceLine, type FormPrice, type Price, coHostLink, decide, eventByLink, eventLinkOf, goingList, isHost, localTz, myState, people, placesLeft, remoteEvent, rsvp, saveTicket, deleteTicket, setStatus, stillGoing, takeTicket, tickets, withdraw, fetchEvent, setPendingApplication, setUnsentApplication, setWelcomeBack, APPLY_REFUSED, unsentApplication, sendUnsentApplication, type ApiEvent, type People, type Ticket, type TicketForm } from '../core/events'
 import { deleteEvent } from '../core/actions'
 import { isAgent, isGuest } from '../core/invite'
 import { agentOwner } from '../core/access'
@@ -37,9 +37,9 @@ import { OrderSheet } from './OrderSheet'
 import { FollowButton } from './Follow'
 import { Markdown } from './markdown'
 import { ShareIcon, CheckIcon, CalendarIcon, CheckCircleIcon, ExternalIcon, CloseIcon, CopyIcon, QrIcon, DocIcon, GlobeIcon, LinkIcon, MoreIcon, PencilIcon, PeopleIcon, TrashIcon, Caret, ChevronDownIcon, ChevronUpIcon, ChevronRightIcon, ImageIcon, MessageIcon, PersonPlusIcon, PinIcon, ScanIcon, TicketIcon } from './icons'
-import { EventFormSheet, DateChip, when, LABEL, severalDays, spanWords } from './Calendar'
+import { EventFormSheet, EventRow, DateChip, when, LABEL, severalDays, spanWords } from './Calendar'
 import { addByName, attendance, checkIn, handOver, mayRemove, removeFromMeeting, removedFromMeeting } from '../core/meetings'
-import { guestJoins } from '../core/model'
+import { guestJoins, childrenOf, eventLink as linkOfEvent } from '../core/model'
 import { Logo } from './Login'
 import { CodeBoxes } from './GuestJoin'
 
@@ -134,6 +134,9 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
   const v = api?.me ?? api?.viewer ?? undefined
   const p = people(e)
   const tks = withSales(tickets(e, given), api) // left and Buy as the belfry says (sales.md §10)
+  // EV-95: the event this one is part of, and the events that are part of this one
+  const parent = e.parent ? eventByCoord(e.parent) : undefined
+  const parts = childrenOf(e)
   // applications with an encrypted thread (docs/event-applications.md): my record (application or holder)
   const threaded = threadedApplications() && !e.meeting
   const rec = threaded && me() ? myRecord(link) ?? null : null
@@ -176,7 +179,7 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
     return m
   }, [p.holders, e.rsvps, plain]) // eslint-disable-line react-hooks/exhaustive-deps
   const titles = new Map(tks.map((t) => [t.d, t.title]))
-  const pick = (t: Ticket) => { setTicketFor(t); setSheet('take') }
+  const pick = (t: Ticket) => { setTicketFor(ticketNeeds(t) ? null : t); setSheet('take') } // EV-95: a ticket I can't take opens the list, which says what it needs
   const asked = threaded && askedFor(e, tks[0] ?? null).fields.length > 0
   const take = async () => {
     if (plain && asked) return pick(tks[0]) // EV-74: Going with questions: through /join, then the form
@@ -313,6 +316,7 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
             </div>
             {control}
             <div className="evr-rows">
+              {parent && <button className="evr evr-partof" onClick={() => go('events/' + encodeURIComponent(linkOfEvent(parent)))}><span className="evr-t"><b>Part of {parent.title}</b><small>{fmtDay(parent.start)}</small></span><span aria-hidden="true">›</span></button>}
               {rec && inside && <button className="evr evr-app" onClick={() => go('c/' + encodeURIComponent(rec.thread))}><span className="evr-t"><b>{rec.kind === 'holder' ? 'Your answers' : 'Your application'}</b><small>Only you and the hosts</small></span><span aria-hidden="true">›</span></button>}
               {online && <div className="evr"><span className="evr-t"><b>Join online</b><small>{joinWord}</small></span>
                 {joinNow && e.links[0] && <a className="btn small evr-join" href={e.links[0]} target="_blank" rel="noopener noreferrer">Join</a>}</div>}
@@ -323,6 +327,7 @@ function EventView({ e, api: given, activeThread, ticketCode }: { e: CalEvent; a
             {level === 2 && <>
               {!plain && <section><h3>Tickets</h3>{tks.map((t) => <TicketRow key={t.d} t={t} p={p} onPick={open && st === 'none' && !host ? () => pick(t) : undefined} />)}</section>}
               {e.description && <section><h3>About</h3><Markdown className="ev-about" text={e.description} /></section>}
+              {parts.length > 0 && <section className="ev-parts"><h3>Events in {e.title}</h3><div className="ev-list">{parts.map((c) => <EventRow key={c.coord} e={c} />)}</div></section>}
               {host && e.isNew && <h3 className="evh-host-h">For hosts</h3>}
               {host && e.isNew && (
                 <section className="act-group evh-host">
@@ -571,6 +576,7 @@ function RsvpRow({ e, p, tks, st, onPick, onWithdraw, asked }: { e: CalEvent; p:
   if (st === 'applied' || st === 'waitlist')
     return <div className="row" style={{ gap: 8, justifyContent: 'space-between' }}><span>{st === 'applied' && tks.find((t) => t.d === p.applications.find((a) => a.pubkey === me())?.ticket)?.priced ? 'Waiting for the host to confirm your payment' : STATE_LINE[st]}</span><Btn className="btn small ghost" onClick={onWithdraw}>Withdraw</Btn></div>
   if (st === 'declined') return <p className="hint">{STATE_LINE.declined}.</p>
+  if (!plain && !held && st === 'none' && tks.length === 1 && ticketNeeds(tks[0])) return <p className="hint"><NeedsLine t={tks[0]} /></p>
   if (!plain && !held && st === 'none')
     return <div className="rsvp">{tks.length === 1 && tks[0].checkout && !ordersHere() ? <BuyLink href={tks[0].checkout} className="on" /> : tks.length === 1 && tks[0].checkout ? <button className="on" onClick={() => onPick(tks[0])}>Buy</button> : tks.length === 1 ? <button className="on" onClick={() => onPick(tks[0])}>{pickWord(tks[0])}</button> : <button className="on" onClick={() => onPick(tks[0])}>Pick a ticket</button>}</div>
   const mine = e.rsvps.get(me()) ?? (held ? 'accepted' : undefined)
@@ -588,14 +594,24 @@ function BuyLink({ href, className = 'btn small' }: { href: string; className?: 
   return <a className={className + ' buy'} href={href} target="_blank" rel="noopener noreferrer" aria-label="Buy, opens the ticket page in the browser" onClick={(x) => x.stopPropagation()}>Buy <ExternalIcon /></a>
 }
 
-function TicketRow({ t, p, onPick }: { t: Ticket; p: People; onPick?: () => void }) {
+/** EV-95: "For people with <ticket | a ticket> to <event>", the event as a link; nothing when I qualify. */
+function NeedsLine({ t }: { t: Ticket }) {
+  const n = ticketNeeds(t)
+  if (!n) return null
+  if (!n.title || !n.link) return <span className="t-needs">{n.words}</span>
+  return <span className="t-needs">For people with {n.ticket || 'a ticket'} to <a href={'#/events/' + encodeURIComponent(n.link)} onClick={(x) => x.stopPropagation()}>{n.title}</a></span>
+}
+
+function TicketRow({ t, p, onPick: pickIt }: { t: Ticket; p: People; onPick?: () => void }) {
   const left = placesLeft(t, p)
   const full = left === 0
+  const onPick = ticketNeeds(t) ? undefined : pickIt // no Get / Buy / Apply for someone without the ticket it needs
   return (
     <div className="ticket-row">
       <div className="t"><b>{t.title}</b>
         <small>{ticketSub(t)}{t.members ? ' · Members only' : ''}{left !== undefined ? ` · ${left} left` : ''}</small>
         {t.summary && <small>{t.summary}</small>}
+        {ticketNeeds(t) && <small><NeedsLine t={t} /></small>}
       </div>
       {onPick && (t.checkout && !full && ordersHere() ? <button className="btn small" onClick={onPick}>Buy</button>
         : t.checkout && !full ? <BuyLink href={t.checkout} />
@@ -769,6 +785,13 @@ function TicketsSheet({ e, onClose }: { e: CalEvent; onClose: () => void }) {
   const [editing, setEditing] = useState<TicketForm | null>(null)
   const money = editing ? formPriceTags(editing) : { tags: [] as string[][] }
   const shown = editing && !money.error ? priceLine(pricesOf(money.tags)) : ''
+  // EV-95: "Only for people with a ticket to <parent>" (the event's parent; a condition on another event stays as it is)
+  const parent = e.parent ? eventByCoord(e.parent) : undefined
+  const req = editing?.requires ?? null
+  const reqEvent = req ? requiredEvent(req) : undefined
+  const other = !!req && (!parent || reqEvent?.coord !== parent.coord) // written for another event than the parent
+  const parentTickets = parent ? tickets(parent).filter((x) => !x.implicit) : []
+  const formOfRequires = (t: Ticket) => (t.requires?.event ? { event: t.requires.event, ticket: t.requires.ticket ?? '' } : null)
   if (editing) return (
     <Sheet title={editing.id ? 'Edit the ticket' : 'New ticket'} onClose={onClose}>
       <Form onSubmit={async (x) => { x.preventDefault(); await saveTicket(e, editing); setEditing(null) }}>
@@ -811,6 +834,11 @@ function TicketsSheet({ e, onClose }: { e: CalEvent; onClose: () => void }) {
         </div>
         {editing.closed && <label className="field"><span>The question applicants answer</span><textarea className="input" rows={2} value={editing.prompt} placeholder="Why would you like to come?" onChange={(x) => setEditing({ ...editing, prompt: x.target.value })} /></label>}
         <label className="toggle"><input type="checkbox" checked={editing.members} onChange={(x) => setEditing({ ...editing, members: x.target.checked })} /> Members only (shown to everyone, taken by members)</label>
+        {(parent || req) && <label className="toggle tk-requires"><input type="checkbox" checked={!!req} onChange={(x) => setEditing({ ...editing, requires: x.target.checked && parent ? { event: parent.coord, ticket: '' } : null })} /> Only for people with a ticket to {other ? reqEvent?.title ?? 'another event' : parent?.title}</label>}
+        {req && !other && parentTickets.length > 0 && <label className="field tk-requires-which"><span>Which ticket</span>
+          <select className="input" aria-label="Which ticket" value={parentTickets.find((x) => x.d === req.ticket || x.id === req.ticket)?.d ?? ''} onChange={(x) => setEditing({ ...editing, requires: { event: parent!.coord, ticket: x.target.value } })}>
+            <option value="">Any ticket</option>{parentTickets.map((x) => <option key={x.d} value={x.d}>{x.title}</option>)}
+          </select></label>}
         <button className="btn" disabled={!editing.title.trim() || !!money.error}>Save the ticket</button>
       </Form>
     </Sheet>
@@ -820,8 +848,8 @@ function TicketsSheet({ e, onClose }: { e: CalEvent; onClose: () => void }) {
       {list.length === 0 && <p className="hint">No tickets: anyone who may see the event RSVPs in one tap, without a limit. Add a ticket for a limit, an application or a members-only place.</p>}
       {list.map((t) => (
         <div key={t.d} className="ticket-row">
-          <div className="t"><b>{t.title}</b><small>{ticketSub(t, 'Open')}{t.members ? ' · Members only' : ''}{t.quantity !== undefined ? ` · ${t.quantity} places` : ''}</small></div>
-          <button className="icon-btn" aria-label={`Edit ${t.title}`} onClick={() => setEditing({ id: t.id, title: t.title, summary: t.summary, quantity: t.quantity === undefined ? '' : String(t.quantity), closed: t.closed, prompt: t.prompt, members: t.members, position: t.position, ...formOfPrices(t) })}><PencilIcon /></button>
+          <div className="t"><b>{t.title}</b><small>{ticketSub(t, 'Open')}{t.members ? ' · Members only' : ''}{t.quantity !== undefined ? ` · ${t.quantity} places` : ''}{t.requires ? ` · With a ticket to ${requiredEvent(t.requires)?.title ?? 'another event'}` : ''}</small></div>
+          <button className="icon-btn" aria-label={`Edit ${t.title}`} onClick={() => setEditing({ requires: formOfRequires(t), id: t.id, title: t.title, summary: t.summary, quantity: t.quantity === undefined ? '' : String(t.quantity), closed: t.closed, prompt: t.prompt, members: t.members, position: t.position, ...formOfPrices(t) })}><PencilIcon /></button>
           <Btn className="icon-btn" aria-label={`Delete ${t.title}`} onClick={() => deleteTicket(e, t)}><TrashIcon /></Btn>
         </div>
       ))}
@@ -980,7 +1008,7 @@ export function EventJoinScreen({ link, backend, onJoined, onSignIn, onApply, on
       if (j.already) { setError(APPLY_WORDS.already); return false }
       const c = String(j.error ?? '')
       if (c === 'use_join') setT(null)
-      setError(APPLY_WORDS[c] ?? 'That did not work just now. Try again.')
+      setError(c === 'requires' ? requiresWords(j) : APPLY_WORDS[c] ?? 'That did not work just now. Try again.')
     } catch (err) { setError(offline(plainError(err))) }
     return false
   }
@@ -1001,7 +1029,7 @@ export function EventJoinScreen({ link, backend, onJoined, onSignIn, onApply, on
         if (e === 'own_key') { setOwnKey(String(j.nip05 ?? sentTo.current)); return }
         if (e === 'key_taken') { try { localStorage.removeItem(VISIT_KEY) } catch { /* private mode */ } setCode('') }
         if (e === 'expired') setCode('')
-        setError(APPLY_WORDS[e] ?? 'That did not work just now. Try again.')
+        setError(e === 'requires' ? requiresWords(j) : APPLY_WORDS[e] ?? 'That did not work just now. Try again.')
         return
       }
       await kvDel('pubkey')
@@ -1075,7 +1103,11 @@ export function EventJoinScreen({ link, backend, onJoined, onSignIn, onApply, on
       {ev.status === 'cancelled' && <p className="error">This event is cancelled.</p>}
       {open && !t && (
         <div className="ev-tickets">
-          {ev.tickets.map(apiTicket).map((x) => x.checkout && x.left !== 0 && !x.members ? (
+          {ev.tickets.map(apiTicket).map((x) => ticketNeeds(x) ? (
+            <div key={x.d} className="ticket-row">
+              <div className="t"><b>{x.title}</b><small>{ticketSub(x)}</small><small><NeedsLine t={x} /></small></div>
+            </div>
+          ) : x.checkout && x.left !== 0 && !x.members ? (
             <div key={x.d} className="ticket-row">
               <div className="t"><b>{x.title}</b><small>{ticketSub(x)}{x.left !== null ? ` · ${x.left} left` : ''}</small></div>
               <BuyLink href={x.checkout} />
