@@ -17,7 +17,7 @@ import { applyComment, type ApplyComment, type ApplyThread } from '../core/direc
 import { applyOld, applyStart, applyStatus, applyVerify, appliedEmail, DirectFailed, directErrorText, refusalOf, hasApplicantKey, loginStart, loginVerify, takePollTurn, type Verified } from '../core/direct'
 import type { SignedIn } from '../core/guestjoin'
 import type { Pending } from '../core/direct'
-import { NameFields, Offers, type NameState } from './UsernameField'
+import { NameFields, Offers, nameReason, type NameState } from './UsernameField'
 import { takeStartAt } from '../core/signedin'
 import { AgreementAbout } from './Charter'
 import { Btn, Form } from './common'
@@ -327,6 +327,8 @@ export function StartScreen({ onIn, invited, error: given }: { onIn: (r: SignedI
             </div>
           </>}
           {err}
+          {/* UI-77: why the button is off, in a line of its own height (never a dead button without a reason) */}
+          <p className="hint btn-why" role="status">{nameReason(who) || (!why.trim() ? 'Say why you’d like to join.' : rules === null ? (charterError ? 'The charter didn’t load.' : 'Loading the charter…') : '')}</p>
           <button className="btn" disabled={!named.name || !who.ok || !why.trim() || rules === null || !all}>{all ? (proof ? 'Apply' : 'Continue') : `Tick each agreement (${ticked.size} of ${list.length})`}</button>
           {!proof && <button type="button" className="link" onClick={() => go({ s: 'login-email' })}>I’m already a member · Log in</button>}
         </Form>

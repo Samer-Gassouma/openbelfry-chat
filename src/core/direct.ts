@@ -298,11 +298,14 @@ type DemoWho = Pending
 const setDemoWho = (who: { name: string; username: string }, motivation: string, email: string) => { if (demo()) try { localStorage.setItem('demo-apply-who', JSON.stringify({ ...who, motivation, email })) } catch { /* private mode */ } }
 const demoWho = (): DemoWho | null => { try { return JSON.parse(localStorage.getItem('demo-apply-who') ?? 'null') } catch { return null } }
 
+let demoCheckFails = 0
+if (typeof window !== 'undefined' && demo()) (window as unknown as { __demoUsernameFail: (n: number) => void }).__demoUsernameFail = (n) => { demoCheckFails = n }
 /** Ask the belfry about a username (or, with only a name, for the one to suggest). VIA: the
  *  applicant key (apply) or the session (after a member link). 429 too_many: null (keep the last state). */
 export async function checkUsername(body: { username?: string; name?: string }, via: 'applicant' | 'session'): Promise<{ check?: Check; suggested?: string; suggestions: string[] } | null> {
   if (demo()) {
     await wait(150)
+    if (demoCheckFails > 0) { demoCheckFails--; throw new DirectFailed('offline') } // tests: the check gets no answer
     if (body.username !== undefined) {
       const u = body.username.trim().toLowerCase()
       const sug = demoSuggest(body.name ?? u).filter((x) => x !== u)

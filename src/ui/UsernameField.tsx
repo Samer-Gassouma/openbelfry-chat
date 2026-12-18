@@ -11,10 +11,26 @@ import { CheckIcon } from './icons'
 
 export interface NameState { name: string; username: string; ok: boolean }
 
+/** Why a button that waits for these fields is off, in fixed words ('' when they are fine). */
+export const nameReason = (v: NameState) => (!v.name.trim() ? 'Add your name.' : !v.username.trim() ? 'Pick a username.' : !v.ok ? 'Pick a username that is available.' : '')
+
 export function NameFields({ value, onChange, via, autoFocus }: { value: NameState; onChange: (v: NameState) => void; via: 'applicant' | 'session'; autoFocus?: boolean }) {
   const [edited, setEdited] = useState(false) // the person typed a username: no more suggestions over it
   const [check, setCheck] = useState<Check | null>(null)
   const [checking, setChecking] = useState(false)
+  // the check got no answer (Xavier, 18 Dec, Android: no line under the username and a dead Continue): said in
+  // fixed words with Try again; asked again by itself once the connection is back or the field gets the focus
+  const [failed, setFailed] = useState(false)
+  const [again, setAgain] = useState(0)
+  const retried = useRef(false) // one automatic retry per failure
+  const retry = (auto: boolean) => { if (auto) { if (retried.current) return; retried.current = true } else retried.current = false; setAgain((n) => n + 1) }
+  useEffect(() => {
+    if (!failed) return
+    const on = () => retry(true)
+    const seen = () => { if (document.visibilityState === 'visible') retry(true) }
+    window.addEventListener('online', on); document.addEventListener('visibilitychange', seen)
+    return () => { window.removeEventListener('online', on); document.removeEventListener('visibilitychange', seen) }
+  }, [failed]) // eslint-disable-line react-hooks/exhaustive-deps
   const askedName = useRef(0)
   const asked = useRef(0)
   const set = (patch: Partial<NameState>) => onChange({ ...value, ...patch })
@@ -33,23 +49,25 @@ export function NameFields({ value, onChange, via, autoFocus }: { value: NameSta
   // the username: checked 300 ms after the last change
   useEffect(() => {
     const u = value.username.trim()
-    if (!u) { setCheck(null); setChecking(false); if (value.ok) set({ ok: false }); return }
+    if (!u) { setCheck(null); setChecking(false); setFailed(false); if (value.ok) set({ ok: false }); return }
     setChecking(true)
+    setFailed(false)
     const n = ++asked.current
     const t = setTimeout(() => {
       void checkUsername({ username: u, ...(value.name.trim() ? { name: value.name.trim() } : {}) }, via).then((r) => {
         if (n !== asked.current) return
         setChecking(false)
-        if (!r?.check) return // 429: keep the last state
+        if (!r?.check) { if (check?.username !== u) { setCheck(null); setFailed(true) } return } // 429: keep the last state when it is about this username; else say it
+        retried.current = false
         setCheck(r.check)
         const ok = r.check.state === 'available' && r.check.username === u
         if (ok !== value.ok) onChange({ ...value, ok })
-      }).catch(() => { if (n === asked.current) setChecking(false) })
+      }).catch(() => { if (n === asked.current) { setChecking(false); setCheck(null); setFailed(true) } })
     }, 300)
     return () => clearTimeout(t)
-  }, [value.username]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [value.username, again]) // eslint-disable-line react-hooks/exhaustive-deps
   const u = value.username.trim() || 'you'
-  const state = checking ? 'checking' : check?.state
+  const state = checking ? 'checking' : failed ? 'failed' : check?.state
   return (
     <div className="name-fields">
       <label className="field"><span>Your name</span>
@@ -58,11 +76,13 @@ export function NameFields({ value, onChange, via, autoFocus }: { value: NameSta
       <label className="field"><span>Pick a username:</span>
         <span className={'username-input' + (state === 'taken' || state === 'invalid' ? ' bad' : state === 'available' ? ' good' : '')}>
           <input className="input" value={value.username} maxLength={30} autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-describedby="username-state"
+            onFocus={() => { if (failed) retry(true) }}
             onChange={(e) => { setEdited(true); onChange({ ...value, username: e.target.value.toLowerCase().replace(/\s+/g, ''), ok: false }) }} />
           <span className="at" aria-hidden="true">@{PRIMARY}</span>
         </span></label>
       <div id="username-state" className="username-state" role="status" aria-live="polite">
         {state === 'checking' ? <span className="hint">Checking…</span>
+          : state === 'failed' ? <span className="error">We couldn’t check this username. <button type="button" className="link" onClick={() => retry(false)}>Try again</button></span>
           : check ? (() => { const l = usernameLine(check); return l.ok
             ? <span className="ok"><CheckIcon /> {l.text}</span>
             : <span className="error">{l.text}{l.offers.length > 0 && <> <Offers list={l.offers} pick={(x) => { setEdited(true); onChange({ ...value, username: x, ok: false }) }} /></>}</span> })()

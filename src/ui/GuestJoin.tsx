@@ -9,7 +9,7 @@ import { BELFRY, NAME, PRIMARY } from '../config'
 import { coHostToken, guestInfo, setCoHostToken } from '../core/auth'
 import { JoinFailed, joinErrorText, nameDone, sendJoinCode, verifyJoinCode } from '../core/guestjoin'
 import { DirectFailed, directErrorText, welcomeName } from '../core/direct'
-import { NameFields, Offers, type NameState } from './UsernameField'
+import { NameFields, Offers, nameReason, type NameState } from './UsernameField'
 import { switchToLogin, switchToSignedIn } from '../core/signedin'
 import { askToJoin, closeJoin, joinAsked, reading, useGuestMode } from '../core/guestmode'
 import { channelIcon, group, nameOf } from '../core/model'
@@ -264,6 +264,7 @@ export function MemberNameScreen({ email, onDone }: { email: string; onDone: () 
         <NameFields value={who} onChange={(v) => { setWho(v); if (v.username !== who.username) setSug([]) }} via="session" autoFocus />
         {sug.length > 0 && <p className="username-state"><span className="error">Try <Offers list={sug} pick={(x) => { setWho({ ...who, username: x, ok: false }); setSug([]) }} /></span></p>}
         {error && <div className="error" role="alert">{error}</div>}
+        <p className="hint btn-why" role="status">{nameReason(who)}</p>
         <button className="btn" disabled={!who.name.trim() || !who.ok}>Go to the chat</button>
       </Form>
     </div>

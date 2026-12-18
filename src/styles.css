@@ -39,6 +39,10 @@ a { color: var(--accent); }
 .screen.login { height: auto; min-height: 100%; box-sizing: border-box; }
 /* …and the document is what scrolls (body would otherwise be its own scroll box: overflow-x hidden at height 100%) */
 body:has(.screen.login), #root:has(.screen.login) { height: auto; min-height: 100%; }
+/* …and body must not be a scroll box of its own there (html has overflow-x hidden, so body's overflow stays on body):
+   with overscroll-behavior none it kept every swipe and wheel for itself and the page did not move (Xavier, Android,
+   the apply page, 18 Dec: "can't scroll") */
+body:has(.screen.login) { overscroll-behavior: auto; }
 html.kb-doc .screen.login { padding-bottom: calc(var(--bottom) + 96px); }
 /* a field has the focus: room under the form whatever the browser says of its keyboard (Android Chrome
    resizing the page, a bottom address bar or a suggestion strip it doesn't count), so the button can
@@ -3387,3 +3391,5 @@ html:not(:has(.screen.login)), html:not(:has(.screen.login)) body { overflow: hi
 .code-help .addr { overflow-wrap: anywhere; }
 .code-help-open { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
 .code-help-open svg { width: 16px; height: 16px; }
+/* UI-77: the reason a form's button is off, in a line that keeps its height */
+.btn-why { min-height: 20px; margin: 0 0 -4px; font-size: 14px; text-align: center; }
