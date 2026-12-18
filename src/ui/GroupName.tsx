@@ -25,7 +25,8 @@ export function GroupName({ g }: { g: Group }) {
     return () => { clearTimeout(t); removeEventListener('online', on) }
   }, [unknown])
   if (!unknown) return <>{g.name}</>
-  if (Date.now() - START > WAIT && navigator.onLine) return <>{KIND(g)}</>
+  // an application's group (EV-94): its name comes from the application's record; until then the bar, never a word
+  if (Date.now() - START > WAIT && navigator.onLine && !/^pod-(apply|hosts)-/.test(g.id)) return <>{KIND(g)}</>
   return <span className="name-skel" role="img" aria-label="Loading" />
 }
 
