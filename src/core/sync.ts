@@ -1,4 +1,5 @@
 import { registerSignedFetch } from './signedfetch'
+import { b64json } from './b64'
 import { encryptFile } from './dmfiles'
 import type { Relay, Subscription } from 'nostr-tools/relay'
 import { addTrace, backoffMs, onWake, sock, watchConnections, within, type Sock } from './conn'
@@ -277,7 +278,7 @@ async function sendOne(item: OutboxItem): Promise<'sent' | 'failed' | 'retry' | 
     // still running has its own limits, and a call to the belfry has its own (belfryFetch, UI-76;
     // a repeat is answered the same way, so a cut call is simply sent again)
     const uploading = !!item.upload && !item.upload.done
-    if (demoRelayFail && localOnly && !item.http && !item.dm) { const m = demoRelayFail; demoRelayFail = ''; throw new Error(m) } // tests: the relay refuses the next event
+    if (demoRelayFail && localOnly && !item.http && !item.dm) { const m = demoRelayFail; demoRelayFail = ''; step('publishing'); throw new Error(m) } // tests: the relay refuses the next event
     const ev = item.http || uploading ? await send(item, step) : await within(send(item, step), TRY_MS, `no answer within ${TRY_MS / 1000} seconds`)
     sending.delete(item.localId)
     trace('sent')
@@ -300,9 +301,16 @@ async function sendOne(item: OutboxItem): Promise<'sent' | 'failed' | 'retry' | 
     const permanent = !notListedYet && (/^(blocked|invalid|restricted|pow|duplicate|error):/.test(msg) || /not allowed|denied|unauthori[sz]ed/i.test(msg))
       || (!!refusedUpload && !['401', '408', '429'].includes(refusedUpload[1]))
     if (msg.startsWith('restricted') && item.target === 'groups') noteRefusal(msg)
-    if (/^duplicate:/.test(msg)) { // the relay has it already: out
+    // Xavier, 18 Dec (#comms on OSV): my own "make this group" (9007) reached the relay, its answer was lost, and
+    // every later try of the SAME signed event was answered "invalid: that group already exists". The relay has
+    // it: out, like a duplicate. Only when an earlier try of this item did publish (a first try so answered is
+    // someone else's group of that address: refused as before).
+    const mineAlready = item.kind === 9007 && (!!(item.signed ?? item.signedOnce) || localOnly) && /group already exists/i.test(msg)
+      && (item.log ?? []).some((l) => l.steps.some(([n]) => n === 'publishing') && !/already exists/i.test(l.result))
+    if (/^duplicate:/.test(msg) || mineAlready) { // the relay has it already: out
       await dropOutbox(item.localId)
-      sentListeners.forEach((f) => f(item, item.signed ?? ({} as NostrEvent)))
+      if (mineAlready && item.signedOnce && !item.signed) addEvents([item.signedOnce])
+      sentListeners.forEach((f) => f(item, item.signed ?? item.signedOnce ?? ({} as NostrEvent)))
       return 'sent'
     }
     // replaced or cancelled during the try (and it didn't go): nothing written back, no fail
@@ -509,7 +517,8 @@ async function send(item: OutboxItem, step: (name: string) => void): Promise<Nos
     const sealed = sealFiles ? await encryptFile(new Uint8Array(await blob.arrayBuffer())) : null
     const body = sealed ? new Blob([sealed.cipher as BlobPart], { type: 'application/octet-stream' }) : blob
     step(`uploading 0.0 of ${mb(body.size)} MB`)
-    const url = localOnly ? 'idb:' + a.blobKey : await upload(body, sealed ? { ...a, mime: 'application/octet-stream' } : a, (done) => step(`uploading ${mb(done)} of ${mb(body.size)} MB`))
+    // (an encrypted file: its name stays inside the message, never in the upload's authorization)
+    const url = localOnly ? 'idb:' + a.blobKey : await upload(body, sealed ? { ...a, mime: 'application/octet-stream', name: 'file' } : a, (done) => step(`uploading ${mb(done)} of ${mb(body.size)} MB`))
     const x = localOnly ? '' : url.split('/').pop()!.split('.')[0]
     tags.push(['imeta', `url ${url}`, `m ${a.mime}`, `size ${a.size}`, ...(x ? [`x ${x}`] : []),
       ...(sealed ? [`ox ${sealed.ox}`, 'encryption-algorithm aes-gcm', `decryption-key ${sealed.key}`, `decryption-nonce ${sealed.nonce}`] : []),
@@ -676,7 +685,7 @@ async function upload(blob: Blob, a: Attachment, progress?: (sent: number) => vo
   return new Promise<string>((resolve, reject) => {
     const q = new XMLHttpRequest()
     q.open('PUT', BELFRY.blossom + '/upload')
-    q.setRequestHeader('Authorization', 'Nostr ' + btoa(JSON.stringify(auth)))
+    q.setRequestHeader('Authorization', 'Nostr ' + b64json(auth))
     q.setRequestHeader('Content-Type', a.mime)
     // UI-76: an upload that makes no progress for UPLOAD_STALL_MS counts as no answer (tried again);
     // a slow one that keeps moving is never cut
