@@ -371,6 +371,8 @@ export function hostsList(link: string): HostsList | null | undefined {
   }
   return got ? got.l : undefined
 }
+/** The hosts' list as this device has it now, without asking (core/appgroups.ts reads names from it). */
+export const hostsListKnown = (link: string): HostsList | null | undefined => lists.get(link)?.l
 export const forgetList = (link: string) => { const g = lists.get(link); if (g) g.at = 0 }
 /** Demo / tests: the hosts' list. */
 export function demoSetHostsList(link: string, l: HostsList) { lists.set(link, { at: Date.now() + 3600e3, l }); touch() }

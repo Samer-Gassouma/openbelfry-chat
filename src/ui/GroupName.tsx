@@ -5,6 +5,9 @@
 // neutral word is used instead ("this channel", model.ts).
 import { useEffect, useState } from 'react'
 import type { Group } from '../core/model'
+import { appGroup } from '../core/appgroups'
+import { Avatar } from './common'
+import { PodShape, TicketIcon } from './icons'
 
 const START = Date.now()
 const WAIT = 5000
@@ -24,4 +27,12 @@ export function GroupName({ g }: { g: Group }) {
   if (!unknown) return <>{g.name}</>
   if (Date.now() - START > WAIT && navigator.onLine) return <>{KIND(g)}</>
   return <span className="name-skel" role="img" aria-label="Loading" />
+}
+
+/** A group's picture in a row or a header: its shape; an application's group (EV-94): the applicant's
+ *  face with the application's badge (the ticket). */
+export function GroupMark({ g, size = 20 }: { g: Group; size?: number }) {
+  const a = appGroup(g.id)
+  if (a?.kind === 'thread' && a.applicant) return <span className="app-face" style={{ width: size, height: size }}><Avatar pubkey={a.applicant} size={size} /><span className="app-badge" aria-label="Application" role="img"><TicketIcon /></span></span>
+  return <PodShape members={g.members.size} size={size} />
 }

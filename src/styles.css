@@ -3365,3 +3365,14 @@ html.col-resizing, html.col-resizing * { cursor: col-resize !important; user-sel
 html { overscroll-behavior: none; }
 html:not(:has(.screen.login)), html:not(:has(.screen.login)) body { overflow: hidden; }
 .screen > .topbar, .screen > .composer, .hostapp-bar { touch-action: manipulation; }
+
+/* ---- EV-94 (Xavier, 18 Dec): an application's group: the applicant's face with the application's badge; Groups'
+   filters are chips (All · My groups · the tags in use), one row that scrolls sideways ---- */
+.app-face { position: relative; display: inline-block; flex: none; vertical-align: middle; }
+.app-face .avatar { display: block; }
+.app-badge { position: absolute; right: -4px; bottom: -4px; width: 55%; height: 55%; min-width: 12px; min-height: 12px; border-radius: 50%; background: var(--seal-blue); color: #fff; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--bg); }
+.app-badge svg { width: 70%; height: 70%; }
+.row-ico.face { background: none; overflow: visible; }
+.group-filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 2px 16px 10px; margin: 0; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+.group-filters::-webkit-scrollbar { display: none; }
+.group-filters .chip { flex: none; white-space: nowrap; min-height: 32px; padding: 6px 12px; cursor: pointer; }

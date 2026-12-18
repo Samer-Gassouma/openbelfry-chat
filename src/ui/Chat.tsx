@@ -5,6 +5,7 @@ import { typingSlug } from '../core/cards'
 import { NO_PREVIEW, buildPreviewTags, outsideLink, shownFor } from '../core/linkpreview'
 import { ComposerPreview, OgCard } from './LinkPreview'
 import { GroupName } from './GroupName'
+import { isAppGroupId } from '../core/model'
 import { replaceHash } from '../core/nav'
 import { Linkify } from './markdown'
 import { MessageButtons } from './Buttons'
@@ -968,7 +969,7 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
             ? <div className="empty">{topic === ANNOUNCE ? 'No announcements yet. Only the admins post them.' : `Nothing in #${topic} yet. What you send here carries it.`}</div>
             // a channel that isn't here for me (a guest: the relay shows only their own channels): never "… is new"
             : !g ? (noAccess ? <div className="empty">You don’t have access to this channel yet.</div> : null)
-            : guestReading || frozen ? <div className="empty">No messages here{frozen ? '' : ' yet'}.</div> : empty !== undefined ? empty : !mayInviteHere ? <div className="empty">No messages yet. Say hi.</div> : <div className="empty-start">
+            : guestReading || frozen ? <div className="empty">No messages here{frozen ? '' : ' yet'}.</div> : empty !== undefined ? empty : !mayInviteHere || isAppGroupId(id) ? <div className="empty">No messages yet. Say hi.</div> : <div className="empty-start">
                 <b>{`${channelIcon(g)}${g.isPod || g.isEvent || g.isProposal ? ' ' : ''}${g.name}`} is new</b>
                 <p>No messages yet. Bring the people who belong here, then say hi.</p>
                 <button className="btn" onClick={() => setInviting(true)}>Invite people</button>

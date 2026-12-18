@@ -353,7 +353,31 @@ export const proposalOf = (e: Ev) => {
 export const archivable = (id: string) => id !== 'general' && !id.startsWith('ws-') && !id.startsWith('ev-') && !isProposalId(id)
 
 interface GroupSets { live: Group[]; archived: Group[]; every: Group[]; byId: Map<string, Group>; gone: Map<string, Group> }
-const groupSets: () => GroupSets = perLog((list) => {
+// ---- the groups the belfry makes for an event's applications (EV-94) --------------------------------
+// `pod-apply-…` (a participant's thread) and `pod-hosts-…` (the hosts' group) carry the same name for
+// everyone on the relay ("Application", "Hosts"): their real name ("Lina's application to Garden day",
+// "Hosts of Garden day") is worked out on this device from the application's record (core/appgroups.ts)
+// and never written to the group. Until the record is known the name is unknown (the grey bar), never
+// the relay's word.
+export const isAppGroupId = (id: string) => id.startsWith('pod-apply-') || id.startsWith('pod-hosts-')
+let appNamer: ((id: string) => string | undefined) | undefined
+let appNames = 0
+const appNamed = new WeakMap<object, number>()
+/** core/appgroups.ts gives the names; call again (same function) when what it knows changed. */
+export function setAppGroupNamer(f: (id: string) => string | undefined) { appNamer = f; appNames++ }
+const groupSets = (): GroupSets => {
+  const s = rawGroupSets()
+  if (appNamed.get(s) !== appNames) {
+    appNamed.set(s, appNames)
+    for (const g of s.byId.values()) {
+      if (!isAppGroupId(g.id)) continue
+      const n = appNamer?.(g.id)
+      if (n) { g.name = n; delete g.unnamed } else { g.name = 'this group'; g.unnamed = true }
+    }
+  }
+  return s
+}
+const rawGroupSets: () => GroupSets = perLog((list) => {
   const map = new Map<string, Group & { metaAt: Record<string, number> }>()
   const applied = new Map<string, Ev>() // group id + pubkey → latest 9021
   const decided = new Map<string, number>() // group id + pubkey → latest 9000 / 9001

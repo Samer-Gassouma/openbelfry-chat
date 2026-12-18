@@ -14,7 +14,8 @@ import { InvitedList, markInvitedSeen, newInvitations } from './Cohost'
 import { belfryTab } from '../core/belfryevents'
 import { askVersions } from '../core/events'
 import { myRole } from '../core/myrole'
-import { GroupName } from './GroupName'
+import { GroupName, GroupMark } from './GroupName'
+import { appGroup, appGroupPath, groupTags } from '../core/appgroups'
 import { AgreementAbout } from './Charter'
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { NAME, THEME } from '../config'
@@ -319,7 +320,7 @@ function ActivityRow({ g }: { g: Group }) {
   const last = lastLine(g.id)
   return (
     <button className="home-row activity" onClick={() => go('c/' + encodeURIComponent(g.id))}>
-      <span className="row-ico">{g.isPod ? <PodShape members={g.members.size} size={20} /> : channelIcon(g)}</span>
+      <span className="row-ico">{g.isPod ? <GroupMark g={g} /> : channelIcon(g)}</span>
       <span className="t"><b><GroupName g={g} /></b><small>{last?.text ?? g.about}</small></span>
       <span className="row-end">{last && <small>{shortWhen(last.at)}</small>}{n > 0 && <span className="badge unread-n">{n > 99 ? '99+' : n}</span>}</span>
     </button>
@@ -658,7 +659,7 @@ export function CalendarPlace() {
 
 // ---- Groups ------------------------------------------------------------------------------
 
-type GroupTab = 'mine' | 'active' | 'all'
+type GroupTab = 'mine' | 'all'
 
 function GroupRow({ g }: { g: Group }) {
   const mine = g.members.has(me()) || g.admins.has(me())
@@ -669,8 +670,8 @@ function GroupRow({ g }: { g: Group }) {
   const sub = [parent, `${g.members.size} ${g.members.size === 1 ? 'member' : 'members'}`, g.inviteOnly ? 'private' : !mine && g.closed ? (applied ? 'request sent' : 'by application') : ''].filter(Boolean).join(' · ')
   return (
     <div className="group-row">
-      <button className={'home-row' + (isOpen('c/' + encodeURIComponent(g.id)) ? ' sel' : '')} aria-current={isOpen('c/' + encodeURIComponent(g.id)) ? 'page' : undefined} onClick={() => go('c/' + encodeURIComponent(g.id) + (mine ? '' : '/group'))}>
-        <span className="row-ico round"><PodShape members={g.members.size} size={20} /></span>
+      <button className={'home-row' + (isOpen('c/' + encodeURIComponent(g.id)) ? ' sel' : '')} aria-current={isOpen('c/' + encodeURIComponent(g.id)) ? 'page' : undefined} onClick={() => go(appGroupPath(g.id) ?? 'c/' + encodeURIComponent(g.id) + (mine ? '' : '/group'))}>
+        <span className={'row-ico round' + (appGroup(g.id)?.kind === 'thread' ? ' face' : '')}><GroupMark g={g} size={appGroup(g.id)?.kind === 'thread' ? 36 : 20} /></span>
         <span className="t"><b><GroupName g={g} /></b>{last && <small>{last.text}</small>}<small className="faint">{sub}</small></span>
         <span className="row-end">{last && <small>{shortWhen(last.at)}</small>}{n > 0 && <span className="badge unread-n">{n > 99 ? '99+' : n}</span>}</span>
       </button>
@@ -679,27 +680,37 @@ function GroupRow({ g }: { g: Group }) {
   )
 }
 
-/** #/groups: My groups (default) · Active (mine, a message in the last 30 days) · All (every
- *  group; Join / "by application" on the ones I'm not in). Newest activity first. */
+/** #/groups: filter chips (EV-94, Xavier 18 Dec: "turn All and My groups as chips like tags so they can be
+ *  used like filters, no need for 'active'"): All · My groups (one of the two; My groups first shown), then
+ *  the tags in use among the groups listed (an application's group: #applications and #<its event>). Tags
+ *  add up: a group must carry every tag picked. One row that scrolls sideways. Newest activity first. */
 export function GroupsScreen() {
   useVersion()
   const [tab, setTab] = useState<GroupTab>('mine')
+  const [picked, setPicked] = useState<string[]>([])
   const [creating, setCreating] = useState(false)
   const pods = groups().filter((g) => g.isPod && !hiddenFromMe(g))
   const mine = pods.filter((g) => g.members.has(me()) || g.admins.has(me()))
-  const since = Date.now() / 1000 - 30 * 86400
   const recent = (g: Group) => lastLine(g.id)?.at ?? g.lastActivity
-  const list = (tab === 'mine' ? mine : tab === 'active' ? mine.filter((g) => recent(g) >= since) : pods).sort((a, b) => recent(b) - recent(a))
+  const scope = tab === 'mine' ? mine : pods
+  // the tags in use among the groups listed: #applications first, then by how many groups carry each
+  const count = new Map<string, number>()
+  for (const g of scope) for (const t of groupTags(g.id)) count.set(t, (count.get(t) ?? 0) + 1)
+  const tags = [...count.keys()].sort((a, b) => (a === 'applications' ? -1 : b === 'applications' ? 1 : (count.get(b) ?? 0) - (count.get(a) ?? 0) || a.localeCompare(b)))
+  const on = picked.filter((t) => count.has(t))
+  const list = scope.filter((g) => { const ts = groupTags(g.id); return on.every((t) => ts.includes(t)) }).sort((a, b) => recent(b) - recent(a))
+  const toggle = (t: string) => setPicked((p) => (p.includes(t) ? p.filter((x) => x !== t) : [...p, t]))
   const arch = archivedGroups().filter((g) => g.isPod).length
-  const empty = { mine: 'You’re not in any group yet. All shows every group here.', active: 'None of your groups had a message in the last 30 days.', all: 'No groups yet. Make the first one with ＋.' }[tab]
+  const empty = on.length ? 'No group carries all of these tags.' : { mine: 'You’re not in any group yet. All shows every group here.', all: 'No groups yet. Make the first one with ＋.' }[tab]
   return (
     <div className="screen place groups">
       <div className="scroll">
         <PlaceHead title="Groups" right={<button className="icon-btn round" aria-label="New group" onClick={() => setCreating(true)}><PlusIcon /></button>} />
-        <div className="seg" role="tablist">
-          {([['mine', 'My groups'], ['active', 'Active'], ['all', 'All']] as [GroupTab, string][]).map(([k, l]) => (
-            <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
+        <div className="chips group-filters" role="group" aria-label="Filter the groups">
+          {([['all', 'All'], ['mine', 'My groups']] as [GroupTab, string][]).map(([k, l]) => (
+            <button key={k} type="button" className={'chip' + (tab === k ? ' on' : '')} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>
           ))}
+          {tags.map((t) => <button key={t} type="button" className={'chip tag' + (on.includes(t) ? ' on' : '')} aria-pressed={on.includes(t)} onClick={() => toggle(t)}>#{t}</button>)}
         </div>
         {list.length === 0 ? <div className="empty">{empty}</div> : <div className="home-card">{list.map((g) => <GroupRow key={g.id} g={g} />)}</div>}
         {arch > 0 && (

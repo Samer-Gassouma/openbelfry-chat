@@ -11,6 +11,7 @@ import { loadRelaySelf, relaySelf } from '../core/relayself'
 import { startNames } from '../core/names'
 import { setShowMyTyping, showMyTyping, typingStats, watchDms } from '../core/typing'
 import { replaceHash } from '../core/nav'
+import { appGroupPath, startAppGroups } from '../core/appgroups'
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { useTownBack, useTownFull } from './Town'
 import { Backdrop, Col, isListRoute, tapIn, useColumnWheel, useListColumn, useRail, useRoomRight, useScrollToEnd } from './Stage'
@@ -298,6 +299,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
         }
         watchDms() // others typing to me (typing.ts): one live subscription on the community relay
         startNames() // names never known: asked for, never a shortened npub
+        startAppGroups() // EV-94: the names, faces and tags of applications' groups, worked out on this device
         void groupsKey()
         if (session.backend === 'demo') await import('../core/demo-setup').then((m) => m.installDemo())
         setReady(true)
@@ -370,6 +372,9 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   // one shows that, whatever the link was to (groupstate.ts asks the relay when nothing is known)
   const chanId = route[1] ?? lastChannel() ?? groups()[0]?.id ?? 'general'
   const chanState = useGroupState((route[0] ?? 'c') === 'c' && route[1] ? chanId : undefined)
+  // EV-94: an application's group opens as the application, from anywhere (never the plain group)
+  const appPath = (route[0] ?? 'c') === 'c' && route[1] && !route[2] ? appGroupPath(route[1]) : undefined
+  useEffect(() => { if (appPath) location.replace('#/' + appPath) }, [appPath])
   // an event's chat has the event's own address: its slug when it has one (Xavier, 2026-11-18:
   // "Always use the custom slug if one is set as a general rule"), never #/c/ev-<d>
   // (older events too, lead 2026-11-20); an old #/cal/<coord> address moves to the event's link
