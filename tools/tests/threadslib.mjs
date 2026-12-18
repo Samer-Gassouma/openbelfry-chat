@@ -95,10 +95,11 @@ const form = { id: 'f'.repeat(64), author: pub('h1'), d: D, coord: `30168:${pub(
   { id: 'prompt', render: 'paragraph', label: 'A few words about you', options: [], required: true },
   { id: 'day1', render: 'radioButton', label: 'Which day?', options: [{ id: 'sat', label: 'Saturday' }, { id: 'sun', label: 'Sunday' }], required: true }] }
 const SECRET_ANSWER = 'I keep bees on the roof'
+const SECRET_MESSAGE = 'My neighbour may come along'
 const app = { thread: THREAD, hosts: HOSTS, link: LINK, eventCoord: `31923:${pub('h1')}:${D}`, ticket: 'standard', form, values: { prompt: SECRET_ANSWER, day1: 'sun' } }
 
 // 0. the contract
-check('the built file is an ES module with createThreads, VERSION 1', typeof L.createThreads === 'function' && L.VERSION === 1)
+check('the built file is an ES module with createThreads, VERSION 2 (sendMessage)', typeof L.createThreads === 'function' && L.VERSION === 2 && typeof L.MessageError === 'function')
 let threw = ''; try { L.createThreads({ ...opts(undefined) }) } catch (e) { threw = e.message }
 check('storage is required', /storage is required/.test(threw), threw)
 const src = readFileSync(path.join(root, 'dist/lib', cur), 'utf8')
@@ -111,6 +112,11 @@ const r1 = await site.sendAnswers(app)
 check('no key yet: held', r1 === 'held' && site.isHeld(THREAD), r1)
 check('…only the site device’s own envelope went out; nothing readable, /sent not called', relay.filter((e) => e.kind === 8572).length === 0 && relay.filter((e) => e.kind === 8571).length === 1 && answersSent === 0)
 check('…the storage holds the thread (a reload keeps it)', JSON.stringify([...store.m.values()]).includes(THREAD))
+
+// 1b. a message typed while the answers are still held: kept after them, nothing goes out
+const hm = await site.sendMessage({ thread: THREAD, text: '  ' + SECRET_MESSAGE + '  ' })
+check('sendMessage in a held thread: held, nothing sent', hm === 'held' && relay.filter((e) => e.kind === 8572).length === 0, hm)
+check('…kept in storage', JSON.stringify([...store.m.values()]).includes(SECRET_MESSAGE))
 
 // 2. a reload of the page: a new library instance on the same storage still knows it is held
 const site2 = L.createThreads(opts(store))
@@ -126,15 +132,34 @@ const m1 = relay.filter((e) => e.kind === 8572 && hOf(e) === THREAD)[0]
 const o1 = m1 && host.open(m1)
 check('…the host reads the 1069 with the answers', o1 && typeof o1 !== 'string' && o1.rumor.kind === 1069 && o1.rumor.tags.some((t) => t[0] === 'response' && t[1] === 'prompt' && t[2] === SECRET_ANSWER), o1 && typeof o1 === 'string' ? o1 : undefined)
 check('…it rides silent', m1 && m1.tags.some((t) => t[0] === 'silent' && t[1] === '1'))
+const m1b = relay.filter((e) => e.kind === 8572 && hOf(e) === THREAD)[1], o1b = m1b && host.open(m1b)
+check('…then the held message, after the answers: the host reads it (kind 9, trimmed)', relay.filter((e) => e.kind === 8572 && hOf(e) === THREAD).length === 2 && o1b && typeof o1b !== 'string' && o1b.rumor.kind === 9 && o1b.rumor.content === SECRET_MESSAGE && o1b.rumor.pubkey === pub('p'), o1b && typeof o1b === 'string' ? o1b : undefined)
+check('…a message is not silent, and never travels in clear', m1b && !m1b.tags.some((t) => t[0] === 'silent') && !relay.some((e) => JSON.stringify(e).includes(SECRET_MESSAGE)))
 check('…the answers never travel in clear', !relay.some((e) => JSON.stringify(e).includes(SECRET_ANSWER)))
 
 // 4. the host replies; the site reads its thread
 await host.send({ kind: 9, created_at: realNow(), tags: [['h', THREAD]], content: 'Welcome! Bring a hat.' })
 const t1 = await site2.readThread(THREAD)
-const ans1 = t1.find((m) => m.kind === 1069), rep1 = t1.find((m) => m.kind === 9)
-check('readThread: the answers and the host’s reply', t1.length === 2 && !!ans1 && rep1?.content === 'Welcome! Bring a hat.' && rep1?.from === pub('h1'), t1.map((m) => [m.kind, m.content]))
+const ans1 = t1.find((m) => m.kind === 1069), rep1 = t1.find((m) => m.kind === 9 && m.from === pub('h1'))
+check('readThread: the answers, my message and the host’s reply', t1.length === 3 && t1.some((m) => m.kind === 9 && m.content === SECRET_MESSAGE && m.from === pub('p')) && !!ans1 && rep1?.content === 'Welcome! Bring a hat.' && rep1?.from === pub('h1'), t1.map((m) => [m.kind, m.content]))
 check('…oldest first (the same second: by id)', t1.every((m, i) => i === 0 || t1[i - 1].at < m.at || (t1[i - 1].at === m.at && t1[i - 1].id < m.id)))
 check('…the answers parsed', ans1?.answers?.values.prompt === SECRET_ANSWER && ans1?.answers?.values.day1 === 'sun' && ans1?.answers?.ticket === 'standard', ans1?.answers)
+
+// 4b. sendMessage in an open thread: sent at once; the host reads it; refusals are typed
+const before4 = relay.filter((e) => e.kind === 8572 && hOf(e) === THREAD).length
+const sm = await site2.sendMessage({ thread: THREAD, text: 'Thank you, see you Sunday.' })
+const m4 = relay.filter((e) => e.kind === 8572 && hOf(e) === THREAD).at(-1), o4 = host.open(m4)
+check('sendMessage: sent, one 8572 more, the host reads it', sm === 'sent' && relay.filter((e) => e.kind === 8572 && hOf(e) === THREAD).length === before4 + 1 && typeof o4 !== 'string' && o4.rumor.content === 'Thank you, see you Sunday.' && o4.rumor.kind === 9, sm)
+check('…/application/sent is not called for a message', answersSent === 1, answersSent)
+let me1 = ''; try { await site2.sendMessage({ thread: THREAD, text: '   ' }) } catch (e) { me1 = `${e.name}:${e.code}` }
+check('no text: MessageError empty', me1 === 'MessageError:empty', me1)
+// another browser of the same account (pd2 was on the list from the start, so the envelope has its entry) can; a device with no entry can't
+const stranger = L.createThreads({ ...opts(mem()), deviceSecret: hex(sk('pd3')) })
+const nb = relay.length
+let me2 = ''; try { await stranger.sendMessage({ thread: THREAD, text: 'hello?' }) } catch (e) { me2 = `${e.name}:${e.code}:${e.message}` }
+check('a device with no key for the thread: MessageError no_key, nothing sent, nothing kept', /^MessageError:no_key:/.test(me2) && relay.length === nb && !stranger.isHeld(THREAD) && !me2.includes('hello'), me2)
+let me3 = ''; try { await site2.sendMessage({ thread: 'general', text: 'x' }) } catch (e) { me3 = e.message }
+check('not an application thread: refused', /not an application thread/.test(me3), me3)
 
 // 5. a second version of the answers goes straight in (the thread key is known)
 await new Promise((r) => setTimeout(r, 1100)) // a later second: the newest version is the one sent last

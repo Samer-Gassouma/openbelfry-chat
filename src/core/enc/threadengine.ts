@@ -209,6 +209,14 @@ export class ThreadEngine {
     return (Tp && this.s.t[thread]?.find((h) => h.Tp === Tp)) || null
   }
   isHeld(thread: string) { return !!this.s.held[thread] }
+  /** One more message for a held thread: kept after what already waits, sent by retryHeld in that order. */
+  async holdMore(thread: string, tpl: Tpl): Promise<boolean> {
+    const h = this.s.held[thread]
+    if (!h) return false
+    h.rumors = [...h.rumors, tpl]
+    await this.save()
+    return true
+  }
 
   /** §4 step 5, the starter (here: the applicant). With the hosts' current key: one envelope with
    *  g: and the own devices, then the first messages. With none (or a stale one): held: an envelope

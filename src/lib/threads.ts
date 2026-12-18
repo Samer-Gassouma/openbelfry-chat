@@ -15,8 +15,14 @@ import { ThreadEngine, HeldError, notYet, isThreadGroup, isHostsGroup, type IO, 
 import { parseList, receivers } from '../core/enc/core'
 import { answersRumor, currentAnswers, ANSWERS, type Form, type Values, type Answers } from '../core/forms'
 
-export const VERSION = 1
+export const VERSION = 2
 export { HeldError }
+/** sendMessage refused before anything was sent. `code`: 'no_key' (this device can't open the thread: it has no
+ *  key for it; nothing is kept, nothing is sent) | 'empty' (no text). */
+export class MessageError extends Error {
+  code: 'no_key' | 'empty'
+  constructor(code: 'no_key' | 'empty') { super(code === 'no_key' ? 'sendMessage: this device has no key for the thread' : 'sendMessage: no text'); this.name = 'MessageError'; this.code = code }
+}
 export { FormError } from '../core/forms'
 export type { Form, Values, Answers }
 /** the pure rules the vectors check (vectors/groupkeys.json, forms.json run against this file) */
@@ -157,6 +163,23 @@ export function createThreads(o: Options) {
       return engine.retryHeld()
     },
     isHeld: (thread: string) => engine.isHeld(thread),
+    /** A text message into a thread this device can already open (kind 9). 'held': the thread's answers
+     *  still wait for the hosts' key; the message waits after them in storage and retryHeld() sends both, in
+     *  order. Throws MessageError 'no_key' when this device holds no key for the thread (never a silent drop). */
+    async sendMessage(a: { thread: string; text: string }): Promise<'sent' | 'held'> {
+      if (!isThreadGroup(a.thread)) throw fail('sendMessage: not an application thread')
+      const text = typeof a.text === 'string' ? a.text.trim() : ''
+      if (!text) throw new MessageError('empty')
+      await ready
+      const tpl = { kind: 9, created_at: io.now(), content: text, tags: [['h', a.thread]] }
+      if (engine.isHeld(a.thread)) { await engine.holdMore(a.thread, tpl); return 'held' }
+      await prime(a.thread).catch((x) => { if (!notYet(x)) throw x })
+      if (!engine.threadKey(a.thread)) throw new MessageError('no_key')
+      try { await engine.send(tpl); return 'sent' } catch (x) {
+        if (x instanceof HeldError) { await engine.holdMore(a.thread, tpl); return 'held' }
+        throw x
+      }
+    },
     /** The thread's messages this device can open, oldest first (the answers parsed on kind 1069). */
     async readThread(thread: string): Promise<ThreadMessage[]> {
       if (!isThreadGroup(thread)) throw fail('readThread: not an application thread')
