@@ -4,6 +4,7 @@
 // guest link: its invite takes the usual way in (App.tsx). Dead ends say why, with the way to the
 // belfry's page. Nothing from the address is shown.
 import { keptNow, keptThenFresh } from '../core/keep'
+import { CodeHelp } from './CodeHelp'
 import { useEffect, useRef, useState } from 'react'
 import { NAME, PRIMARY } from '../config'
 import { QrImg } from './QrCode'
@@ -217,6 +218,7 @@ function StartForm({ id, kind, signedIn, signedEmail, onSignOut, onIn, onTaken, 
       <h2>Check your e-mail</h2>
       <p>To create <b>{what}</b>, enter the 6-digit code we sent to <b className="addr">{f.email.trim()}</b>.</p>
       <CodeBoxes value={code} disabled={busy} invalid={!!error} onChange={(v) => { setCode(v); setError(''); if (v.length === 6) void verify(v) }} />
+      <CodeHelp email={f.email.trim()} />
       <p className="hint">or click <b>Confirm</b> in the e-mail. This page moves on by itself once you have.</p>
       <div className="join-state" role="status" aria-live="polite">
         {busy ? <span className="hint">Creating {what}…</span> : error ? <span className="error" role="alert">{error}</span> : note ? <span className="hint">{note}</span> : null}
@@ -225,7 +227,6 @@ function StartForm({ id, kind, signedIn, signedEmail, onSignOut, onIn, onTaken, 
         <Btn className="link" disabled={busy || wait > 0} onClick={async () => { setError(''); try { await claimStart(id, kind, f); setSentAt(Date.now() / 1000); setNote('A new code is on its way to your e-mail.') } catch (e) { fail(e) } }}>{wait > 0 ? `Send a new code (in ${wait} s)` : 'Send a new code'}</Btn>
         <button type="button" className="link" disabled={busy} onClick={() => { setStep('form'); setError(''); setNote(''); setCode('') }}>Use another address</button>
       </div>
-      <p className="hint small">Not there? Look in your spam folder.</p>
     </div>
   )
   const me1 = (signedIn || '?').trim()[0]?.toUpperCase() ?? '?'

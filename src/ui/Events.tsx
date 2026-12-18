@@ -2,6 +2,7 @@
 // for the rest), the event's chat under it, RSVP or apply in one tap, the guest list for hosts.
 // And the screen someone with no account sees when they open an event's URL in the chat.
 import { answeredHere, answerInvite, cohostError, ignoredInvites, ignoreInvite, setAnswered } from '../core/cohost'
+import { CodeHelp } from './CodeHelp'
 import { b64json } from '../core/b64'
 import { belfryFetch, isUnreachable, plainError } from '../core/net'
 import { copyText } from './LinkPair'
@@ -1084,8 +1085,9 @@ export function EventJoinScreen({ link, backend, onJoined, onSignIn, onApply, on
         <h2>Enter the code</h2>
         <p>One last step: confirm your e-mail to send your application. We sent a 6-digit code to <b className="addr">{sentTo.current}</b>.</p>
         <CodeBoxes value={code} disabled={busy} invalid={!!error} onChange={(v) => { setCode(v); setError(''); if (v.length === 6) void verify(v) }} />
+        <CodeHelp email={sentTo.current} />
         <div className="join-state" role="status" aria-live="polite">
-          {busy ? <span className="hint">Checking the code…</span> : error ? <span className="error" role="alert">{error}</span> : <span className="hint">Not there? Look in your spam folder.</span>}
+          {busy ? <span className="hint">Checking the code…</span> : error ? <span className="error" role="alert">{error}</span> : null}
         </div>
         <div className="join-links">
           <Btn className="link" disabled={busy || wait > 0} onClick={async () => { setCode(''); await askCode() }}>{wait > 0 ? `Send a new code (in ${wait} s)` : 'Send a new code'}</Btn>

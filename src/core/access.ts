@@ -1,5 +1,6 @@
 import { finalizeEvent, generateSecretKey, nip44, type NostrEvent } from 'nostr-tools'
 import { wellKnown } from './wellknown'
+import { setMailFrom } from './mailfrom'
 import { BELFRY as BELFRY_WK, DISCOVERY_SET } from '../config'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
@@ -68,6 +69,7 @@ export async function loadAccessInfo(): Promise<AccessInfo | null> {
       belfryAdmins = doc.admins.filter((k) => /^[0-9a-f]{64}$/.test(k))
       await kvSet('belfry-admins', belfryAdmins)
     }
+    if (res.ok) setMailFrom((doc as { mail?: unknown }).mail) // UI-91: where the codes come from
     if (res.ok) { // "Use another Nostr app" (docs/remote-apps.md): only where a bunker link can be made (server 663b3e3)
       const ra = (doc as { remote_apps?: { bunker?: unknown } }).remote_apps
       remoteBunker = !!ra && typeof ra === 'object' && ra.bunker === true

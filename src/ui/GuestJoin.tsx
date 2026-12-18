@@ -2,6 +2,7 @@
 // that stands where the composer would be, and the Join sheet (name and e-mail, then the code
 // that was sent by e-mail).
 import { SummaryChoice } from './Card'
+import { CodeHelp } from './CodeHelp'
 import { guestTopic } from '../core/guestmode'
 import { useEffect, useRef, useState } from 'react'
 import { BELFRY, NAME, PRIMARY } from '../config'
@@ -213,8 +214,9 @@ export function JoinSheet({ onClose, onSignIn, saveOnly = false, onSaved }: { on
         <div className="join-sheet">
           <p>We sent a 6-digit code <b>by e-mail</b> to <b className="addr">{sentTo.current}</b>. It can take a minute.</p>
           <CodeBoxes value={code} disabled={busy} invalid={!!error} onChange={(v) => { setCode(v); setError(''); if (v.length === 6) void verify(v) }} />
+          <CodeHelp email={sentTo.current} />
           <div className="join-state" role="status" aria-live="polite">
-            {busy ? <span className="hint">Checking the code…</span> : error ? <span className="error" role="alert">{error}</span> : note ? <span className="hint">{note}</span> : <span className="hint">Not there? Look in your spam folder.</span>}
+            {busy ? <span className="hint">Checking the code…</span> : error ? <span className="error" role="alert">{error}</span> : note ? <span className="hint">{note}</span> : null}
           </div>
           {!busy && error && code.length === 6 && <Btn className="btn" onClick={() => { retryable.current = ''; return verify(code, true) }}>Try again</Btn>}
           <div className="join-links">

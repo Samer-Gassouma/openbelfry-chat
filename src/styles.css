@@ -3381,3 +3381,9 @@ html:not(:has(.screen.login)), html:not(:has(.screen.login)) body { overflow: hi
 .evf-partof-pick .hint { margin: 4px 0 0; }
 .evr-partof { width: 100%; text-align: left; background: none; border: 0; font: inherit; color: inherit; cursor: pointer; }
 .t-needs a { color: var(--accent); }
+/* UI-91: under a code step: where the code comes from, the spam folder, "Open Gmail" */
+.code-help { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 8px 0 4px; text-align: center; }
+.code-help .hint { margin: 0; }
+.code-help .addr { overflow-wrap: anywhere; }
+.code-help-open { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.code-help-open svg { width: 16px; height: 16px; }

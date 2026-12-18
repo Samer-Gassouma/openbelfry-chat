@@ -8,6 +8,7 @@
 //              declined = said so. Opening the chat later in this browser asks first.
 // One address and one code per device: never asked twice.
 import { plainError } from '../core/net'
+import { CodeHelp } from './CodeHelp'
 import { useEffect, useRef, useState } from 'react'
 import { BELFRY, NAME } from '../config'
 import { startSignIn } from '../core/auth'
@@ -254,8 +255,9 @@ export function StartScreen({ onIn, invited, error: given }: { onIn: (r: SignedI
           <h3>Check your e-mail</h3>
           <p>We sent a 6-digit code <b>by e-mail</b> to <b className="addr">{sentTo.current}</b>. It can take a minute.</p>
           <CodeBoxes value={code} disabled={busy} invalid={!!error} onChange={(v) => { setCode(v); setError(''); if (v.length === 6) void codeStep(v, from) }} />
+          <CodeHelp email={sentTo.current} />
           <div className="join-state" role="status" aria-live="polite">
-            {busy ? <span className="hint">Checking the code…</span> : error ? <span className="error" role="alert">{error}</span> : note ? <span className="hint">{note}</span> : <span className="hint">Not there? Look in your spam folder.</span>}
+            {busy ? <span className="hint">Checking the code…</span> : error ? <span className="error" role="alert">{error}</span> : note ? <span className="hint">{note}</span> : null}
           </div>
           <div className="join-links">
             <Btn className="link" disabled={busy || wait > 0} onClick={() => resend(from)}>{wait > 0 ? `Send a new code (in ${wait} s)` : 'Send a new code'}</Btn>
