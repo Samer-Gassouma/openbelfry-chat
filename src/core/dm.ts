@@ -1,4 +1,5 @@
 import { guestInfo } from './auth'
+import { wellKnown } from './wellknown'
 import { convTodos, convTags, copyIsSilent, dropWhy, type ConvTodo, type TodoRumor } from './convtodos'
 import { outsidePeople, readReceiptsOff } from './settings'
 import { asReceiptCopy, hideWaitingCopy, privReceiptTags } from './receiptscore'
@@ -126,7 +127,7 @@ export async function bridge(): Promise<string | undefined> {
   if (bridgeKey) return bridgeKey
   bridgeKey = await kvGet<string>('dm-bridge')
   try {
-    const r = await fetch(`https://${BELFRY.domain}/.well-known/nostr.json?name=_smtp`)
+    const r = await wellKnown(BELFRY.domain, 'nostr.json', '?name=_smtp')
     const k = ((await r.json()) as { names?: Record<string, string> }).names?._smtp
     if (k && /^[0-9a-f]{64}$/.test(k)) { bridgeKey = k; void kvSet('dm-bridge', k) }
   } catch { /* offline: the stored one */ }
@@ -142,7 +143,7 @@ export async function groupsKey(): Promise<string | undefined> {
   if (groupsKeyCache) return groupsKeyCache
   groupsKeyCache = await kvGet<string>('dm-groups-key')
   try {
-    const r = await fetch(`https://${BELFRY.domain}/.well-known/nostr.json?name=_groups`)
+    const r = await wellKnown(BELFRY.domain, 'nostr.json', '?name=_groups')
     const k = ((await r.json()) as { names?: Record<string, string> }).names?._groups
     if (k && /^[0-9a-f]{64}$/.test(k)) { groupsKeyCache = k; void kvSet('dm-groups-key', k) }
   } catch { /* offline: the stored one */ }
@@ -1663,7 +1664,7 @@ export async function convFor(input: string, candidates: { pubkey: string; name:
     // definite answer without that name goes on as an e-mail (an alias of the domain)
     let names: Record<string, unknown> | undefined
     try {
-      const r = await fetch(`https://${BELFRY.domain}/.well-known/nostr.json?name=${encodeURIComponent(m[1])}`) // the page's host (the same names on each)
+      const r = await wellKnown(BELFRY.domain, 'nostr.json', `?name=${encodeURIComponent(m[1])}`) // the page's host (the same names on each)
       if (!r.ok) throw new Error(String(r.status))
       const j = (await r.json()) as { names?: unknown }
       if (!j || typeof j !== 'object' || (j.names !== undefined && (typeof j.names !== 'object' || j.names === null))) throw new Error('bad answer')

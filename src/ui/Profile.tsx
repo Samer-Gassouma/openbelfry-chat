@@ -3,6 +3,7 @@
 // are (a city from the belfry's list, one you add next to the nearest city, the country only,
 // or nothing). Belfry admins set another member's role here (the role picker, roles.ts).
 import { discardRefused, queueUsername, usernameItem, usernameRefused, usernameWaiting } from '../core/localcalls'
+import { wellKnown } from '../core/wellknown'
 import { checkUsername, type Check } from '../core/direct'
 import { dropOutbox } from '../core/store'
 import { MyFace, UsernameMark } from './Pending'
@@ -72,7 +73,7 @@ function ProfileByName({ name, inGroup }: { name: string; inGroup?: string }) {
   useEffect(() => {
     if (local || isLocalOnly()) { setFound(null); return }
     let on = true
-    belfryFetch(`https://${BELFRY.domain}/.well-known/nostr.json?name=${encodeURIComponent(name)}`)
+    wellKnown(BELFRY.domain, 'nostr.json', `?name=${encodeURIComponent(name)}`)
       .then((r) => { if (!r.ok && r.status !== 404) throw new BelfryUnreachable('timeout'); return r.ok ? r.json() : {} })
       .then((d: { names?: Record<string, unknown> }) => { const k = d.names?.[name]; const pk = typeof k === 'string' && /^[0-9a-f]{64}$/.test(k) ? k : null; keptSet('nip05:' + name, pk); if (on) { setUnreached(false); setFound(pk) } })
       .catch(() => { if (on) void keptGet<string | null>('nip05:' + name).then((pk) => { if (!on) return; if (pk) setFound(pk); else setUnreached(true) }) })

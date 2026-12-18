@@ -1,4 +1,6 @@
 import { finalizeEvent, generateSecretKey, nip44, type NostrEvent } from 'nostr-tools'
+import { wellKnown } from './wellknown'
+import { BELFRY as BELFRY_WK, DISCOVERY_SET } from '../config'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
 import { ACCESS, DISCOVERY, PLACE, setCommunityRelay, setConsole, setDomains } from '../config'
@@ -41,7 +43,7 @@ export async function loadAccessInfo(): Promise<AccessInfo | null> {
   groupsPub ||= (await kvGet<string>('belfry-groups-key')) ?? ''
   if ((await kvGet<boolean>('belfry-enc-format3').catch(() => false))) setFormat(3) // an earlier build's memory of 3
   try {
-    const res = await fetch(DISCOVERY, { cache: 'no-store' })
+    const res = DISCOVERY_SET ? await fetch(DISCOVERY, { cache: 'no-store' }) : await wellKnown(BELFRY_WK.domain, 'belfry.json', '', { cache: 'no-store' }) // SRV-129: the root, else belfry.<domain>
     const doc = (await res.json()) as { access?: AccessInfo; admins?: string[]; agents?: Record<string, string>; branding?: unknown; nostr?: { pubkey?: string }; groups_key?: { pubkey?: string }; encrypted?: { format?: unknown } }
     // the keys that answer presses on belfry: buttons (buttons.ts, docs/actions.md §3)
     const keys = [doc.nostr?.pubkey, doc.groups_key?.pubkey].filter((k): k is string => typeof k === 'string' && /^[0-9a-f]{64}$/.test(k))

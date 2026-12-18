@@ -1,6 +1,7 @@
 // The community's name (belfry.json "name"), asked once and kept on the device, so every place
 // shows the same name from the first paint; FALLBACK only until it was ever known.
 import { useEffect, useState } from 'react'
+import { wellKnown } from '../core/wellknown'
 import { BELFRY, THEME, setDomains } from '../config'
 
 const KEY = 'belfry-community-name'
@@ -22,7 +23,7 @@ export function useCommunityName(fallback: string) {
 export function askBelfry() {
     if (!asked && THEME === 'belfry') {
       asked = true
-      fetch(`https://${BELFRY.domain}/.well-known/belfry.json`).then((r) => r.json()).then((j) => {
+      wellKnown(BELFRY.domain, 'belfry.json').then((r) => r.json()).then((j) => {
         setDomains(j?.domains) // the belfry's names, read here too: the start screen (signed out) shows the primary
         if (typeof j?.name !== 'string' || !j.name.trim()) { listeners.forEach((f) => f()); return }
         communityName = j.name.trim().slice(0, 60)

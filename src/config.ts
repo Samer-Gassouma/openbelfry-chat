@@ -190,6 +190,8 @@ export function getBackend(): Backend {
 // rumor, never published as such), receipt. The read-only state is in belfry.json.
 export const ACCESS = { grant: 8534, revoke: 8535, invite: 8536, request: 8537, receipt: 8538 }
 export const ACCESS_KINDS = [ACCESS.grant, ACCESS.revoke, ACCESS.invite, ACCESS.receipt]
+/** tests: the discovery document is read from one given address, as it is */
+export const DISCOVERY_SET = !!env.VITE_DISCOVERY
 export const DISCOVERY = env.VITE_DISCOVERY || `https://${BELFRY.domain}/.well-known/belfry.json`
 
 export const CLIENT_TAG = ['client', 'osv-village']
