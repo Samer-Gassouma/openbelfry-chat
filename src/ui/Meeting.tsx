@@ -95,7 +95,11 @@ export function MeetingSheet({ channel, onClose, onCreated }: { channel: string;
   const set = (patch: Partial<MeetingForm>) => setM((x) => ({ ...x, ...patch }))
   const [error, setError] = useState('')
   const places = [...new Set(calendar().filter((e) => e.meeting).sort((a, b) => b.ev.created_at - a.ev.created_at).map((e) => e.location).filter((l): l is string => !!l?.trim()))].slice(0, 5)
-  const ok = !!m.topic.trim() && !!m.start
+  // EV-93 (Xavier, 18 Dec): the video link is a field: the Jitsi address is only what it proposes; any https link (Zoom, Meet…)
+  const [video, setVideo] = useState(() => !!m.online)
+  const link = video ? m.online.trim() : ''
+  const badLink = !!link && !/^https:\/\/\S+$/.test(link)
+  const ok = !!m.topic.trim() && !!m.start && !badLink
   return (
     <Sheet title="New meeting" onClose={onClose}>
       <Form className="meeting-form" onSubmit={async (e) => {
@@ -103,7 +107,7 @@ export function MeetingSheet({ channel, onClose, onCreated }: { channel: string;
         if (!ok) return
         setError('')
         try {
-          const d = await createMeeting(channel, m)
+          const d = await createMeeting(channel, { ...m, online: link })
           clearDraft()
           onClose()
           onCreated?.(d)
@@ -126,8 +130,13 @@ export function MeetingSheet({ channel, onClose, onCreated }: { channel: string;
           <input className="input" placeholder="A room, an address" value={m.place} onChange={(e) => set({ place: e.target.value })} /></label>
         <div className="chips" style={{ margin: '-6px 0 14px' }}>
           {places.filter((p) => p !== m.place).map((p) => <button type="button" key={p} className="chip" onClick={() => set({ place: p })}>📍 {p}</button>)}
-          <button type="button" className={'chip' + (m.online ? ' on' : '')} onClick={() => set({ online: m.online ? '' : jitsiLink(m.topic || 'meeting') })}>🎥 {m.online ? 'Video link added' : 'Add a video link'}</button>
+          <button type="button" className={'chip' + (m.online ? ' on' : '')} aria-pressed={video} onClick={() => { if (video) { setVideo(false); set({ online: '' }) } else { setVideo(true); set({ online: jitsiLink(m.topic || 'meeting') }) } }}>🎥 {video ? 'Video link added' : 'Add a video link'}</button>
         </div>
+        {video && <>
+          <label className="field"><span>Video link</span>
+            <input className="input" type="url" inputMode="url" placeholder="https://… (Jitsi, Zoom, Google Meet)" value={m.online} maxLength={2000} aria-invalid={badLink || undefined} onChange={(e) => set({ online: e.target.value })} /></label>
+          {badLink ? <p className="error" role="alert">The link should start with https://</p> : <p className="hint" style={{ margin: '-8px 0 14px' }}>A Jitsi link to start with: replace it with your own Zoom or Google Meet link.</p>}
+        </>}
 
         {error && <p className="error" role="alert">{error}</p>}
         <button className="btn" disabled={!ok}>Create the meeting</button>
