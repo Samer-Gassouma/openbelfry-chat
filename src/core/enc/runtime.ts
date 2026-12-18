@@ -6,6 +6,7 @@
 //
 // Keys live in this account's own database (kv 'enc-keys'), never localStorage, never logged.
 import { belfryFetch } from '../net'
+import { b64json } from '../b64'
 import { hideWaitingCopy } from '../receiptscore'
 import { PRIV_RECEIPT_KIND, takeGroupReceipt } from '../privreceipts'
 import { asReceiptCopy } from '../receiptscore'
@@ -1049,7 +1050,7 @@ export async function checkRemoved(): Promise<void> {
   const auth = finalizeEvent({ kind: 27235, content: '', created_at: Math.floor(Date.now() / 1000), tags: [['u', url], ['method', 'GET']] }, device.secret)
   let d: { removed?: unknown; at?: unknown; by_name?: unknown }
   try {
-    const r = await belfryFetch(url, { headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)) } })
+    const r = await belfryFetch(url, { headers: { Authorization: 'Nostr ' + b64json(auth) } })
     if (!r.ok) return
     d = await r.json()
   } catch { return }

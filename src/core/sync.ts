@@ -657,7 +657,7 @@ export async function signedFetch(url: string, method = 'GET', body?: unknown): 
   const auth = await signer.sign({ kind: 27235, content: '', tags, created_at: Math.floor(Date.now() / 1000) })
   return belfryFetch(url, {
     method,
-    headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)), ...(text ? { 'Content-Type': 'application/json' } : {}) },
+    headers: { Authorization: 'Nostr ' + b64json(auth), ...(text ? { 'Content-Type': 'application/json' } : {}) },
     body: text || undefined,
   })
 }

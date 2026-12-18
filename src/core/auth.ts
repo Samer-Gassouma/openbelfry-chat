@@ -1,4 +1,5 @@
 import { belfryFetch } from './net'
+import { b64json } from './b64'
 import { replaceHash } from './nav'
 import { finalizeEvent, generateSecretKey, getPublicKey, nip04, nip44, verifyEvent, type EventTemplate, type NostrEvent, type VerifiedEvent } from 'nostr-tools'
 import { parseBunkerInput } from 'nostr-tools/nip46'
@@ -175,7 +176,7 @@ export async function joinAsNew(token: string, retried = false): Promise<Session
   }, sk)
   let res: Response
   try {
-    res = await belfryFetch(url, { method: 'POST', headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)), 'Content-Type': 'application/json' }, body: text })
+    res = await belfryFetch(url, { method: 'POST', headers: { Authorization: 'Nostr ' + b64json(auth), 'Content-Type': 'application/json' }, body: text })
   } catch { throw new Error('No connection to the belfry. Try again.') }
   const body = (await res.json().catch(() => ({}))) as { bunker_url?: string; pubkey?: string; channel?: string; error?: string; email_needed?: boolean; reading?: boolean; card?: unknown; as?: string; member_role?: string; member_role_label?: string; membership?: string }
   if (res.status === 409 && body.error === 'session_taken') {
@@ -245,7 +246,7 @@ export async function revokeWith(s: Session) {
         const text = JSON.stringify({ bunker_pubkey: bunker })
         const auth = await signer.sign({ kind: 27235, content: '', created_at: Math.floor(Date.now() / 1000),
           tags: [['u', url], ['method', 'POST'], ['payload', bytesToHex(sha256(new TextEncoder().encode(text)))]] })
-        await belfryFetch(url, { method: 'POST', headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)), 'Content-Type': 'application/json' }, body: text })
+        await belfryFetch(url, { method: 'POST', headers: { Authorization: 'Nostr ' + b64json(auth), 'Content-Type': 'application/json' }, body: text })
       })(),
       new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 5000)),
     ])

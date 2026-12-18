@@ -2,6 +2,7 @@
 // for the rest), the event's chat under it, RSVP or apply in one tap, the guest list for hosts.
 // And the screen someone with no account sees when they open an event's URL in the chat.
 import { answeredHere, answerInvite, cohostError, ignoredInvites, ignoreInvite, setAnswered } from '../core/cohost'
+import { b64json } from '../core/b64'
 import { belfryFetch, isUnreachable, plainError } from '../core/net'
 import { copyText } from './LinkPair'
 import { isPictureMedia } from '../core/pictures'
@@ -913,7 +914,7 @@ const DEMO: ApiEvent = {
 async function callWith(sk: Uint8Array, url: string, body: unknown): Promise<{ status: number; j: Record<string, unknown> }> {
   const text = JSON.stringify(body)
   const auth = finalizeEvent({ kind: 27235, content: '', created_at: Math.floor(Date.now() / 1000), tags: [['u', url], ['method', 'POST'], ['payload', bytesToHex(sha256(new TextEncoder().encode(text)))]] }, sk)
-  const r = await belfryFetch(url, { method: 'POST', headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)), 'Content-Type': 'application/json' }, body: text })
+  const r = await belfryFetch(url, { method: 'POST', headers: { Authorization: 'Nostr ' + b64json(auth), 'Content-Type': 'application/json' }, body: text })
   return { status: r.status, j: (await r.json().catch(() => ({}))) as Record<string, unknown> }
 }
 const newClientId = () => 'a' + bytesToHex(generateSecretKey()).slice(0, 24)

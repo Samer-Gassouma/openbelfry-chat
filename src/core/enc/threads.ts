@@ -6,6 +6,7 @@
 //
 // Never log or throw a secret or a rumor's text.
 import { bytesToHex } from '@noble/hashes/utils'
+import { b64json } from '../b64'
 import { sha256 } from '@noble/hashes/sha256'
 import type { NostrEvent } from 'nostr-tools'
 import { BELFRY } from '../../config'
@@ -37,7 +38,7 @@ const json = async <T,>(r: Response): Promise<T> => { const j = await r.json().c
 /** NIP-98 by the DEVICE's own key (GET /devices/proof: the belfry finds the account from its records). */
 async function deviceGet(secret: Uint8Array, url: string): Promise<Response> {
   const auth = signWith(secret, { kind: 27235, created_at: Math.floor(Date.now() / 1000), tags: [['u', url], ['method', 'GET']], content: '' })
-  return belfryFetch(url, { method: 'GET', headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)) } })
+  return belfryFetch(url, { method: 'GET', headers: { Authorization: 'Nostr ' + b64json(auth) } })
 }
 
 export function startThreads(device: { secret: Uint8Array; pub: string }, h: Helpers) {

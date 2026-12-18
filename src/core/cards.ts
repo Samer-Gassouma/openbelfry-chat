@@ -15,6 +15,7 @@
 // A claimed card IS a guest link: its invite goes through the usual path (auth.ts pendingInvite).
 // Nothing from the address is ever shown: the id only picks what to ask the belfry.
 import { belfryFetch } from './net'
+import { b64json } from './b64'
 import { bytesToHex } from '@noble/hashes/utils'
 import { sha256 } from '@noble/hashes/sha256'
 import { finalizeEvent } from 'nostr-tools'
@@ -213,7 +214,7 @@ async function postNew(path: string, body: Record<string, unknown>): Promise<Rec
   const auth = finalizeEvent({ kind: 27235, content: '', created_at: Math.floor(Date.now() / 1000),
     tags: [['u', url], ['method', 'POST'], ['payload', bytesToHex(sha256(new TextEncoder().encode(text)))]] }, applicantKey())
   let r: Response
-  try { r = await belfryFetch(url, { method: 'POST', headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)), 'Content-Type': 'application/json' }, body: text }) } catch { throw new CardFailed('offline') }
+  try { r = await belfryFetch(url, { method: 'POST', headers: { Authorization: 'Nostr ' + b64json(auth), 'Content-Type': 'application/json' }, body: text }) } catch { throw new CardFailed('offline') }
   const d = (await r.json().catch(() => ({}))) as Record<string, unknown>
   if (!r.ok) {
     const f = cardFailure(r.status, d)
