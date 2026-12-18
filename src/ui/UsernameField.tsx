@@ -9,10 +9,10 @@ import { BELFRY, PRIMARY } from '../config'
 import { checkUsername, usernameLine, type Check } from '../core/direct'
 import { CheckIcon } from './icons'
 
-export interface NameState { name: string; username: string; ok: boolean }
+export interface NameState { name: string; username: string; ok: boolean; /** the check of this username got no answer (the line under it says so, with Try again) */ unchecked?: boolean }
 
 /** Why a button that waits for these fields is off, in fixed words ('' when they are fine). */
-export const nameReason = (v: NameState) => (!v.name.trim() ? 'Add your name.' : !v.username.trim() ? 'Pick a username.' : !v.ok ? 'Pick a username that is available.' : '')
+export const nameReason = (v: NameState) => (!v.name.trim() ? 'Add your name.' : !v.username.trim() ? 'Pick a username.' : v.unchecked ? 'Check the username again.' : !v.ok ? 'Pick a username that is available.' : '')
 
 export function NameFields({ value, onChange, via, autoFocus }: { value: NameState; onChange: (v: NameState) => void; via: 'applicant' | 'session'; autoFocus?: boolean }) {
   const [edited, setEdited] = useState(false) // the person typed a username: no more suggestions over it
@@ -67,6 +67,8 @@ export function NameFields({ value, onChange, via, autoFocus }: { value: NameSta
     return () => clearTimeout(t)
   }, [value.username, again]) // eslint-disable-line react-hooks/exhaustive-deps
   const u = value.username.trim() || 'you'
+  // the form's button line follows (nameReason): "Check the username again." rather than "…that is available"
+  useEffect(() => { if (!!value.unchecked !== failed) onChange({ ...value, unchecked: failed, ...(failed ? { ok: false } : {}) }) }, [failed, value.unchecked]) // eslint-disable-line react-hooks/exhaustive-deps
   const state = checking ? 'checking' : failed ? 'failed' : check?.state
   return (
     <div className="name-fields">
