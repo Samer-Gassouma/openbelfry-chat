@@ -11,13 +11,14 @@ import { nip19 } from 'nostr-tools'
 import { convName, dmTodoRumors, imetaFields, peers, sealTodoFiles, sendConvTodo, sendConvTodoWithFiles, todoConvs, todoFileUrl, type Conv } from '../core/dm'
 import { BEAT_FRESH, displayName, doneBy, doneToday, group, groups, tasklist, type Task } from '../core/model'
 import { isAgent } from '../core/invite'
-import { taskAction } from '../core/actions'
+import { addTask, assignTask, taskAction } from '../core/actions'
 import { me } from '../core/sync'
-import { useVersion } from '../core/store'
+import { all, useVersion } from '../core/store'
 import { plainError } from '../core/net'
 import { isTownChannel } from './Places'
 import { DESCRIPTION_MAX, type TodoEdit } from '../core/convtodos'
-import { Avatar, Btn, ConfirmSheet, Sheet, back, fmtTime, go, useNow } from './common'
+import { Avatar, Btn, ConfirmSheet, Form, Sheet, back, fmtTime, go, useNow } from './common'
+import { TodoField, todoOver } from './TodoField'
 import { ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, LinkIcon, MoreIcon, PencilIcon, PlusIcon, TodoIcon, TrashIcon } from './icons'
 import { TodoStateIcon } from './Activity'
 import { AttachSheet, DmRecordSheet } from './DmFiles'
@@ -151,6 +152,96 @@ function Bar({ title, sub, onClose, label = 'Close the to-dos', right }: { title
   )
 }
 
+// ---- who is on them: the faces, and the filter (todo-column/group, -group-person, -group-nobody, -many) ----
+/** What a tapped face (or Nobody yet) leaves in the list. */
+const shownFor = (tasks: T[], sel: string | null): T[] =>
+  sel === 'nobody' ? tasks.filter((t) => !t.done && !t.assignee) : sel ? tasks.filter((t) => (t.done ? (doneBy(t)?.who ?? t.assignee) === sel : t.assignee === sel)) : tasks
+/** One face per person with the ring of their day (done / all), you first, then the most open;
+ *  with many people only those with to-dos; Nobody yet (dashed) last, pinned. A tap filters, again clears. */
+function Faces({ tasks, people, sel, onPick }: { tasks: T[]; people: string[]; sel: string | null; onPick: (sel: string | null) => void }) {
+  if (tasks.length === 0) return null
+  const many = people.length > 5
+  const mine = (p: string) => tasks.some((t) => (t.done ? doneToday(t) && (doneBy(t)?.who ?? t.assignee) === p : t.assignee === p))
+  const open = (p: string) => { const d = dayOf(tasks, p); return d.total - d.done }
+  const faces = [...new Set(people)].filter((p) => !many || p === me() || mine(p))
+    .sort((a, b) => (a === me() ? -1 : b === me() ? 1 : open(b) - open(a) || dayOf(tasks, b).total - dayOf(tasks, a).total))
+  const nobody = tasks.filter((t) => !t.done && !t.assignee).length
+  if (faces.length === 0 && nobody === 0) return null
+  const pick = (k: string) => onPick(sel === k ? null : k)
+  return (
+    <div className="tc-ppl" role="group" aria-label="Who is on them">
+      {faces.map((p) => { const d = dayOf(tasks, p); return (
+        <button key={p} type="button" className={'tc-p' + (sel && sel !== p ? ' fade' : '')} aria-pressed={sel === p} title={p === me() ? 'You' : displayName(p)} aria-label={`${p === me() ? 'You' : displayName(p)}: ${d.done} of ${d.total} done today`} onClick={() => pick(p)}>
+          <span className="rg"><Ring frac={d.total ? d.done / d.total : 0} agent={isAgent(p)} /><Avatar pubkey={p} size={32} /></span><span className="nm">{first(p)}</span><span className="ct">{d.done}/{d.total}</span>
+        </button>) })}
+      {nobody > 0 && (
+        <button type="button" className={'tc-p nobody' + (sel && sel !== 'nobody' ? ' fade' : '')} aria-pressed={sel === 'nobody'} title="Nobody yet" aria-label={`Nobody yet: ${nobody} open`} onClick={() => pick('nobody')}>
+          <span className="rg"><span className="av none" /></span><span className="nm">Nobody</span><span className="ct">{nobody}</span>
+        </button>
+      )}
+    </div>
+  )
+}
+/** The line over a filtered list: whose it shows, and Show all. */
+function Showing({ tasks, sel, onClear }: { tasks: T[]; sel: string | null; onClear: () => void }) {
+  if (!sel) return null
+  const nobody = tasks.filter((t) => !t.done && !t.assignee).length
+  const d = dayOf(tasks, sel)
+  return (
+    <div className="tc-showing" role="status">
+      <span>{sel === 'nobody' ? `Showing Nobody yet · ${nobody} open` : `Showing ${sel === me() ? 'your' : first(sel) + '’s'} to-dos · ${d.done} of ${d.total} done`}</span>
+      <button type="button" className="link" onClick={onClear}>Show all</button>
+    </div>
+  )
+}
+
+// ---- a channel's or a group's to-dos: the same list (Xavier, 19 Dec: "the breakdown per person and filter based on that") ----
+/** A new to-do in a channel for someone: sent at once; given to them once it is published (a queued
+ *  one has no id yet; the same wait as a to-do of mine from Home). */
+async function addGroupTodoFor(groupId: string, title: string, who: string) {
+  const from = Math.floor(Date.now() / 1000) - 5
+  await addTask(groupId, title)
+  if (!who) return
+  void (async () => {
+    for (let i = 0; i < 240; i++) {
+      const ev = all(me()).find((e) => e.kind === 2100 && !e.pending && e.pubkey === me() && e.content === title && e.created_at >= from && e.tags.some((t) => t[0] === 'h' && t[1] === groupId))
+      if (ev) { await (who === me() ? taskAction(groupId, ev.id, 'claim') : assignTask(groupId, ev.id, who, true)); return }
+      await new Promise((r) => setTimeout(r, 500))
+    }
+  })().catch(() => { /* it stays open, nobody on it */ })
+}
+/** c/<id>/todos and the To-dos tab of a channel's or a group's info: add one, the faces, the list. */
+export function GroupTodos({ groupId }: { groupId: string }) {
+  useVersion()
+  useNow()
+  const [sel, setSel] = useState<string | null>(null)
+  const [title, setTitle] = useState('')
+  const tasks = tasklist(groupId).tasks as T[]
+  const g = group(groupId)
+  const listed = tasks.filter((t) => !t.done || doneToday(t))
+  // everyone on a to-do here, and its members (a channel of many: only those with to-dos show)
+  const people = [me(), ...new Set([...(g ? [...g.members, ...g.admins] : []), ...listed.flatMap((t) => [t.assignee, t.done ? doneBy(t)?.who : undefined]).filter((p): p is string => !!p)])]
+  const on = sel
+  const forWho = on && on !== 'nobody' ? on : ''
+  const path = (t: T) => `c/${enc(groupId)}/todo/${t.id}`
+  const row = (t: T) => <Row key={t.id} t={t} sub={convSub(t) + (t.comments.length ? ` · ${t.comments.length} ${t.comments.length === 1 ? 'comment' : 'comments'}` : '')} face={on ? undefined : t.done ? (doneBy(t)?.who ?? t.assignee ?? null) : (t.assignee ?? null)}
+    onOpen={() => go(path(t))} onTap={(a) => taskAction(groupId, t.id, a)} />
+  return (
+    <div className="tc-in">
+      <Form className="row pad todo-add" onSubmit={async (e) => { e.preventDefault(); const v = title.trim(); if (v && !todoOver(title)) { await addGroupTodoFor(groupId, v, forWho); setTitle('') } }}>
+        <TodoField label={forWho ? `Add a to-do for ${forWho === me() ? 'you' : first(forWho)}` : 'Add a to-do'} placeholder={forWho ? `New to-do for ${forWho === me() ? 'you' : first(forWho)}…` : 'Add a to-do…'} value={title} onChange={setTitle} />
+        <button className="btn small" disabled={!title.trim() || todoOver(title) > 0}>Add</button>
+      </Form>
+      {listed.length === 0 && <div className="empty">No to-dos yet.</div>}
+      {listed.length > 0 && <p className="hint pad-x todo-cap">{summary(listed)}</p>}
+      <Faces tasks={listed} people={people} sel={on} onPick={setSel} />
+      <Showing tasks={listed} sel={on} onClear={() => setSel(null)} />
+      {on && shownFor(listed, on).length === 0 && <div className="empty">{on === 'nobody' ? 'Every to-do here has someone on it.' : 'Nothing here.'}</div>}
+      <div className="tc-list"><Blocks s={sections(shownFor(listed, on))} row={row} /></div>
+    </div>
+  )
+}
+
 // ---- THE composer at the foot ---------------------------------------------------------------------
 /** The conversation's composer, for a new to-do (or a comment): text, + for pictures, files, audio.
  *  Send (Return on a keyboard) locks it and says how far it is; it stays focused for the next one. */
@@ -207,12 +298,8 @@ export function ConvTodosColumn({ conv, todo }: { conv: Conv; todo?: string }) {
   // CH-109: a to-do moved away is out of the list; its own screen still opens (a link, the feed)
   if (todo) { const t = (dmTasks(conv, true) as T[]).find((x) => x.id === todo); if (t) return <TodoScreen key={t.id} conv={conv} t={t} onBack={() => back(listPath)} /> }
   const people = [me(), ...peers(conv)]
-  const shown = sel === 'nobody' ? tasks.filter((t) => !t.done && !t.assignee) : sel ? tasks.filter((t) => (t.done ? (doneBy(t)?.who ?? t.assignee) === sel : t.assignee === sel)) : tasks
-  const many = people.length > 5
-  const faces = people.filter((p) => !many || p === me() || tasks.some((t) => t.assignee === p || doneBy(t)?.who === p))
-    .sort((a, b) => (a === me() ? -1 : b === me() ? 1 : dayOf(tasks, b).total - dayOf(tasks, a).total))
+  const shown = shownFor(tasks, sel)
   const nobody = tasks.filter((t) => !t.done && !t.assignee).length
-  const pick = (k: string) => setSel(sel === k ? null : k)
   const close = () => back('dm/' + enc(conv))
   const forWho = sel && sel !== 'nobody' ? sel : ''
   const place = peers(conv).length > 1 ? convName(conv) : ''
@@ -220,26 +307,9 @@ export function ConvTodosColumn({ conv, todo }: { conv: Conv; todo?: string }) {
   return (
     <div className="screen tcol" aria-label="To-dos">
       <Bar title="To-dos" sub={tasks.length ? summary(tasks) : [place || displayName(peers(conv)[0] ?? ''), place ? 'and you' : ''].filter(Boolean).join(' ')} onClose={close} />
-      {tasks.length > 0 && (
-        <div className="tc-ppl" role="group" aria-label="Who is on them">
-          {faces.map((p) => { const d = dayOf(tasks, p); return (
-            <button key={p} type="button" className={'tc-p' + (sel && sel !== p ? ' fade' : '')} aria-pressed={sel === p} aria-label={`${p === me() ? 'You' : displayName(p)}: ${d.done} of ${d.total} done today`} onClick={() => pick(p)}>
-              <span className="rg"><Ring frac={d.total ? d.done / d.total : 0} agent={isAgent(p)} /><Avatar pubkey={p} size={32} /></span><span className="nm">{first(p)}</span><span className="ct">{d.done}/{d.total}</span>
-            </button>) })}
-          {nobody > 0 && (
-            <button type="button" className={'tc-p nobody' + (sel && sel !== 'nobody' ? ' fade' : '')} aria-pressed={sel === 'nobody'} aria-label={`Nobody yet: ${nobody} open`} onClick={() => pick('nobody')}>
-              <span className="rg"><span className="av none" /></span><span className="nm">Nobody</span><span className="ct">{nobody}</span>
-            </button>
-          )}
-        </div>
-      )}
+      <Faces tasks={tasks} people={people} sel={sel} onPick={setSel} />
       <div className="scroll tc-sc">
-        {sel && (
-          <div className="tc-showing">
-            <span>{sel === 'nobody' ? `Showing Nobody yet · ${nobody} open` : (() => { const d = dayOf(tasks, sel); return `Showing ${sel === me() ? 'your' : first(sel) + '’s'} to-dos · ${d.done} of ${d.total} done` })()}</span>
-            <button type="button" className="link" onClick={() => setSel(null)}>Show all</button>
-          </div>
-        )}
+        <Showing tasks={tasks} sel={sel} onClear={() => setSel(null)} />
         {tasks.length === 0
           ? <div className="tc-emp"><b>No to-dos yet</b>Write one below, or from + in the conversation.</div>
           : <Blocks s={sections(shown)} row={row} />}

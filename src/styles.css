@@ -3393,3 +3393,7 @@ html:not(:has(.screen.login)), html:not(:has(.screen.login)) body { overflow: hi
 .code-help-open svg { width: 16px; height: 16px; }
 /* UI-77: the reason a form's button is off, in a line that keeps its height */
 .btn-why { min-height: 20px; margin: 0 0 -4px; font-size: 14px; text-align: center; }
+/* a channel's or a group's to-dos: the same faces and list inside its page (todo-column/group, -many) */
+.tc-in .tc-ppl { margin-top: 4px; }
+.tc-in .tc-list { padding: 0 6px 12px; }
+.tc-in .todo-cap { margin-bottom: 0; }

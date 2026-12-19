@@ -1,7 +1,7 @@
 import { keptGet, keptNow, keptSet } from '../core/keep'
 import { ArrowIcon, MoveColumn, MovedBar, MovedFoot, MovedHere } from './TodoMove'
 import { groupVersion, movingTo } from '../core/todomove'
-import { TodoExtras } from './TodoColumn'
+import { GroupTodos, TodoExtras } from './TodoColumn'
 import { acceptedHere } from '../core/requests'
 import { DecisionMark } from './Pending'
 import { TodoField, todoOver } from './TodoField'
@@ -68,7 +68,7 @@ export function ChannelInfoBody({ id, tab, setTab, tabs }: { id: string; tab: Ta
       <div className="scroll">
         {tab !== 'about' && tab !== 'log' && <Summary id={id} tab={tab} open={setTab} />}
         {tab === 'about' && <About id={id} />}
-        {tab === 'tasks' && <Tasks groupId={id} />}
+        {tab === 'tasks' && <GroupTodos groupId={id} />}
         {tab === 'members' && <Members groupId={id} />}
         {tab === 'files' && <Files groupId={id} />}
         {tab === 'log' && <Log groupId={id} />}
@@ -411,29 +411,6 @@ function MailForwardRow({ id }: { id: string }) {
 
 // ---- tasks (tasklist.sh protocol) ---------------------------------------------------
 
-export function Tasks({ groupId }: { groupId: string }) {
-  useVersion()
-  const { tasks } = tasklist(groupId)
-  const [title, setTitle] = useState('')
-  const now = useNow()
-  const todo = tasks.filter((t) => !t.done)
-  // CH-104: done ones stay under "Done today" until midnight (viewer's time), newest first
-  const done = tasks.filter((t) => doneToday(t, now * 1000)).sort((a, b) => (doneBy(b)?.at ?? 0) - (doneBy(a)?.at ?? 0))
-  return (
-    <div>
-      <Form className="row pad todo-add" onSubmit={async (e) => { e.preventDefault(); if (title.trim() && !todoOver(title)) { await addTask(groupId, title.trim()); setTitle('') } }}>
-        <TodoField label="Add a to-do" placeholder="Add a to-do…" value={title} onChange={setTitle} />
-        <button className="btn small" disabled={!title.trim() || todoOver(title) > 0}>Add</button>
-      </Form>
-      {todo.length + done.length === 0 && <div className="empty">No to-dos yet.</div>}
-      {todo.length + done.length > 0 && <p className="hint pad-x todo-cap">{[`${todo.length} open`, done.length ? `${done.length} done` : ''].filter(Boolean).join(' · ')}</p>}
-      {todo.map((t) => <TaskRow key={t.id} t={t} groupId={groupId} />)}
-      {done.length > 0 && <div className="place-section todo-done-today"><h3>Done today</h3></div>}
-      {done.map((t) => <TaskRow key={t.id} t={t} groupId={groupId} />)}
-    </div>
-  )
-}
-
 /** A done row's line: who did it · when ("Emma Lind · 14:05"; you: "You · 14:05"). */
 const doneLine = (t: Task) => { const d = doneBy(t); return d ? `${d.who === me() ? 'You' : displayName(d.who)} · ${fmtTime(d.at)}` : 'Done' }
 
@@ -443,26 +420,6 @@ function TaskRing({ t, groupId, now }: { t: Task; groupId: string; now: number }
   return (
     <button className={'check' + (t.done ? ' done' : t.assignee ? ' claimed' : '') + (busy ? ' working' : '')} aria-label={t.done ? 'Mark as not done' : 'Mark as done'}
       onClick={(e) => { e.stopPropagation(); void taskAction(groupId, t.id, t.done ? 'undone' : 'done') }}>{t.done ? '✓' : busy ? <WorkRing since={workingSince(t) ?? now} now={now} /> : ''}</button>
-  )
-}
-
-/** A to-do in a list: the ring, its title, who is on it; the rest of the row (with its ›) opens
- *  its own screen (board todos/todo; Xavier: "a > on the right to open a todo to discuss it"). */
-function TaskRow({ t, groupId }: { t: Task; groupId: string }) {
-  const now = useNow()
-  const busy = isWorking(t, now)
-  const open = () => go(`c/${encodeURIComponent(groupId)}/todo/${t.id}`)
-  return (
-    <div className={'task' + (t.done ? ' done' : '')} style={{ opacity: t.pending ? 0.6 : 1 }}>
-      <TaskRing t={t} groupId={groupId} now={now} />
-      <button className="task-open" onClick={open} aria-label={`Open the to-do “${t.title}”`}>
-        <span className="t">
-          <span className="title">{t.title}</span>
-          <small>{t.done ? doneLine(t) : onIt(t, busy)}{t.comments.length ? ` · ${t.comments.length} ${t.comments.length === 1 ? 'comment' : 'comments'}` : ''}</small>
-        </span>
-        <ChevronRightIcon />
-      </button>
-    </div>
   )
 }
 

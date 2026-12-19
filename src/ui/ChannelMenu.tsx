@@ -26,7 +26,8 @@ import { Avatar, Btn, fmtDay, go, MediaGrid, Sheet, up, useWide } from './common
 import { useCommunityName } from './community'
 import { channelFacts, hiddenPins, hidePin, mayPin } from './ChannelLine'
 import { visibilityText } from './ChannelHeader'
-import { ChannelSettingsForm, Files, Log, Members, Tasks } from './ChannelInfo'
+import { ChannelSettingsForm, Files, Log, Members } from './ChannelInfo'
+import { GroupTodos } from './TodoColumn'
 import { NotifyOptions, NotifySheet, useNotifyRow } from './Follow'
 import { InviteSheet } from './Invite'
 import { Markdown } from './markdown'
@@ -239,7 +240,7 @@ export function ChannelPage({ id, page, pane = false }: { id: string; page: stri
       ))}
     </div>
   )
-  else if (page === 'todos') body = <Tasks groupId={id} />
+  else if (page === 'todos') body = <GroupTodos groupId={id} />
   else if (page === 'photos') {
     const visual = [...new Map(messages(id).flatMap((m) => m.media).map((x) => [x.url, x])).values()].filter(isVisual).reverse()
     body = <div className="pad">{visual.length ? <MediaGrid media={visual} gallery /> : <div className="empty">Photos posted here show up here.</div>}</div>
