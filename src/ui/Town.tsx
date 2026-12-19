@@ -281,7 +281,7 @@ export function Backdrop({ faces: facesOn = false }: { faces?: boolean } = {}) {
   const lit = owners.filter((o) => nowS - o.last < LIT_S && houseOf(o.pubkey))
   const hw = 52 * K, hTop = L.houseTop, hH = G - hTop
   const live = sends.filter((s) => now - s.t0 < FACE_MS && now >= s.t0)
-  const faceList = faces === 'all' ? owners.filter((o) => houseOf(o.pubkey)).map((o) => o.pubkey) : [...new Set(live.map((s) => s.pubkey))]
+  const faceList = faces === 'all' ? owners.filter((o) => houseOf(o.pubkey)).map((o) => o.pubkey) : [...new Set(live.map((s) => s.pubkey))].filter((pk) => houseOf(pk)) // (someone who just wrote and has no house yet: a first message, or more people than houses. Without this the whole app went down: Firefox, votc, 19 Dec)
   const faceSize = (pk: string) => (faces === 'all' ? 40 - (rank.get(pk) ?? 0) * 2.2 : 36)
   const mesh = L.edges.map(([a, b]) => `M${L.pts[a][0].toFixed(1)} ${L.pts[a][1].toFixed(1)}L${L.pts[b][0].toFixed(1)} ${L.pts[b][1].toFixed(1)}`).join('')
   return (

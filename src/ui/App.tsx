@@ -46,7 +46,7 @@ import { eventLinkFromUrl, pendingApplication, setPendingApplication, ticketLink
 import { ChannelList, ChannelView, ThreadView } from './Chat'
 import { groupsKey, setMyAddress, startDms } from '../core/dm'
 import { startReadState } from '../core/readstate'
-import { back, Btn, devMode, fmtDay, fmtTime, go, openProfile, setDevMode, SwitchRow, Topbar, useRoute, useWide, WIDE3, XL } from './common'
+import { Guard, back, Btn, devMode, fmtDay, fmtTime, go, openProfile, setDevMode, SwitchRow, Topbar, useRoute, useWide, WIDE3, XL } from './common'
 import { dropCode, OpenInvite, MembershipScreen, WelcomeScreen } from './Login'
 import { ApplyScreen, CalendarPlace, GroupsScreen, HomeScreen, SidePlaces, TabBar, TodayWidgets, TodosScreen, noteRecent, placeOf, placesOn, townPath } from './Places'
 import { cardNow, hashtagSlug, setDemoMake, takeCardFromUrl } from '../core/cards'
@@ -582,7 +582,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
             : <button type="button" className="icon-btn rail-fold" aria-label="Keep the menu open" title="Keep the menu open" onClick={() => setRail(false)}><FoldRightIcon /></button>} />
       </aside>
       <div className={'stage' + (townOn && wholeTown ? ' town-full' : '')} ref={stageRef}>
-        {xl && branding().background !== 'none' && <Backdrop faces={todayAlone} />}
+        {xl && branding().background !== 'none' && <Guard fallback={null}><Backdrop faces={todayAlone} /></Guard>}
         <div className={'cols' + (isListRoute(route) ? ' on-list' : '')} ref={colsRef}>
           {list && <Col kind="list" className="col-list" label="List" region="list" sized={xl}><Suspense fallback={<div className="screen" />}>{list}</Suspense></Col>}
           {!todayAlone && <Col kind={section === 'c' && b === 'todo' ? 'todo' : section === 'belfry' ? 'log' : 'main'} as="main" className={'main screen col-main' + (section === 'c' && b === 'todo' ? ' col-todo' : '') + (section === 'belfry' ? ' col-log' : '')} region="main" sized={xl}>{content}</Col>}
