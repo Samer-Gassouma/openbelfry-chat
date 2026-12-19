@@ -3397,3 +3397,10 @@ html:not(:has(.screen.login)), html:not(:has(.screen.login)) body { overflow: hi
 .tc-in .tc-ppl { margin-top: 4px; }
 .tc-in .tc-list { padding: 0 6px 12px; }
 .tc-in .todo-cap { margin-bottom: 0; }
+/* the one composer for a to-do (todo-column/add, -add-count, -add-too-long): at the foot of a channel's list too; the limit is said, never cut */
+.tc-in { display: flex; flex-direction: column; min-height: 100%; }
+.tc-in .tc-list { flex: 1; }
+.tc-in > .tc-composer { position: sticky; bottom: 0; z-index: 2; background: var(--bg); border-top: 1px solid var(--line); }
+.tc-composer.over textarea, :root[data-theme='belfry'] .tc-composer.over textarea:focus { border-color: var(--danger); box-shadow: none; outline: none; }
+.tc-composer .todo-limit { margin: 4px 8px 0; }
+.tc-in > .todo-cap { margin-top: 10px; }

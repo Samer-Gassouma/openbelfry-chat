@@ -6,7 +6,7 @@
 // pictures, files, audio onto the to-do itself (CH-101). A row opens the to-do in place of the list
 // (todo-column/todo): its details, pictures and files, one feed (what happened, the comments), a
 // composer to comment. Anyone who may do it changes it (CH-106: 1010 edits, ✎ lines).
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { nip19 } from 'nostr-tools'
 import { convName, dmTodoRumors, imetaFields, peers, sealTodoFiles, sendConvTodo, sendConvTodoWithFiles, todoConvs, todoFileUrl, type Conv } from '../core/dm'
 import { BEAT_FRESH, displayName, doneBy, doneToday, group, groups, tasklist, type Task } from '../core/model'
@@ -17,8 +17,8 @@ import { all, useVersion } from '../core/store'
 import { plainError } from '../core/net'
 import { isTownChannel } from './Places'
 import { DESCRIPTION_MAX, type TodoEdit } from '../core/convtodos'
-import { Avatar, Btn, ConfirmSheet, Form, Sheet, back, fmtTime, go, useNow } from './common'
-import { TodoField, todoOver } from './TodoField'
+import { Avatar, Btn, ConfirmSheet, Sheet, back, fmtTime, go, useNow } from './common'
+import { TODO_MAX, TODO_NEAR } from './TodoField'
 import { ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, LinkIcon, MoreIcon, PencilIcon, PlusIcon, TodoIcon, TrashIcon } from './icons'
 import { TodoStateIcon } from './Activity'
 import { AttachSheet, DmRecordSheet } from './DmFiles'
@@ -215,7 +215,6 @@ export function GroupTodos({ groupId }: { groupId: string }) {
   useVersion()
   useNow()
   const [sel, setSel] = useState<string | null>(null)
-  const [title, setTitle] = useState('')
   const tasks = tasklist(groupId).tasks as T[]
   const g = group(groupId)
   const listed = tasks.filter((t) => !t.done || doneToday(t))
@@ -228,16 +227,14 @@ export function GroupTodos({ groupId }: { groupId: string }) {
     onOpen={() => go(path(t))} onTap={(a) => taskAction(groupId, t.id, a)} />
   return (
     <div className="tc-in">
-      <Form className="row pad todo-add" onSubmit={async (e) => { e.preventDefault(); const v = title.trim(); if (v && !todoOver(title)) { await addGroupTodoFor(groupId, v, forWho); setTitle('') } }}>
-        <TodoField label={forWho ? `Add a to-do for ${forWho === me() ? 'you' : first(forWho)}` : 'Add a to-do'} placeholder={forWho ? `New to-do for ${forWho === me() ? 'you' : first(forWho)}…` : 'Add a to-do…'} value={title} onChange={setTitle} />
-        <button className="btn small" disabled={!title.trim() || todoOver(title) > 0}>Add</button>
-      </Form>
       {listed.length === 0 && <div className="empty">No to-dos yet.</div>}
       {listed.length > 0 && <p className="hint pad-x todo-cap">{summary(listed)}</p>}
       <Faces tasks={listed} people={people} sel={on} onPick={setSel} />
       <Showing tasks={listed} sel={on} onClear={() => setSel(null)} />
       {on && shownFor(listed, on).length === 0 && <div className="empty">{on === 'nobody' ? 'Every to-do here has someone on it.' : 'Nothing here.'}</div>}
       <div className="tc-list"><Blocks s={sections(shownFor(listed, on))} row={row} /></div>
+      {/* THE composer at the foot (todo-column/add, UI-84); no files on a channel's own to-do yet (the lead, 19 Dec) */}
+      <TodoComposer files={false} placeholder={forWho ? `New to-do for ${forWho === me() ? 'you' : first(forWho)}` : g ? `New to-do in ${g.isPod ? g.name : '#' + g.name}` : 'New to-do'} onSend={async (text) => { await addGroupTodoFor(groupId, text, forWho) }} />
     </div>
   )
 }
@@ -245,7 +242,7 @@ export function GroupTodos({ groupId }: { groupId: string }) {
 // ---- THE composer at the foot ---------------------------------------------------------------------
 /** The conversation's composer, for a new to-do (or a comment): text, + for pictures, files, audio.
  *  Send (Return on a keyboard) locks it and says how far it is; it stays focused for the next one. */
-export function TodoComposer({ placeholder, onSend, files: allowFiles = true, label }: { placeholder: string; onSend: (text: string, files: File[], step: (s: string) => void) => Promise<void>; files?: boolean; label?: string }) {
+export function TodoComposer({ placeholder, onSend, files: allowFiles = true, label, max = TODO_MAX, what = 'to-do' }: { placeholder: string; onSend: (text: string, files: File[], step: (s: string) => void) => Promise<void>; files?: boolean; label?: string; /** how much it holds (a to-do: 300); never cut: past it Send is off and a line says by how much (todos/new-todo-limit, todo-column/add-count, -add-too-long) */ max?: number; what?: 'to-do' | 'comment' }) {
   const [text, setText] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [previews, setPreviews] = useState<string[]>([])
@@ -255,13 +252,15 @@ export function TodoComposer({ placeholder, onSend, files: allowFiles = true, la
   const [recording, setRecording] = useState(false)
   const ta = useRef<HTMLTextAreaElement>(null)
   useEffect(() => { const u = files.map((f) => (f.type.startsWith('image/') ? URL.createObjectURL(f) : '')); setPreviews(u); return () => u.forEach((x) => x && URL.revokeObjectURL(x)) }, [files])
+  const n = text.trim().length, over = n - max
+  useLayoutEffect(() => { const el = ta.current; if (!el) return; el.style.height = 'auto'; if (el.scrollHeight > 0) el.style.height = Math.min(el.scrollHeight + (el.offsetHeight - el.clientHeight), 160) + 'px' }, [text])
   const send = async () => {
-    if (busy || !text.trim()) return
+    if (busy || !text.trim() || over > 0) return
     setErr(''); setBusy('Sending…')
     try { await onSend(text.trim(), files, setBusy); setText(''); setFiles([]) } catch (e) { setErr(plainError(e)) } finally { setBusy(''); setTimeout(() => ta.current?.focus(), 0) }
   }
   return (
-    <div className="composer tc-composer">
+    <div className={'composer tc-composer' + (over > 0 ? ' over' : '')}>
       {err && <div className="error" role="alert" style={{ margin: '0 4px 6px' }}>{err}</div>}
       {busy && <div className="hint tc-sending" role="status">{busy}</div>}
       {files.length > 0 && (
@@ -276,11 +275,14 @@ export function TodoComposer({ placeholder, onSend, files: allowFiles = true, la
       )}
       <div className="bar">
         {allowFiles && <button type="button" className="plus" aria-label="Attach a photo, a file or audio" disabled={!!busy} onClick={() => setMenu(true)}>＋</button>}
-        <textarea ref={ta} rows={1} aria-label={label ?? placeholder} placeholder={placeholder} value={text} readOnly={!!busy} maxLength={300}
+        <textarea ref={ta} rows={1} aria-label={label ?? placeholder} placeholder={placeholder} value={text} readOnly={!!busy} aria-invalid={over > 0 || undefined}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer: fine)').matches) { e.preventDefault(); void send() } }} />
-        <button className="send" aria-label="Send" aria-busy={!!busy || undefined} disabled={!!busy || !text.trim()} onClick={() => void send()}>↑</button>
+        <button className="send" aria-label="Send" aria-busy={!!busy || undefined} disabled={!!busy || !text.trim() || over > 0} onClick={() => void send()}>↑</button>
       </div>
+      {over > 0
+        ? <p className="todo-limit error" role="alert">{over === 1 ? '1 character' : `${over} characters`} too long. {what === 'to-do' ? `A to-do holds ${max}; put the rest in a comment on it.` : `A comment holds ${max}.`}</p>
+        : n >= max - (TODO_MAX - TODO_NEAR) && <p className="todo-limit count" aria-live="polite">{n} of {max}</p>}
       {menu && <AttachSheet onFiles={(f) => setFiles([...files, ...f].slice(0, 10))} onRecord={() => setRecording(true)} onClose={() => setMenu(false)} />}
       {recording && <DmRecordSheet conv="" onClose={() => setRecording(false)} onSend={async (f) => { setFiles([...files, f].slice(0, 10)); setRecording(false) }} />}
     </div>
@@ -553,7 +555,7 @@ function TodoScreen({ conv, t, onBack }: { conv: Conv; t: T; onBack: () => void 
         {err && <p className="error" role="alert">{err}</p>}
         <div className="tc-feed">{t.movedFrom && <MovedHere t={t} />}{feed.map((x) => <div key={x.key}>{x.node}</div>)}</div>
       </div>
-      {ro ? <MovedFoot /> : <TodoComposer placeholder="Comment" files={false} onSend={async (text) => { await sendConvTodo(conv, 2103, [['e', t.id]], text) }} />}
+      {ro ? <MovedFoot /> : <TodoComposer placeholder="Comment" files={false} max={2000} what="comment" onSend={async (text) => { await sendConvTodo(conv, 2103, [['e', t.id]], text) }} />}
       {sheet === 'add' && <AttachSheet onFiles={(fs) => void addFiles(fs)} onRecord={() => setRecording(true)} onClose={() => setSheet('')} />}
       {recording && <DmRecordSheet conv="" onClose={() => setRecording(false)} onSend={async (f) => { setRecording(false); await addFiles([f]) }} />}
       {sheet === 'status' && <Sheet title="Status" onClose={() => setSheet('')}>
