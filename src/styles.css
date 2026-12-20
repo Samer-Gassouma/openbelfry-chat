@@ -3409,3 +3409,6 @@ html:not(:has(.screen.login)), html:not(:has(.screen.login)) body { overflow: hi
 .tc-cm .tc-extras { margin: 6px 0 0; }
 .tc-cm .tc-extras button.tc-file { width: 100%; }
 .tc-cm .tc-extras > * { margin-left: 0; margin-right: 0; }
+/* MSG-111: a message folded at its `---` line: Show more after its pictures; open: a thin rule, then the rest */
+.fold-more { display: block; margin: 4px 0 2px; padding: 2px 0; background: none; border: 0; font: inherit; font-size: 15px; font-weight: 600; color: var(--writing, #0A5FC4); cursor: pointer; }
+.fold-rule { border: 0; border-top: 1px solid var(--line, #e5e5e5); margin: 8px 0; }

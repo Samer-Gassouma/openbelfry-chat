@@ -28,6 +28,7 @@ function useWaited() {
 const mark = (k: RefKind) => (k === 'channel' || k === 'group' ? '#' : k === 'event' ? '📅 ' : k === 'todo' ? '☐ ' : k === 'message' ? '💬 ' : k === 'person' ? '@' : k === 'drop' ? '📥 ' : '☑️ ')
 /** A drop box opens its page outside the chat, in a new tab. */
 const openOut = (href: string) => window.open(href, '_blank', 'noopener')
+import { foldHead } from '../lib/fold'
 const excerpt = (t: string) => { const s = plainRefs(t).replace(/\s+/g, ' ').trim(); return s.length > 160 ? s.slice(0, 159) + '…' : s }
 const until = (t?: number) => (t ? new Date(t * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '')
 
@@ -114,7 +115,7 @@ export function RefPreview({ r }: { r: Ref }) {
         <Avatar pubkey={m.pubkey} size={40} />
         <span className="rt"><span className="t1">{displayName(m.pubkey)}</span>
           <span className="t2">{'Message' + (x.event ? ` in ${x.event.title}` : inChan)}</span>
-          {m.content && <span className="d">{excerpt(m.content)}</span>}</span>
+          {m.content && <span className="d">{excerpt(foldHead(m.content))}</span>}</span>
       </button>
     )
   }

@@ -1,4 +1,5 @@
 import { guestInfo } from './auth'
+import { foldHead } from '../lib/fold'
 import { wellKnown } from './wellknown'
 import { convTodos, convTags, copyIsSilent, dropWhy, type ConvTodo, type TodoRumor } from './convtodos'
 import { outsidePeople, readReceiptsOff } from './settings'
@@ -1538,7 +1539,7 @@ export function fileUrl(d: Dm): Promise<string> {
 }
 
 /** One line for the list of conversations. */
-export const previewOf = (d: Dm) => (d.kind === 15 ? (d.file ? d.file.name : 'File') : d.text)
+export const previewOf = (d: Dm) => (d.kind === 15 ? (d.file ? d.file.name : 'File') : d.kind === 1301 ? d.text : foldHead(d.text)) // (MSG-111: a folded message's line shows what is before its ---)
 
 /** Send TEXT in CONV: a NIP-17 message, or an e-mail through the belfry. */
 export async function sendDm(conv: Conv, text: string, subject?: string, extra: string[][] = []) {

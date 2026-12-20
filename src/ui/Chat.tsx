@@ -21,6 +21,8 @@ import { ANNOUNCE, NADDR, webPage, isPublicChannel, calendar, eventLink, eventLi
 import { all, outboxItems, status, useVersion, type Ev, dropOutbox } from '../core/store'
 import { isLocalOnly, joinWithAccount, me, retry, sendStep, signedFetch } from '../core/sync'
 import { isBelfryAdmin } from '../core/people'
+import { useFold, FoldRule } from './Fold'
+import { foldHead } from '../lib/fold'
 import { Guard, Avatar, back, fmtDay, fmtTime, go, MediaGrid, openProfile, Sheet, SyncDot, Btn, Form, up, useFormDraft, useNow, WorkRing, PersonName, SheetOrPopover, takeAnchor } from './common'
 import { EventCard, NewEventSheet } from './Calendar'
 import { RefPreview } from './Refs'
@@ -1267,6 +1269,8 @@ function Row(props: Parameters<typeof MessageRow>[0]) {
   return <Guard fallback={<div className="msg-row bad-row" data-id={props.m.ev.id}><p className="hint">This message can’t be shown.</p></div>}><MessageRow {...props} /></Guard>
 }
 function MessageRow({ m, prev, prevAt, name, groupId, reactions: rx, onAct, topic, onTopic, announce, thread, onThread, onOpenThread, threadOpen = false, head, active = false, tag }: { /** a small tag after the name (e-mail threads: "team only") */ tag?: ReactNode; active?: boolean; todo?: Task; onOpenThread?: () => void; /** when the item above it in the feed came (a row that is not a message: an e-mail thread, a join) */ prevAt?: number; head?: boolean; m: Message; prev?: Message; name: string; groupId: string; reactions: Reaction[]; onAct: (emoji?: boolean) => void; topic?: string; onTopic?: (t?: string) => void; announce: boolean; thread?: ThreadInfo; onThread?: () => void; threadOpen?: boolean }) {
+  // MSG-111: folded at its `---` line (never an e-mail: there it is a signature's line)
+  const fold = useFold(mailOf(m.ev) ? '' : m.text)
   // topics it carries that its text doesn't show (sent inside an open topic), except the open one
   const inText = new Set(hashtags(m.text))
   const extra = m.topics.filter((t) => !inText.has(t) && t !== topic && t !== ANNOUNCE && !(t === 'new-topic' && newTopicOf(m.ev)))
@@ -1307,7 +1311,8 @@ function MessageRow({ m, prev, prevAt, name, groupId, reactions: rx, onAct, topi
     }
   }
   // a reference to a channel, group, event or proposal at the very end: a preview box (Refs.tsx)
-  const end = mail ? undefined : endRef(m.text)
+  // (words: a text with, at its very end, a reference shown as a preview box)
+  const words = (t: string) => { const end = endRef(t); return end ? <>{end.rest && <RichText text={end.rest} groupId={groupId} onOpen={onTopic} />}<RefPreview r={end.ref} /></> : t ? <RichText text={t} groupId={groupId} onOpen={onTopic} /> : null }
   const newTopic = newTopicOf(m.ev) // a topic started from a card: its card, as a group's (Xavier, 23 Nov)
   const cardGroup = podOf(m.ev) && m.ev.pubkey === belfryGroupsKey() ? podOf(m.ev) : undefined // a group made from a card (the groups key posts it for the person)
   const isCard = !!(legacy || podOf(m.ev) || proposalOf(m.ev) || newTopic) // a card always says who made it
@@ -1342,13 +1347,16 @@ function MessageRow({ m, prev, prevAt, name, groupId, reactions: rx, onAct, topi
           {cardGroup && <div className="created-line">created the group <b>{group(cardGroup)?.name ?? nameInCard(m.text)}</b></div>}
           {(legacy || (podOf(m.ev) && !cardGroup) || proposalOf(m.ev)) && <div className="created-line">Created {legacy ? 'an event' : podOf(m.ev) ? 'the group' : 'a proposal'}</div>}
           {newTopic ? <TopicCard id={newTopic} by={author} fallback={m.text} /> : cardGroup ? <CardGroupCard id={cardGroup} by={author} fallback={m.text} /> : legacy ? <EventCard coord={legacy} fallback={m.text} /> : podOf(m.ev) ? <PodCard id={podOf(m.ev)!} fallback={m.text} /> : proposalOf(m.ev) ? <ProposalCard id={proposalOf(m.ev)!} fallback={m.text} /> : mail ? m.text && <RichText text={mailText(m.text, mail)} groupId={groupId} onOpen={onTopic} />
-            : end ? <>{end.rest && <RichText text={end.rest} groupId={groupId} onOpen={onTopic} />}<RefPreview r={end.ref} /></>
-            : m.text && <RichText text={m.text} groupId={groupId} onOpen={onTopic} />}
+            : fold ? words(fold.head)
+            : words(m.text)}
           {og && <OgCard shown={og} />}
           <MessageButtons ev={m.ev} groupId={groupId} disabled={!!p || frozen} />
           {cards.length > 0 && <div className="ev-cards">{cards.slice(0, 3).map((c) => <EventCard key={c.key} coord={c.coord} link={c.link} fallback="" />)}</div>}
           {extra.length > 0 && <div className="msg-topics">{extra.map((t) => <button key={t} onClick={() => onTopic?.(t)}>#{t}</button>)}</div>}
           <MediaGrid media={m.media} />
+          {/* MSG-111 (channels/fold, website-updated-open): the rest opens under the pictures, after a thin rule */}
+          {fold?.open && <><FoldRule />{words(fold.rest)}</>}
+          {fold?.more}
           {/* no to-do mark here any more (Xavier, 2026-11-12): the ⏳ / ☑️ reactions say it */}
           {/* the add button where the reactions are (#issues 2026-11-15), on hover when there are none */}
           <ReactionChips chips={rx.map((r) => ({ emoji: r.emoji, who: r.at, mine: !!r.mine }))} disabled={!!p || frozen}
@@ -2017,7 +2025,7 @@ function ThreadLine({ groupId, rootId, thread, open, onClick }: { groupId: strin
 
 /** A reply's text without the "@someone" it starts with (the thread says whom it answers). */
 export function replyText(m: Message): string {
-  return plainRefs(m.text.replace(/^(\s*(nostr:npub1[02-9ac-hj-np-z]+|@\S+)[,:]?\s+)+/, ''), '').replace(/\s+/g, ' ').trim()
+  return plainRefs(foldHead(m.text).replace(/^(\s*(nostr:npub1[02-9ac-hj-np-z]+|@\S+)[,:]?\s+)+/, ''), '').replace(/\s+/g, ' ').trim()
 }
 
 // Only a to-do's status shows in its thread (Xavier, 2026-11-11): comments are replies already,

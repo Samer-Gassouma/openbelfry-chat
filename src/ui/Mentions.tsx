@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { foldHead } from '../lib/fold'
 import { NOT_CHANNELS } from '../core/places'
 import { nip19 } from 'nostr-tools'
 import { displayName, group, plainRefs } from '../core/model'
@@ -41,7 +42,7 @@ export const newMentions = () => mentions(99).filter(isNew).length
 
 /** Text for a one-line preview: nostr:npub… as @Name, channel addresses as #name. */
 export function preview(text: string): string {
-  return plainRefs(text.replace(/nostr:(npub1[02-9ac-hj-np-z]+)/g, (all, npub: string) => {
+  return plainRefs(foldHead(text).replace(/nostr:(npub1[02-9ac-hj-np-z]+)/g, (all, npub: string) => {
     try { const d = nip19.decode(npub); return d.type === 'npub' ? '@' + displayName(d.data as string) : all } catch { return all }
   })).replace(/\*\*/g, '').replace(/\s+/g, ' ').trim()
 }

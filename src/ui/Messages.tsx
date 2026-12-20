@@ -16,6 +16,7 @@ import { openProfile } from './Profile'
 import { LockIcon, MailIcon } from './icons'
 import { Markdown } from './markdown'
 import { RefText } from './Topics'
+import { useFold, FoldRule } from './Fold'
 import { RefPreview } from './Refs'
 import { endRef } from '../core/refs'
 import { LockPathSheet } from './LockPath'
@@ -360,6 +361,7 @@ function DmItem({ d, head }: { d: Dm; head: string }) {
 function FilesItem({ files, caption }: { files: Dm[]; caption?: Dm }) {
   const [picking, setPicking] = useState(false)
   const all = caption ? [...files, caption] : files
+  const capFold = useFold(caption?.text ?? '') // MSG-111
   const d = files[0]
   const state = all.find((x) => x.failed) ?? all.find((x) => x.pending || queueState(x).waiting) ?? d
   return (
@@ -368,7 +370,7 @@ function FilesItem({ files, caption }: { files: Dm[]; caption?: Dm }) {
         onContextMenu={(e) => { if (isOutside(d.conv) || d.pending || d.failed || (e.target as HTMLElement).closest('a, button, audio')) return; e.preventDefault(); setPicking(true) }}>
         {!d.mine && peers(d.conv).length > 1 && <div className="dm-who">{displayName(d.from)}</div>}
         <FilesBody files={files} />
-        {caption?.text && <RefText text={caption.text} className="dm-text" />}
+        {capFold ? <><RefText text={capFold.head} className="dm-text" />{capFold.open && <><FoldRule /><RefText text={capFold.rest} className="dm-text" /></>}{capFold.more}</> : caption?.text && <RefText text={caption.text} className="dm-text" />}
         <div className="dm-foot">
           <time>{fmtTime(d.at)}</time>
           {d.mine && <DmState d={state} group={all} />}
@@ -384,6 +386,9 @@ function FilesItem({ files, caption }: { files: Dm[]; caption?: Dm }) {
 function Bubble({ d, head, hold }: { d: Dm; head: string; hold: React.HTMLAttributes<HTMLDivElement> }) {
   const r = d.mine ? report(d.emailId) : undefined
   const end = d.kind === 1301 ? undefined : endRef(d.text) // a reference at the end: its preview box
+  // MSG-111: folded at its `---` line (never an e-mail: there it is a signature's line)
+  const fold = useFold(d.kind === 1301 ? '' : d.text)
+  const words = (t: string) => { const e = endRef(t); return e ? <>{e.rest && <RefText text={e.rest} className="dm-text" />}<RefPreview r={e.ref} /></> : t ? <RefText text={t} className="dm-text" /> : null }
   // an outside page: its preview (channels/og-dm), never in a sealed conversation: asking would tell the belfry
   // which links were sent in it (the lead's ruling, 23 Nov)
   // from its tags only (v2: nothing fetched; a sealed or encrypted one's picture comes encrypted)
@@ -393,9 +398,12 @@ function Bubble({ d, head, hold }: { d: Dm; head: string; hold: React.HTMLAttrib
       {!d.mine && d.kind !== 1301 && peers(d.conv).length > 1 && <div className="dm-who">{displayName(d.from)}</div>}
       {d.kind === 1301 && d.subject && !sameSubject(d.subject, head) && <div className="dm-subject">{d.subject}</div>}
       {d.kind === 1301 ? (d.text ? <Markdown text={d.text} className="dm-text" /> : <div className="dm-text">{d.attachments?.length ? '' : '(empty)'}</div>)
+        : fold ? words(fold.head)
         : end ? <>{end.rest && <RefText text={end.rest} className="dm-text" />}<RefPreview r={end.ref} /></>
         : d.text ? <RefText text={d.text} className="dm-text" /> : <div className="dm-text">(empty)</div>}
       {d.attachments && d.attachments.length > 0 && <Attachments d={d} />}
+      {fold?.open && <><FoldRule />{words(fold.rest)}</>}
+      {fold?.more}
       {og && <OgCard shown={og} />}
       <div className="dm-foot">
         <time>{fmtTime(d.at)}</time>
