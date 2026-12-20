@@ -33,7 +33,7 @@ export function movedFromOf(r: { tags: string[][] }): MovedFrom | undefined {
 export const carried = (r: { tags: string[][] }) => r.tags.some((t) => t[0] === 'moved' && t[1] === '1')
 
 export interface TodoRumor { id: string; pubkey: string; created_at: number; kind: number; tags: string[][]; content: string }
-export interface ConvTodo { /** CH-109: moved away from here (read-only from then on) */ moved?: Moved; /** CH-109: it came from another place */ movedFrom?: MovedFrom; id: string; title: string; author: string; at: number; done: boolean; assignee: string | null; comments: { author: string; text: string; at: number }[]; /** the 2100's ["due", <unix seconds>], when it has one valid tag */ due?: number
+export interface ConvTodo { /** CH-109: moved away from here (read-only from then on) */ moved?: Moved; /** CH-109: it came from another place */ movedFrom?: MovedFrom; id: string; title: string; author: string; at: number; done: boolean; assignee: string | null; comments: { author: string; text: string; at: number; /** CH-111: the comment's own pictures and files (imeta) */ files?: string[][] }[]; /** the 2100's ["due", <unix seconds>], when it has one valid tag */ due?: number
   /** its pictures and files (CH-101): the imeta tags (NIP-92) of its latest version, each with a url */
   files: string[][]
   /** CH-108: its ["description", text] of its latest version (trimmed, at most 2000 UTF-16 units; absent or empty = none) */
@@ -53,7 +53,36 @@ const dueOf = (r: { tags: string[][] }) => { const d = one(r, 'due'); return d &
 export const DESCRIPTION_MAX = 2000
 export const descOf = (r: { tags: string[][] }) => { const t = r.tags.find((x) => x[0] === 'description' && typeof x[1] === 'string'); const d = t ? t[1].trim().slice(0, DESCRIPTION_MAX) : ''; return d || undefined }
 /** a version's pictures and files: imeta tags with an https url (at most 20) */
-export const imetaOf = (r: { tags: string[][] }) => r.tags.filter((t) => t[0] === 'imeta' && t.slice(1).some((x) => /^url https:\/\/\S+$/.test(x))).slice(0, 20)
+let webUrl = /^url https:\/\/\S+$/
+/** Tests against a local relay only (VITE_TEST_RELAYS; its file server is http://127.0.0.1): http counts too. */
+export const testAllowHttpFiles = () => { webUrl = /^url https?:\/\/\S+$/ }
+export const imetaOf = (r: { tags: string[][] }) => r.tags.filter((t) => t[0] === 'imeta' && t.slice(1).some((x) => webUrl.test(x))).slice(0, 20)
+const fieldOf = (m: string[], k: string) => { const x = m.slice(1).find((y) => y.startsWith(k + ' ')); return x ? x.slice(k.length + 1) : '' }
+/** CH-111, the ONE reader rule (vectors/todo-files.json; channel, group, conversation, each 1010, a comment): the
+ *  files are the imeta tags; their addresses leave the text (an address without an imeta stays); what is left,
+ *  trimmed. */
+export function textAndFiles(r: { content: string; tags: string[][] }): { text: string; files: string[][] } {
+  const files = imetaOf(r)
+  let text = r.content
+  for (const m of files) text = text.split(fieldOf(m, 'url')).join('')
+  return { text: text.trim(), files }
+}
+/** A to-do version's title and files: the text cut at 300 UTF-16 units; one that is only files is titled with
+ *  the first file's name (alt). */
+export function titleAndFiles(r: { content: string; tags: string[][] }): { title: string; files: string[][] } {
+  const { text, files } = textAndFiles(r)
+  return { title: (text || (files.length ? fileName(files[0]) : '')).slice(0, 300), files }
+}
+/** what a file is called: its name (alt), else by what it is */
+export const fileName = (m: string[]) => fieldOf(m, 'alt').trim() || (fieldOf(m, 'm').startsWith('image/') ? 'Picture' : fieldOf(m, 'm').startsWith('audio/') ? 'Audio recording' : 'File')
+/** a file with a decryption-key is sealed: it opens only when the algorithm is aes-gcm, the key 64 hex, the nonce
+ *  24 hex, x and ox 64 lowercase hex (else it stays, as a file that can't be opened); without one it is shown
+ *  from its address (vectors/dm-todo-files.json) */
+export function fileState(m: string[]): { sealed: boolean; readable: boolean } {
+  const f = (k: string) => fieldOf(m, k), hex = (v: string, n: number) => v.length === n && /^[0-9a-f]+$/.test(v)
+  if (!m.slice(1).some((x) => x.startsWith('decryption-key '))) return { sealed: false, readable: true }
+  return { sealed: true, readable: f('encryption-algorithm') === 'aes-gcm' && hex(f('decryption-key'), 64) && hex(f('decryption-nonce'), 24) && hex(f('x'), 64) && hex(f('ox'), 64) }
+}
 
 /** Why a rumor found in the conversation of PEOPLE (every participant, me included) is dropped, or
  *  null to keep it: a to-do kind; no h, no t; its p exactly the conversation's people; its author
@@ -64,11 +93,11 @@ export function dropWhy(r: TodoRumor, people: string[]): string | null {
   const want = [...new Set(people)].sort(), ps = [...new Set(vals(r, 'p'))].sort()
   if (ps.length !== want.length || ps.some((p, i) => p !== want[i])) return 'its p are not the conversation’s people'
   if (!want.includes(r.pubkey)) return 'its author is not a participant'
-  if (r.kind === TODO) return r.content.trim() ? null : 'no title'
+  if (r.kind === TODO) return titleAndFiles(r).title ? null : 'no title'
   const e = one(r, 'e')
   if (!e || !HEX.test(e)) return 'no single e'
-  if (r.kind === TODO_COMMENT) return r.content.trim() ? null : 'an empty comment'
-  if (r.kind === TODO_EDIT) return r.content.trim() ? null : 'an edit without a title'
+  if (r.kind === TODO_COMMENT) { const c = textAndFiles(r); return c.text || c.files.length ? null : 'an empty comment' }
+  if (r.kind === TODO_EDIT) return titleAndFiles(r).title ? null : 'an edit without a title'
   const a = one(r, 'action')
   if (!a || !ACTIONS.has(a)) return 'an unknown action'
   if (a === 'moved' && !movedToOf(r)) return 'moved without one valid moved-to'
@@ -91,7 +120,7 @@ export function convTodos(rumors: TodoRumor[], people: string[]): ConvTodo[] {
     if (r.kind === TODO) {
       if (todos.has(r.id)) continue
       const d = dueOf(r) // a due date as on a channel's to-do: one tag of unix seconds, else none (the to-do is kept)
-      todos.set(r.id, { id: r.id, title: r.content.trim().slice(0, 300), author: r.pubkey, at: r.created_at, done: false, assignee: null, comments: [], files: imetaOf(r), edits: [], ...(d !== undefined ? { due: d } : {}), ...(descOf(r) ? { description: descOf(r) } : {}), ...(movedFromOf(r) ? { movedFrom: movedFromOf(r) } : {}) })
+      todos.set(r.id, { id: r.id, title: titleAndFiles(r).title, author: r.pubkey, at: r.created_at, done: false, assignee: null, comments: [], files: imetaOf(r), edits: [], ...(d !== undefined ? { due: d } : {}), ...(descOf(r) ? { description: descOf(r) } : {}), ...(movedFromOf(r) ? { movedFrom: movedFromOf(r) } : {}) })
       continue
     }
     const t = todos.get(one(r, 'e')!)
@@ -99,7 +128,7 @@ export function convTodos(rumors: TodoRumor[], people: string[]): ConvTodo[] {
     // CH-109: once moved, nothing dated after the move counts here (the same second counts as before)
     if (t.moved && r.created_at > t.moved.at) continue
     if (r.kind === TODO_EDIT) {
-      const title = r.content.trim().slice(0, 300), due = dueOf(r), files = imetaOf(r), description = descOf(r)
+      const title = titleAndFiles(r).title, due = dueOf(r), files = imetaOf(r), description = descOf(r)
       const changed: EditField[] = []
       if (title !== t.title) changed.push('title')
       if (due !== t.due) changed.push('due')
@@ -119,7 +148,7 @@ export function convTodos(rumors: TodoRumor[], people: string[]): ConvTodo[] {
       if (description !== undefined) t.description = description; else delete t.description
       continue
     }
-    if (r.kind === TODO_COMMENT) { t.comments.push({ author: r.pubkey, text: r.content.slice(0, 2000), at: r.created_at }); continue }
+    if (r.kind === TODO_COMMENT) { const c = textAndFiles(r); t.comments.push({ author: r.pubkey, text: c.text.slice(0, 2000), at: r.created_at, ...(c.files.length ? { files: c.files } : {}) }); continue }
     const a = one(r, 'action')!, to = one(r, 'to')
     if (a === 'claim') t.assignee = r.pubkey
     else if (a === 'unclaim') { if (t.assignee === r.pubkey) t.assignee = null }

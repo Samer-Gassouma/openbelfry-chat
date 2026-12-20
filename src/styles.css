@@ -3404,3 +3404,8 @@ html:not(:has(.screen.login)), html:not(:has(.screen.login)) body { overflow: hi
 .tc-composer.over textarea, :root[data-theme='belfry'] .tc-composer.over textarea:focus { border-color: var(--danger); box-shadow: none; outline: none; }
 .tc-composer .todo-limit { margin: 4px 8px 0; }
 .tc-in > .todo-cap { margin-top: 10px; }
+/* CH-111: a to-do with files and no picture: a paperclip on its row; a comment's own pictures and files */
+.tc-clip { flex: none; font-size: 15px; opacity: .7; }
+.tc-cm .tc-extras { margin: 6px 0 0; }
+.tc-cm .tc-extras button.tc-file { width: 100%; }
+.tc-cm .tc-extras > * { margin-left: 0; margin-right: 0; }

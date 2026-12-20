@@ -16,7 +16,7 @@ import { me } from '../core/sync'
 import { all, useVersion } from '../core/store'
 import { plainError } from '../core/net'
 import { isTownChannel } from './Places'
-import { DESCRIPTION_MAX, type TodoEdit } from '../core/convtodos'
+import { DESCRIPTION_MAX, titleAndFiles, fileName, type TodoEdit } from '../core/convtodos'
 import { Avatar, Btn, ConfirmSheet, Sheet, back, fmtTime, go, useNow } from './common'
 import { TODO_MAX, TODO_NEAR } from './TodoField'
 import { ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, LinkIcon, MoreIcon, PencilIcon, PlusIcon, TodoIcon, TrashIcon } from './icons'
@@ -116,6 +116,7 @@ function Row({ t, sub, face, onOpen, onTap }: { t: T; sub: string; face?: string
       <button type="button" className="tc-open" onClick={onOpen}>
         <span className="tx"><b>{t.title}</b><small>{sub}</small></span>
         {pic && <Pic imeta={pic} size={36} />}
+        {!pic && (t.files ?? []).length > 0 && <span className="tc-clip" role="img" aria-label={t.files!.length === 1 ? '1 file' : `${t.files!.length} files`} title={t.files!.length === 1 ? '1 file' : `${t.files!.length} files`}>📎</span>}
         {face !== undefined && (face ? <Avatar pubkey={face} size={24} /> : <span className="mav none" title="Nobody yet" />)}
         <span className="chev" aria-hidden="true"><ChevronRightIcon /></span>
       </button>
@@ -439,7 +440,7 @@ export function editsOf(conv: Conv, t: T): { e: TodoEdit; before: string[][]; af
   const vs = versions(conv, t.id)
   return (t.edits ?? []).map((e) => {
     const i = vs.findIndex((r) => r.kind === 1010 && r.pubkey === e.who && r.created_at === e.at)
-    return { e, before: i > 0 ? filesOfVersion(vs[i - 1]) : [], after: i >= 0 ? filesOfVersion(vs[i]) : [], title: i >= 0 ? vs[i].content.trim().slice(0, 300) : t.title }
+    return { e, before: i > 0 ? filesOfVersion(vs[i - 1]) : [], after: i >= 0 ? filesOfVersion(vs[i]) : [], title: i >= 0 ? titleAndFiles(vs[i]).title : t.title }
   })
 }
 
@@ -504,7 +505,7 @@ function TodoScreen({ conv, t, onBack }: { conv: Conv; t: T; onBack: () => void 
   if (t.movedFrom) { const i = feed.findIndex((x) => x.key.startsWith(`h${t.at}created`)); if (i >= 0) feed.splice(i, 1) }
   else if (!t.history.some((h) => h.what === 'created')) feed.push({ at: t.at, key: 'made', node: <div className="tc-ev"><TodoStateIcon state="open" /><span><b>{name(t.author)} made it</b><small>{when(t.at)}</small></span></div> })
   for (const { e, before, after } of vs) for (const w of editWords(e, before, after)) feed.push({ at: e.at, key: `e${e.at}${e.who}${w}`, node: <div className="tc-ev edit"><PencilIcon /><span><b>{name(e.who)} {w}</b><small>{when(e.at)}</small></span></div> })
-  t.comments.forEach((c, i) => feed.push({ at: c.at, key: 'c' + i, node: <div className="tc-cm"><Avatar pubkey={c.author} size={28} /><span><b>{name(c.author)}</b><small>{when(c.at)}</small><p>{c.text}</p></span></div> }))
+  t.comments.forEach((c, i) => feed.push({ at: c.at, key: 'c' + i, node: <div className="tc-cm"><Avatar pubkey={c.author} size={28} /><span><b>{name(c.author)}</b><small>{when(c.at)}</small>{c.text && <p>{c.text}</p>}{c.files?.length ? <TodoExtras files={c.files} /> : null}</span></div> }))
   feed.sort((a, b) => a.at - b.at)
   const place = peers(conv).length > 1 ? convName(conv) : `DM with ${displayName(peers(conv)[0] ?? '')}`
   if (moving && !ro) return <MoveColumn from={{ k: 'conv', conv }} t={t} onBack={() => setMoving(false)} onMoved={(path) => { setMoving(false); if (path) go(path) }} />
@@ -546,7 +547,7 @@ function TodoScreen({ conv, t, onBack }: { conv: Conv; t: T; onBack: () => void 
           {pics.map((m, i) => <Pic key={imetaFields(m).url} imeta={m} onClick={() => setViewing(i)} label={`Open picture ${i + 1} of ${pics.length}`} />)}
           {!ro && <button type="button" className="tc-pic tc-add" onClick={() => setSheet('add')} aria-label="Add a picture or a file"><PlusIcon /><span>Add</span></button>}
         </div>}
-        {others.map((m) => { const f = imetaFields(m); const nm = f.alt || 'File'; return (
+        {others.map((m) => { const f = imetaFields(m); const nm = fileName(m); return (
           <div key={f.url} className="tc-file"><span className="tfi">{(nm.split('.').pop() || 'file').slice(0, 4).toUpperCase()}</span>
             <span className="tfn"><b>{nm}</b><span>{(f.m ?? '').split('/').pop()?.toUpperCase()}{f.size ? ` · ${Math.max(1, Math.round(Number(f.size) / 1000))} KB` : ''}</span></span>
             {!ro && <button type="button" className="icon-btn" aria-label={`More for ${nm}`} onClick={() => setFileMenu(m)}><MoreIcon /></button>}</div>) })}
@@ -655,7 +656,7 @@ export function TodoExtras({ due, description, files }: { due?: number; descript
       {due ? <p className="tc-due">Due {dueLong(due)}</p> : null}
       {description ? <div className="tc-desc"><span>{description}</span></div> : null}
       {pics.length > 0 && <div className="tc-grid">{pics.map((m, i) => <Pic key={imetaFields(m).url} imeta={m} onClick={() => open(m)} label={`Open picture ${i + 1} of ${pics.length}`} />)}</div>}
-      {others.map((m) => { const f = imetaFields(m); const nm = f.alt || 'File'; return (
+      {others.map((m) => { const f = imetaFields(m); const nm = fileName(m); return (
         <button key={f.url} type="button" className="tc-file" onClick={() => open(m)} aria-label={`Open ${nm}`}><span className="tfi">{(nm.split('.').pop() || 'file').slice(0, 4).toUpperCase()}</span>
           <span className="tfn"><b>{nm}</b><span>{(f.m ?? '').split('/').pop()?.toUpperCase()}{f.size ? ` · ${Math.max(1, Math.round(Number(f.size) / 1000))} KB` : ''}</span></span></button>) })}
     </div>

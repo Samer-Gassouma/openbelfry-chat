@@ -1,5 +1,5 @@
 import { metadataPinned, relaySelf } from './relayself'
-import { carried, movedFromOf, movedToOf, type Moved, type MovedFrom } from './convtodos'
+import { carried, textAndFiles, titleAndFiles, movedFromOf, movedToOf, type Moved, type MovedFrom } from './convtodos'
 import { roleOf } from './myrole'
 import { clearInGroup } from './enc/core'
 import { encryptedMedia } from './dmfiles'
@@ -914,7 +914,9 @@ export interface Task {
   assignee?: string
   done: boolean
   pending: boolean
-  comments: { author: string; text: string; at: number; /** the 2103 itself: its pictures, mentions, preview */ ev?: Ev }[]
+  comments: { author: string; text: string; at: number; /** the 2103 itself: its pictures, mentions, preview */ ev?: Ev; /** a conversation's comment: its own pictures and files (CH-111) */ files?: string[][] }[]
+  /** CH-111: its pictures and files, the imeta tags of its latest version */
+  files?: string[][]
   /** The message it was made from ("Turn into a to-do"), its `q` tag. */
   source?: string
   /** When its assignee last said "working on it now" (a 2101 `working` heartbeat), unix seconds. */
@@ -950,8 +952,9 @@ function reduceTasks(raw: Ev[]): { name?: string; tasks: Map<string, Task> } {
   const beats = new Map<string, { task: string; at: number }>() // per person: their latest heartbeat
   for (const e of evs) {
     if (e.kind === 2100) {
-      const title = e.content.trim().slice(0, 300)
-      if (title) tasks.set(e.id, { id: e.id, title, author: e.pubkey, done: false, pending: !!e.pending, comments: [], source: tag(e, 'q'), at: e.created_at, history: [{ at: e.created_at, who: e.pubkey, what: 'created' }], ...(movedFromOf(e) ? { movedFrom: movedFromOf(e) } : {}) })
+      // CH-111: its files are its imeta; their addresses are not part of the title
+      const { title, files } = titleAndFiles(e)
+      if (title) tasks.set(e.id, { id: e.id, title, ...(files.length ? { files } : {}), author: e.pubkey, done: false, pending: !!e.pending, comments: [], source: tag(e, 'q'), at: e.created_at, history: [{ at: e.created_at, who: e.pubkey, what: 'created' }], ...(movedFromOf(e) ? { movedFrom: movedFromOf(e) } : {}) })
     } else if (e.kind === 2102) {
       name = e.content.slice(0, 48)
     } else {
@@ -960,7 +963,7 @@ function reduceTasks(raw: Ev[]): { name?: string; tasks: Map<string, Task> } {
       // CH-109: once moved, nothing dated after the move counts here (the same second counts as before)
       if (t.moved && e.created_at > t.moved.at) continue
       const lines = t.history.length
-      if (e.kind === 2103) { t.comments.push({ author: e.pubkey, text: e.content.slice(0, 2000), at: e.created_at, ev: e }); t.history.push({ at: e.created_at, who: e.pubkey, what: 'comment', text: e.content.slice(0, 2000) }) }
+      if (e.kind === 2103) { const c = textAndFiles(e); t.comments.push({ author: e.pubkey, text: c.text.slice(0, 2000), at: e.created_at, ev: e, ...(c.files.length ? { files: c.files } : {}) }); t.history.push({ at: e.created_at, who: e.pubkey, what: 'comment', text: e.content.slice(0, 2000) }) }
       const a = tag(e, 'action')
       if (a === 'working') {
         // one line per working stretch: not after another beat of the same person within BEAT_FRESH
@@ -1009,9 +1012,10 @@ export const tasklist: (groupId: string) => { name?: string; tasks: Task[]; move
     const del = idx.deleted
     for (const e of idx.editsList.filter((x) => !del.has(x.id) && tasks.has(tag(x, 'e') ?? '')).sort(byTime)) {
       const t = tasks.get(tag(e, 'e') ?? '')
-      const title = e.content.trim().slice(0, 300)
+      const { title, files } = titleAndFiles(e)
       if (!t || !title || (t.moved && e.created_at > t.moved.at)) continue
       t.title = title
+      if (files.length) t.files = files; else delete t.files
       t.history.push({ at: e.created_at, who: e.pubkey, what: 'edited' })
     }
     for (const t of tasks.values()) t.history.sort((a, b) => a.at - b.at)

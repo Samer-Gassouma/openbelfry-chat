@@ -585,6 +585,25 @@ console.log(bad ? `vectors: ${bad} failed` : 'vectors: all ok')
     check(`dm-todos outer copies: ${sc.name}`, Object.entries(sc.copies).every(([p, want]) => C.copyIsSilent(sc.rumor, p, me) === (p === me ? true : want)) && C.copyIsSilent(sc.rumor, me, me), Object.fromEntries(Object.keys(sc.copies).map((p) => [p.slice(0, 6), C.copyIsSilent(sc.rumor, p, me)])))
     check(`dm-todos outer copies, a message instead: ${sc.name}`, Object.keys(sc.copies).every((p) => C.copyIsSilent({ ...sc.rumor, kind: 14 }, p, me) === (p === me)))
   }
+  // dm-todo-files.json (CH-111; iOS's cases for a conversation's to-do and comment with files) and todo-files.json
+  // (a channel's 2100): the one reader rule
+  {
+    const fv = JSON.parse(readFileSync(path.join(root, 'vectors/dm-todo-files.json'), 'utf8'))
+    const fld = (m, k) => { const x = m.slice(1).find((y) => y.startsWith(k + ' ')); return x ? x.slice(k.length + 1) : null }
+    const shape = (m) => ({ url: fld(m, 'url'), m: fld(m, 'm'), alt: fld(m, 'alt'), dim: fld(m, 'dim'), ...C.fileState(m) })
+    for (const c of fv.cases) {
+      const todos = C.convTodos(c.rumors, fv.people).map((t) => ({ title: t.title, files: t.files.map(shape), comments: t.comments.map((x) => ({ text: x.text, files: (x.files ?? []).map(shape) })) }))
+      const dropped = c.rumors.filter((r) => C.dropWhy(r, fv.people) !== null).map((r) => r.id)
+      check(`dm-todo-files: ${c.name}`, eq(todos, c.todos) && eq(dropped, c.dropped), { todos, dropped })
+    }
+    const me = fv.people[0]
+    for (const w of fv.write) check(`dm-todo-files write: ${w.name} (the web's field order)`, eq(w.imeta, ['imeta', `url ${w.file.url}`, `m ${w.file.m}`, `size ${w.file.size}`, `x ${w.file.x}`, `ox ${w.file.ox}`, 'encryption-algorithm aes-gcm', `decryption-key ${w.file.key}`, `decryption-nonce ${w.file.nonce}`, ...(w.file.dim ? [`dim ${w.file.dim}`] : []), ...(!w.file.m.startsWith('image/') && !w.file.m.startsWith('audio/') && w.file.name ? [`alt ${w.file.name.slice(0, 120)}`] : [])]) && !!me)
+    const cv = JSON.parse(readFileSync(path.join(root, 'vectors/todo-files.json'), 'utf8'))
+    for (const c of cv.cases) {
+      const r = C.titleAndFiles({ content: c.content, tags: c.tags })
+      check(`todo-files (channel): ${c.name}`, r.title === c.title && eq(r.files.map((m) => ({ url: fld(m, 'url'), m: fld(m, 'm'), alt: fld(m, 'alt'), dim: fld(m, 'dim') })), c.files), r)
+    }
+  }
   console.log('dm-todos.json sha256 ' + createHash('sha256').update(readFileSync(f)).digest('hex'))
   // personal-todos.json: the conversation of one (people = [me]) gives the same
   const pv = JSON.parse(readFileSync(path.join(root, 'vectors/personal-todos.json'), 'utf8'))
