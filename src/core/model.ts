@@ -1150,7 +1150,7 @@ function wantAdmins(groupId: string) {
     wantTimer = undefined
     const ids = wantedAdmins.splice(0, 200)
     // (on a signed-in socket: a REQ before AUTH is CLOSED, and that's no answer; asked again later)
-    void queryComplete('groups', [{ kinds: [9007, 9000, 9001], '#h': ids, limit: 3000 }], 6000, false, true) // (an event's hosts: its creator and co-hosts by role, EV-14).then((got) => { if (got) { if (got.length) addEvents(got) } else { ids.forEach((i) => askedAdmins.delete(i)); setTimeout(() => ids.forEach(wantAdmins), 5000) } })
+    void queryComplete('groups', [{ kinds: [9007, 9000, 9001], '#h': ids, limit: 3000 }], 6000, false, true).then((got) => { if (got && got.length) { addEvents(got) } else { ids.forEach((i) => askedAdmins.delete(i)); setTimeout(() => ids.forEach(wantAdmins), 5000) } })
   }, 200)
 }
 

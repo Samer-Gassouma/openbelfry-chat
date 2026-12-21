@@ -100,10 +100,11 @@ export function parsedForm(q: unknown): Form | null {
   return { id: f.id, author: f.author, d: f.d, coord: f.coord, at: typeof f.at === 'number' ? f.at : 0, fields }
 }
 /** What the person is asked for TICKET: its own question, then the hosts' questions (EV-74 pick d). */
-export function askedFor(e: Parameters<typeof eventForm>[0] & { coord?: string }, t: Pick<Ticket, 'closed' | 'prompt'> | null): Form {
+export function askedFor(e: Parameters<typeof eventForm>[0] & { coord?: string }, t: Ticket | null): Form {
   const f = eventForm(e)
   const p = t ? promptField(t) : null
-  const fields = [...(p ? [p] : []), ...(f?.fields ?? []).filter((x) => x.id !== PROMPT)]
+  const ticketD = t?.d ?? ''
+  const fields = [...(p ? [p] : []), ...(f?.fields ?? []).filter((x) => x.id !== PROMPT && (!x.tickets || x.tickets.includes(ticketD)))]
   // with no 30168 the answers still name the event's form coordinate (§11: any author)
   return f ? { ...f, fields } : { id: '', author: e.creator, d: e.d, coord: `30168:${e.creator}:${e.d}`, at: 0, fields }
 }
