@@ -245,6 +245,7 @@ export function StartScreen({ onIn, invited, error: given }: { onIn: (r: SignedI
           <label className="field"><span>{apply ? 'E-mail' : 'E-mail or username'}</span>
             <input className="input" type={apply ? 'email' : 'text'} inputMode="email" autoComplete={apply ? 'email' : 'username'} autoCapitalize="none" spellCheck={false} required autoFocus
               placeholder={apply ? 'you@example.org' : 'you@example.org or your username'} value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+          {!apply && email.trim() && !email.includes('@') && !bareUser && <p className="error" role="alert">Type your e-mail address or your username.</p>}
           {err}
           <button className="btn" disabled={!(emailOk || (!apply && bareUser))}>{sending ? 'Sending the code…' : 'Send me a code'}</button>
           <button type="button" className="link" onClick={() => go(apply ? { s: 'apply' } : { s: 'start' })}>‹ Back</button>
