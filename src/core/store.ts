@@ -176,16 +176,16 @@ export function setRelay(url: string, s: 'up' | 'down' | 'auth') {
 // author, + d for 30000–39999), but this store keeps every copy it ever saw: a reader filtering by
 // h first found a superseded copy (OSV's #hello inbox, 2026-11-22). So only the newest copy of
 // each address is shown, as the relay keeps it (newest created_at, then the lowest id): kinds 0, 3,
-// 10000–19999, the 30078 settings and the 38576 group receipts (receipts.ts takes each copy in as it
-// comes). Not 30023 (a proposal's versions are its history) nor other
-// 3xxxx whose readers already take the newest; not the sealed anchor (d = belfry:sealed, read by
-// sealedcore.newestAnchor, which skips an anchor that doesn't parse). Queued events are added
-// after: they are newer than what they replace and their readers take the newest.
+// 10000–19999, and every 30000–39999 by kind, author and d (the 30078 settings, the 38576 group
+// receipts, a proposal's 30023 versions: its reader takes the newest too). Not the sealed anchor
+// (d = belfry:sealed, read by sealedcore.newestAnchor, which skips an anchor that doesn't parse).
+// Queued events are added after: they are newer than what they replace and their readers take the
+// newest.
 const SEALED_ANCHOR_D = 'belfry:sealed'
 function addressOf(e: NostrEvent): string | undefined {
   const k = e.kind
   if (k === 0 || k === 3 || (k >= 10000 && k < 20000)) return `${k}:${e.pubkey}`
-  if (k !== 30078 && k !== 38576) return undefined
+  if (k < 30000 || k >= 40000) return undefined
   const d = e.tags.find((t) => t[0] === 'd')?.[1] ?? ''
   return d === SEALED_ANCHOR_D ? undefined : `${k}:${e.pubkey}:${d}`
 }

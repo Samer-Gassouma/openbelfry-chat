@@ -3,6 +3,7 @@ import { foldHead } from '../lib/fold'
 import { wellKnown } from './wellknown'
 import { convTodos, convTags, copyIsSilent, dropWhy, type ConvTodo, type TodoRumor } from './convtodos'
 import { outsidePeople, readReceiptsOff } from './settings'
+import { muted } from './mute'
 import { asReceiptCopy, hideWaitingCopy, privReceiptTags } from './receiptscore'
 const outerTags = (tags: string[][], receipt: boolean) => (receipt ? asReceiptCopy(tags) : tags)
 import { PRIV_RECEIPT_KIND, loadPrivReceipts, recheckWaiting, takePeopleReceipt } from './privreceipts'
@@ -658,12 +659,15 @@ function dmIndex() {
 
 /** Where an outside message goes for me (outsidecore.ts): a conversation, a request, or hidden. */
 const outsidePlace = (d: Dm, people: OutsidePeople, iWrote: boolean): Place => (d.mine ? 'conversation' : placeOf(people, outsideKey(d.conv), d.at, iWrote))
-/** CONV's messages I see: an outside one without what I deleted or blocked (none while the belfry has it off). */
+/** CONV's messages I see: nobody I mute (their messages stay on the device, hidden), and an outside
+ *  one without what I deleted or blocked (none while the belfry has it off). */
 function visible(conv: Conv, list: Dm[]): Dm[] {
-  if (!isOutside(conv)) return list
+  const who = isOutside(conv) ? outsideKey(conv) : ''
+  const shown = list.filter((d) => d.mine || !muted(who || d.from))
+  if (!isOutside(conv)) return shown
   if (!outsideHere()) return []
-  const people = outsidePeople(), iWrote = list.some((d) => d.mine)
-  return list.filter((d) => outsidePlace(d, people, iWrote) !== 'hidden')
+  const people = outsidePeople(), iWrote = shown.some((d) => d.mine)
+  return shown.filter((d) => outsidePlace(d, people, iWrote) !== 'hidden')
 }
 /** An outside conversation that waits in Message requests: nobody here wrote back, not accepted (MSG-99). */
 export function isRequest(conv: Conv): boolean {

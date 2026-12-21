@@ -13,6 +13,7 @@ import { plainName, plainOf } from './refs'
 import { agentOwner, belfryAdminKeys, belfryGroupsKey, isAdmin as isAdminNow, encryptedFormat, encSeen, agentGivenName } from './access'
 import { NOT_CHANNELS, placeName } from './places'
 import { isKeyedGroup } from './enc/threadengine'
+import { muted } from './mute'
 
 // Derived views over the event log, backed by a single-pass per-log index so every view lookup is O(1) amortized.
 
@@ -710,7 +711,7 @@ function parsedEvents(evs: Ev[], keep: (e: Ev) => boolean): Message[] {
 }
 
 export const messages: (groupId: string) => Message[] = perLogMap((groupId) =>
-  parsedEvents(logIndex().byGroup.get(groupId) ?? [], (e) => e.kind === 9),
+  parsedEvents(logIndex().byGroup.get(groupId) ?? [], (e) => e.kind === 9 && !muted(e.pubkey)),
 )
 
 // ---- threads (NIP-22: kind 1111 in the group, `E` = the message it hangs off) -----------
@@ -722,7 +723,7 @@ export const rootOf = (e: Ev) => e.tags.find((t) => t[0] === 'E')?.[1]
 const repliesByKey: (k: string) => Message[] = perLogMap((k) => {
   const i = k.indexOf('\0')
   const groupId = k.slice(0, i), rootId = k.slice(i + 1)
-  return parsedEvents(logIndex().byGroup.get(groupId) ?? [], (e) => e.kind === 1111 && rootOf(e) === rootId)
+  return parsedEvents(logIndex().byGroup.get(groupId) ?? [], (e) => e.kind === 1111 && rootOf(e) === rootId && !muted(e.pubkey))
 })
 export const threadReplies = (groupId: string, rootId: string): Message[] => repliesByKey(groupId + '\0' + rootId)
 
@@ -734,7 +735,7 @@ export const threadsOf: (groupId: string) => Map<string, ThreadInfo> = perLogMap
   const del = idx.deleted
   const out = new Map<string, ThreadInfo>()
   for (const e of idx.byGroup.get(groupId) ?? []) {
-    if (e.kind !== 1111 || del.has(e.id)) continue
+    if (e.kind !== 1111 || del.has(e.id) || muted(e.pubkey)) continue
     const root = rootOf(e)
     if (!root) continue
     const t = out.get(root) ?? { count: 0, last: 0, who: [] }

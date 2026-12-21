@@ -29,12 +29,13 @@ import { isAgent, isGuest, LINK_ERRORS, LinkFailed, makeInviteLink, myAgents, na
 import { guestTags, loadGuestTags } from '../core/requests'
 import { useVersion } from '../core/store'
 import { isLocalOnly, me, setAvatar } from '../core/sync'
+import { muted, toggleMuted } from '../core/mute'
 import { Avatar, back, fmtDay, go, openProfile, profileHref, Sheet, Form, Btn } from './common'
 export { openProfile, profileHref }
 import { Markdown } from './markdown'
 import { ProfileActivity } from './Activity'
 import { ProfileTodos } from './TodoColumn'
-import { CheckIcon, ChevronRightIcon, CloseIcon, CopyIcon, MailIcon, MessageIcon, PencilIcon, PinIcon, ShareIcon, TrashIcon } from './icons'
+import { CheckIcon, ChevronRightIcon, CloseIcon, CopyIcon, MailIcon, MessageIcon, MuteIcon, PencilIcon, PinIcon, ShareIcon, TrashIcon } from './icons'
 
 export function decodeProfileId(id?: string): string | undefined {
   if (!id) return undefined
@@ -176,6 +177,7 @@ function ProfileByKey({ id, inGroup }: { id?: string; inGroup?: string }) {
             {/* an agent the belfry runs takes private messages too (docs/belfry-agents.md §13, 17 Dec): members only */}
             {!mine && (!guest || !!owner) && !isGuest(me()) && <button className="profile-act" onClick={() => go('dm/' + encodeURIComponent('n:' + pk))}><span className="bx"><MessageIcon /></span>Message</button>}
             {!mine && !guest && address && <a className="profile-act" href={'mailto:' + address}><span className="bx"><MailIcon /></span>E-mail</a>}
+            {!mine && <button className="profile-act" onClick={() => void toggleMuted(pk)}><span className="bx"><MuteIcon /></span>{muted(pk) ? 'Unmute' : 'Mute'}</button>}
             <button className="profile-act" onClick={() => void share()}><span className="bx"><ShareIcon /></span>{shared_ ? 'Copied' : 'Share'}</button>
           </div>
         </div>

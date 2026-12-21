@@ -1018,6 +1018,8 @@ function filters(target: Target): Filter[] {
     { kinds: [30078], '#d': ['belfry:profile', 'belfry:channel-order'], since: extrasSince, limit: 2000 },
     // my read state (readstate.ts): one replaceable event, always the exact d
     { kinds: [30078], authors: [p], '#d': ['belfry:read', 'belfry:settings'], limit: 10 },
+    // my mute list (NIP-51 kind 10000, mute.ts): one replaceable event, the newest
+    { kinds: [10000], authors: [p], limit: 5 },
     { kinds: [1059], '#p': [p], since: wrapsSince, limit: PAGE }, // more than a page: pageWraps
     { kinds: [4], '#p': [p], since: oldSince, limit: 500 },
     { kinds: [4], authors: [p], since: oldSince, limit: 500 },

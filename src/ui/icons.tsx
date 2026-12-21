@@ -20,6 +20,13 @@ export const BellIcon = ({ on = false }: { on?: boolean }) => (
   </Svg>
 )
 
+/** A bell crossed out: muted. */
+export const MuteIcon = () => (
+  <Svg>
+    <path d="M6 17v-6a6 6 0 0 1 10-4.5M18 11v6l2 2H8M10 21h4M3 3l18 18" />
+  </Svg>
+)
+
 /** A dot on the envelope when something is unread. */
 export const MailIcon = ({ unread = false }: { unread?: boolean }) => (
   <Svg>

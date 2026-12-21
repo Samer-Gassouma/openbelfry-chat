@@ -42,13 +42,14 @@ import { mailThreads, type MailItem, type MailThread } from '../core/mailthreads
 import { UnverifiedMail } from './Unverified'
 import { knownGroupsKey } from '../core/dm'
 import { markRead } from '../core/readstate'
+import { muted, toggleMuted } from '../core/mute'
 import { everWrote, receiptsGroup, receiptsIn, watchReceipts, whenReached } from '../core/receipts'
 import { RECEIPTS_MAX_MEMBERS, markFor } from '../core/receiptscore'
 import { channelNewest, channelUnread, threadNewest, threadUnread, useVisible } from '../core/unread'
 import { BELFRY, NAME, THEME, PRIMARY, OWN, ownOrigin } from '../config'
 
 /** The groups relay is connected: a send that is retried says so, not "waiting for connection". */
-import { ArchiveIcon, AtIcon, BellIcon, MicIcon, CalendarIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, DocIcon, HexIcon, ImageIcon, MegaphoneIcon, CopyIcon, GearIcon, GlobeIcon, LinkIcon, MailIcon, MenuIcon, MoreIcon, PencilIcon, PeopleIcon, PushPinIcon, PodShape, TodoIcon, InboxIcon, ReplyIcon, SearchIcon, SmilePlusIcon, ThreadIcon, TrashIcon, PlusIcon } from './icons'
+import { ArchiveIcon, AtIcon, BellIcon, MicIcon, CalendarIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, DocIcon, HexIcon, ImageIcon, MegaphoneIcon, CopyIcon, GearIcon, GlobeIcon, LinkIcon, MailIcon, MenuIcon, MoreIcon, MuteIcon, PencilIcon, PeopleIcon, PushPinIcon, PodShape, TodoIcon, InboxIcon, ReplyIcon, SearchIcon, SmilePlusIcon, ThreadIcon, TrashIcon, PlusIcon } from './icons'
 import { closeDrawer, toggleDrawer } from './drawer'
 import { ChannelHeader } from './ChannelHeader'
 import { encOn, isPrivateGroup, messageIdFor } from '../core/enc/runtime'
@@ -1407,6 +1408,7 @@ function MessageActions({ m, groupId, mine, onClose, thread, onThread, onReply, 
   const mayRemove = !!g && g.closed && !g.isEvent && !g.archived && keepsSafe(g) && m.ev.pubkey !== me() && !m.ev.pending && m.ev.kind === 9
   const community = useCommunityName(NAME)
   const isPinned = runsGroup(g) && pinned(groupId, mayPin(g)).some((x) => x.ev.id === m.ev.id)
+  const isMuted = muted(m.ev.pubkey)
   const isTodo = tasklist(groupId).tasks.some((t) => t.source === m.ev.id)
   const todoTitle = plainRefs(m.text, '').replace(/\s+/g, ' ').trim()
   const [copied, setCopied] = useState('')
@@ -1476,6 +1478,7 @@ function MessageActions({ m, groupId, mine, onClose, thread, onThread, onReply, 
             {onReply && <Item icon={<ReplyIcon />} label={thread?.count ? `Reply in the thread (${thread.count})` : 'Reply'} onClick={() => { onClose(); onReply() }} />}
             {onThread && <Item icon={<ThreadIcon />} label={thread?.count ? `Open the thread (${thread.count})` : 'Start a thread'} onClick={() => { onClose(); onThread() }} />}
             {m.ev.pubkey !== me() && <Item icon={<AtIcon />} label={`Message ${displayName(m.ev.pubkey)}`} onClick={() => { onClose(); go('dm/' + encodeURIComponent('n:' + m.ev.pubkey)) }} />}
+            {m.ev.pubkey !== me() && <Item icon={<MuteIcon />} label={`${isMuted ? 'Unmute' : 'Mute'} ${displayName(m.ev.pubkey)}`} onClick={() => { onClose(); void toggleMuted(m.ev.pubkey) }} />}
           </div>
           <div className="act-group">
             {mail?.original && <Item icon={<MailIcon />} label="Full e-mail" onClick={() => setFullMail(true)} />}

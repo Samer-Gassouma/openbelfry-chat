@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react'
 // I am in it (I wrote the message or a reply, or opened it before). Direct messages: dm.ts.
 import { NOT_CHANNELS } from './places'
 import { deleted, rootOf } from './model'
+import { muted } from './mute'
 import { ownMark, readUpTo } from './readstate'
 import { all, type Ev } from './store'
 import { me } from './sync'
@@ -25,7 +26,7 @@ function index() {
   const threads = new Map<string, Thread>()
   const authors = new Map<string, string>()
   for (const e of list) {
-    if (del.has(e.id)) continue
+    if (del.has(e.id) || muted(e.pubkey)) continue
     if (e.kind === 9) {
       const h = tag(e, 'h')
       if (!h || NOT_CHANNELS.has(h)) continue // the charter, the requests to join: never unread

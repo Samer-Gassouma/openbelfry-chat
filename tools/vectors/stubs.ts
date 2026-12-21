@@ -7,7 +7,16 @@ export const nowS = () => Math.floor(Date.now() / 1000)
 export const touch = () => {}
 export const useVersion = () => 0
 export type Ev = { id: string; pubkey: string; kind: number; created_at: number; tags: string[][]; content: string; sig: string; pending?: unknown }
+const addr = (e: Ev) => `${e.kind}:${e.pubkey}:${e.tags.find((t) => t[0] === 'd')?.[1] ?? ''}`
+export const current = <T extends Ev>(list: T[]): T[] => {
+  const best = new Map<string, T>()
+  for (const e of list) { const b = best.get(addr(e)); if (!b || e.created_at > b.created_at || (e.created_at === b.created_at && e.id < b.id)) best.set(addr(e), e) }
+  return list.filter((e) => best.get(addr(e)) === e)
+}
+export const outboxItems = (): unknown[] => []
+export const dropOutbox = async (_id: string) => {}
 export const me = () => g.__ME
+export const enqueue = async (..._a: unknown[]): Promise<string> => ''
 export const setWriteGuard = () => {}
 export const belfryAdminKeys = (): string[] => []
 export const belfryGroupsKey = (): string => ''
