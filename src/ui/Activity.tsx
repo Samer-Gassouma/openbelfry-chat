@@ -8,13 +8,13 @@
 // of its lines added up, read-only; opened, each line in place with its own chips.
 import { useState } from 'react'
 import { react, topEmojis } from '../core/actions'
-import type { Activity } from '../core/activity'
+import { personActs, type Activity, type PersonAct } from '../core/activity'
 import { lineParts, runParts } from '../core/activitycore'
-import { calendar, displayName, eventLink, proposals, reactions, tasklist, type Reaction } from '../core/model'
+import { calendar, displayName, eventLink, group, proposals, reactions, tasklist, type Reaction } from '../core/model'
 import { me } from '../core/sync'
 import { Avatar, fmtTime, go } from './common'
 import { EmojiSheet, ReactionChips, type Chip } from './Reactions'
-import { ChevronRightIcon, ReplyIcon, SmilePlusIcon } from './icons'
+import { ChevronRightIcon, MessageIcon, ReplyIcon, SmilePlusIcon } from './icons'
 
 const first = (pk: string) => { const n = displayName(pk); return n.endsWith('’s agent') || n.endsWith("'s agent") ? n : n.split(' ')[0] }
 const chipsOf = (rx: Reaction[]): Chip[] => rx.map((r) => ({ emoji: r.emoji, who: r.at, mine: !!r.mine }))
@@ -124,5 +124,52 @@ export function JoinRun({ who, at, open, onToggle, children }: { who: string[]; 
       </div>
       {open && <div className="act-lines">{children}</div>}
     </div>
+  )
+}
+
+/** Today: the time; yesterday: "Yesterday"; else "Sat 19 Dec". */
+function whenWords(at: number) {
+  const d = new Date(at * 1000), t = new Date()
+  if (d.toDateString() === t.toDateString()) return fmtTime(at)
+  if (d.toDateString() === new Date(+t - 86400e3).toDateString()) return 'Yesterday'
+  return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })
+}
+// ---- Latest activity (Xavier 21 Dec): a person's last actions, each opening its place ------------
+const placeName = (id: string) => { const g = group(id); return g ? (g.isPod || g.closed ? g.name || id : '#' + (g.name || id)) : id }
+export function openPersonAct(a: PersonAct) {
+  if (a.route.startsWith('ev:')) { const c = a.route.slice(3); const ev = calendar().find((e) => e.coord === c); if (ev) go('events/' + encodeURIComponent(eventLink(ev))); return }
+  go(a.route)
+}
+/** The words of one action, without the name: "wrote: <i>…</i>", "made a to-do: <i>…</i>". */
+function personActWords(a: PersonAct): React.ReactNode {
+  if (a.verb === 'posted' || a.verb === 'replied') return <>{a.verb === 'posted' ? 'wrote: ' : 'replied in a thread: '}<i>{a.title}</i></>
+  const to = a.verb === 'gave' ? (a.to === me() ? 'you' : first(a.to ?? '')) : undefined
+  const [x, y] = lineParts(a.verb, to)
+  return <>{x}<i>{a.title}</i>{y}</>
+}
+const actIcon = (a: PersonAct) => a.verb === 'posted' ? <MessageIcon /> : a.verb === 'replied' ? <ReplyIcon />
+  : a.verb === 'going' || a.verb === 'maybe' ? <span aria-hidden="true">📅</span> : a.verb === 'voted' ? <span aria-hidden="true">🗳</span>
+  : <TodoStateIcon state={a.verb === 'done' ? 'done' : 'open'} />
+
+/** PK's latest actions as rows (the Home widget and the profile section share them). */
+export function LatestActRows({ pk, n = 5, empty }: { pk: string; n?: number; empty?: string }) {
+  const list = personActs(pk, n)
+  if (!list.length) return empty ? <div className="sm2 la-empty">{empty}</div> : null
+  return <>{list.map((a) => (
+    <button key={a.id} type="button" className="la-row" onClick={() => openPersonAct(a)}>
+      <span className="la-ico" aria-hidden="true">{actIcon(a)}</span>
+      <span className="t"><span className="la-w">{personActWords(a)}</span><small>{placeName(a.groupId)} · {whenWords(a.at)}</small></span>
+    </button>))}</>
+}
+
+/** "Latest activity" on a profile: its last 5 actions; none = no section (an agent: an empty line). */
+export function ProfileActivity({ pk, always = false }: { pk: string; always?: boolean }) {
+  const has = personActs(pk, 5).length > 0
+  if (!has && !always) return null
+  return (
+    <section className="card profile-acts-sec" aria-labelledby="profile-la-h">
+      <div className="hint card-title" id="profile-la-h">Latest activity</div>
+      <LatestActRows pk={pk} empty="Nothing yet" />
+    </section>
   )
 }

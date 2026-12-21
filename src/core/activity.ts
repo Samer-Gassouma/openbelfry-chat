@@ -6,7 +6,7 @@
 // Never a line for unassign, working, reopened (undone), edit, 2103, delete, can't go. No merging of
 // steps. A run: FOUR or more lines in a row with the same author and verb (joins: by anyone) fold into
 // one ("Dev made 27 to-dos", "5 people joined"); a message or a new day ends a run.
-import { calendar, listIdFor, proposals, group } from './model'
+import { calendar, listIdFor, proposals, group, groups } from './model'
 import { all, type Ev } from './store'
 import { me } from './sync'
 
@@ -71,3 +71,61 @@ export function activities(groupId: string): Activity[] {
 
 /** What folds with what: one author and verb (core rule). */
 export const actKey = (a: Activity) => lineKey(a.who, a.verb)
+
+// ---- a person's latest activity (Xavier 21 Dec: the Home widget "Latest activity", and the same
+// section on every profile): what they did in the channels and groups I see, newest first. A message,
+// a reply in a thread, and the activity lines above (to-do made / taken / given / done, going, maybe,
+// voted). Never a private conversation. Each one opens its place.
+export interface PersonAct {
+  id: string
+  at: number
+  groupId: string
+  verb: ActVerb | 'posted' | 'replied'
+  /** the to-do's, event's or proposal's title, or the start of the message */
+  title: string
+  to?: string
+  /** the route a tap opens */
+  route: string
+}
+
+const excerpt = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 120)
+let actsKey: Ev[] | undefined
+const actsCache = new Map<string, PersonAct[]>()
+
+/** PK's latest N actions in the groups I'm in (or can read), newest first. */
+export function personActs(pk: string, n = 5): PersonAct[] {
+  const list = all(me())
+  if (list !== actsKey) { actsCache.clear(); actsKey = list }
+  const k = pk + ':' + n
+  const hit = actsCache.get(k)
+  if (hit) return hit
+  const seen = new Map(groups().map((g) => [g.id, g]))
+  const gone = new Set<string>()
+  for (const e of list) if (e.kind === 5 || e.kind === 9005) for (const t of e.tags) if (t[0] === 'e') gone.add(t[1])
+  const out: PersonAct[] = []
+  const enc = encodeURIComponent
+  for (const e of list) {
+    if ((e.kind !== 9 && e.kind !== 1111) || e.pubkey !== pk || gone.has(e.id)) continue
+    const h = tag(e, 'h')
+    if (!h || !seen.has(h) || e.tags.some((t) => t[0] === 'pod')) continue
+    const text = excerpt(e.content)
+    if (!text) continue
+    out.push({ id: e.id, at: e.created_at, groupId: h, verb: e.kind === 9 ? 'posted' : 'replied', title: text, route: `c/${enc(h)}/m/${e.id}` })
+  }
+  // the activity lines: only in groups where they did something of that kind
+  const busy = new Set<string>()
+  for (const e of list) if (e.pubkey === pk && (e.kind === 2100 || e.kind === 2101 || e.kind === 1018 || e.kind === 31925)) { const h = tag(e, 'h'); if (h) busy.add(h); else for (const g of seen.keys()) busy.add(g) }
+  for (const g of busy) {
+    if (!seen.has(g)) continue
+    for (const a of activities(g)) {
+      if (a.who !== pk) continue
+      const route = 'todo' in a.item ? `c/${enc(g)}/todo/${a.item.todo}` : 'event' in a.item ? `ev:${a.item.event}` : `c/${enc(g)}`
+      out.push({ id: a.id, at: a.at, groupId: g, verb: a.verb, title: a.title, to: a.to, route })
+    }
+  }
+  const uniq = new Map<string, PersonAct>()
+  for (const a of out.sort((x, y) => y.at - x.at || (x.id < y.id ? -1 : 1))) if (!uniq.has(a.id)) uniq.set(a.id, a)
+  const res = [...uniq.values()].slice(0, n)
+  actsCache.set(k, res)
+  return res
+}

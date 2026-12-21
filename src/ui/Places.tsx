@@ -42,7 +42,9 @@ import { isBelfryAdmin } from '../core/people'
 import { inOrder } from '../core/order'
 import { Avatar, Btn, Form, fmtTime, go, isOpen, Sheet, back, useRoute, useNow, useWide, WorkRing, XL } from './common'
 import { useCommunityName } from './community'
-import { CalendarIcon, ChevronDownIcon, ChevronRightIcon, DocIcon, GateIcon, HexIcon, HomeIcon, MessageIcon, PeopleIcon, PlusIcon, SearchIcon, TodoIcon, TownIcon, AtIcon, ArchiveIcon, PodShape, ClockIcon, CheckCircleIcon, SunIcon, HashIcon } from './icons'
+import { ReplyIcon, CalendarIcon, ChevronDownIcon, ChevronRightIcon, DocIcon, GateIcon, HexIcon, HomeIcon, MessageIcon, PeopleIcon, PlusIcon, SearchIcon, TodoIcon, TownIcon, AtIcon, ArchiveIcon, PodShape, ClockIcon, CheckCircleIcon, SunIcon, HashIcon } from './icons'
+import { personActs } from '../core/activity'
+import { LatestActRows } from './Activity'
 import { mentions, isNew as isNewMention, preview } from './Mentions'
 import { eventPath, when, NewEventSheet } from './Calendar'
 import { Arms } from './Login'
@@ -921,6 +923,10 @@ export function TodayWidgets() {
             {r.k === 'dm' ? <span className="ri"><MessageIcon /></span> : <span className="ri">{r.k === 'g' ? <PeopleIcon /> : <HashIcon />}</span>}
             <b>{r.k === 'dm' ? convName(r.id) : g?.name || r.id}</b><small className="rs">{r.k === 'dm' ? 'message' : r.k === 'g' ? 'group' : 'channel'}</small>
           </button>) })}
+      </Wg>}
+      {/* Xavier 21 Dec: my last 5 actions (UI-62: never a conversation), each opening its place */}
+      {personActs(me(), 5).length > 0 && <Wg k="latest" icon={<ReplyIcon />} title="Latest activity" sum={String(personActs(me(), 5).length)}>
+        <LatestActRows pk={me()} />
       </Wg>}
     </div>
   )

@@ -383,8 +383,14 @@ function pubOf(id: string): string | undefined {
 
 /** A profile's To-dos card (todo-column/phone-profile): at most 3 rows (working on now first, then on
  *  it, then done lately), then All to-dos with the day's count. Nothing when there are none. */
-export function ProfileTodos({ pk, to }: { pk: string; to: string }) {
+export function ProfileTodos({ pk, to, always = false }: { pk: string; to: string; /** an agent: the section even when empty */ always?: boolean }) {
   const list = personTodos(pk)
+  if (!list.length && always) return (
+    <section className="card profile-todos" aria-labelledby="profile-todos-h">
+      <div className="hint card-title" id="profile-todos-h">To-dos</div>
+      <div className="sm2 la-empty">Nothing on it right now</div>
+    </section>
+  )
   if (!list.length) return null
   const s = sections(list.map((x) => x.t))
   const byId = new Map(list.map((x) => [x.t.id, x]))

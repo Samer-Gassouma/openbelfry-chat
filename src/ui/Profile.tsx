@@ -12,7 +12,6 @@ import { keptGet, keptNow, keptSet, keptThenFresh } from '../core/keep'
 import { BelfryUnreachable, belfryFetch, plainError } from '../core/net'
 import { myRole } from '../core/myrole'
 import { agentGivenName } from '../core/access'
-import { AgentAccess } from './WhoCanRead'
 import { encOn } from '../core/enc/runtime'
 import { BELFRY, NAME, THEME, isOwnDomain, PRIMARY } from '../config'
 import { useCommunityName } from './community'
@@ -33,7 +32,7 @@ import { isLocalOnly, me, setAvatar } from '../core/sync'
 import { Avatar, back, fmtDay, go, openProfile, profileHref, Sheet, Form, Btn } from './common'
 export { openProfile, profileHref }
 import { Markdown } from './markdown'
-import { AgentOwnerCard, useAgentPrompt } from './AgentPrompt'
+import { ProfileActivity } from './Activity'
 import { ProfileTodos } from './TodoColumn'
 import { CheckIcon, ChevronRightIcon, CloseIcon, CopyIcon, MailIcon, MessageIcon, PencilIcon, PinIcon, ShareIcon, TrashIcon } from './icons'
 
@@ -55,6 +54,9 @@ function ProfileBack() {
     ? <button className="icon-btn" aria-label="Close the profile" onClick={() => back(pane)}><CloseIcon /></button>
     : <button className="icon-btn" aria-label="Back" onClick={() => back('c')}>‹</button>
 }
+
+/** The owner's own name ("Xavier", never "You"): the agent's line says whose it is. */
+const ownerName = (pk: string) => realName(pk) || displayName(pk)
 
 export function ProfileView({ id, inGroup, pane }: { id?: string; inGroup?: string; /** beside this conversation (its path) */ pane?: string }) {
   if (pane) return <PaneOf.Provider value={pane}><ProfileView id={id} inGroup={inGroup} /></PaneOf.Provider>
@@ -103,7 +105,6 @@ function ProfileByKey({ id, inGroup }: { id?: string; inGroup?: string }) {
   useEffect(() => { if (pk && isGuest(pk)) void loadGuestTags(pk) }, [pk])
   // my agent (Xavier 16 Dec; boards home/agent-prompt-*): Name and, when this belfry runs it, its Prompt (a hook: before any return)
   const paneOf = useContext(PaneOf)
-  const [promptSt, setPromptSt] = useAgentPrompt(pk && agentOwner(pk) === me() && pk !== me() ? pk : '')
   if (!pk) return <div className="screen"><div className="topbar"><ProfileBack /><h1>Profile</h1></div><div className="empty">This link doesn't point to a person.</div></div>
   const mine = pk === me()
   const p = profiles().get(pk)
@@ -145,13 +146,17 @@ function ProfileByKey({ id, inGroup }: { id?: string; inGroup?: string }) {
         <ProfileBack />
         <h1>{mine ? 'You' : displayName(pk)}</h1>
         {mine && <button className="btn small ghost" onClick={() => setEditing(true)}>Edit</button>}
+        {/* my agent (Xavier 21 Dec): a pencil opens its edit page (name, instructions, private access, remove) */}
+        {myAgent && <button className="icon-btn" aria-label={`Edit ${displayName(pk)}`} title="Edit" onClick={() => go(`u/${nip19.npubEncode(pk)}/edit`)}><PencilIcon /></button>}
       </div>
       <div className="scroll pad profile">
         {/* a contact card (board home/profile, as on iOS): face, name, address, then Message · E-mail · Share */}
         <div className="profile-head card-head">
-          {mine ? <MyFace size={96} /> : <Avatar pubkey={pk} size={96} />}
+          {mine ? <MyFace size={96} /> : owner
+            ? <span className="agent-pair"><Avatar pubkey={pk} size={96} /><span className="agent-owner-face" title={displayName(owner)}><Avatar pubkey={owner} size={40} /></span></span>
+            : <Avatar pubkey={pk} size={96} />}
           <div className="profile-name">{p?.name || displayName(pk)}</div>
-          {guest && !guest.agent
+          {guest && !guest.agent && !owner
             ? <div className="hint profile-address profile-guest">
                 <div>Guest in #{guest.group.name || 'a channel'}{guest.unsaved ? ' (not saved)' : ''}</div>
                 {guest.by && <button type="button" className="invited-by" onClick={() => openProfile(guest.by!)}>invited by {displayName(guest.by)}</button>}
@@ -160,20 +165,24 @@ function ProfileByKey({ id, inGroup }: { id?: string; inGroup?: string }) {
               ? <div className="hint profile-address">{usernameWaiting()}@{address.slice(address.lastIndexOf('@') + 1)}<UsernameMark /></div> // UI-74: the new value in place, with its mark
               : address && <div className="hint profile-address">{address}</div>}
           <div className="profile-badges">
-            {owner && <><span className="chip">agent</span><span className="hint" style={{ fontSize: 13 }}>of <button className="link" onClick={() => openProfile(owner)}>{owner === me() ? 'you' : displayName(owner)}</button></span></>}
-            {guest?.agent && <span className="chip">agent</span>}
-            {guest?.agent && guest.by && <span className="hint" style={{ fontSize: 13 }}>invited by <button className="link" onClick={() => openProfile(guest.by!)}>{displayName(guest.by)}</button></span>}
+            {/* Xavier 21 Dec: "<Owner>'s agent", the owner's name opening their profile */}
+            {owner && <span className="agent-of">{owner === me() && !realName(owner) ? <button className="link" onClick={() => openProfile(owner)}>Your agent</button> : <><button className="link" onClick={() => openProfile(owner)}>{ownerName(owner)}</button>’s agent</>}</span>}
+            {!owner && guest?.agent && <span className="chip">agent</span>}
+            {!owner && guest?.agent && guest.by && <span className="hint" style={{ fontSize: 13 }}>invited by <button className="link" onClick={() => openProfile(guest.by!)}>{displayName(guest.by)}</button></span>}
           </div>
+          {/* an agent's description right under "<Owner>'s agent" (Xavier 21 Dec) */}
+          {owner && about && <Markdown text={about} className="profile-about agent-about" />}
           <div className="profile-acts">
             {/* an agent the belfry runs takes private messages too (docs/belfry-agents.md §13, 17 Dec): members only */}
-            {!mine && !guest && !isGuest(me()) && <button className="profile-act" onClick={() => go('dm/' + encodeURIComponent('n:' + pk))}><span className="bx"><MessageIcon /></span>Message</button>}
+            {!mine && (!guest || !!owner) && !isGuest(me()) && <button className="profile-act" onClick={() => go('dm/' + encodeURIComponent('n:' + pk))}><span className="bx"><MessageIcon /></span>Message</button>}
             {!mine && !guest && address && <a className="profile-act" href={'mailto:' + address}><span className="bx"><MailIcon /></span>E-mail</a>}
             <button className="profile-act" onClick={() => void share()}><span className="bx"><ShareIcon /></span>{shared_ ? 'Copied' : 'Share'}</button>
           </div>
         </div>
-        {myAgent && <AgentOwnerCard pk={pk} st={promptSt} setSt={setPromptSt} />}
         {/* todo-column/phone-profile: at most 3 rows, then All to-dos (its own column; beside a conversation, in the profile's place) */}
-        <ProfileTodos pk={pk} to={(paneOf ? paneOf + '/u/' : 'u/') + nip19.npubEncode(pk) + '/todos'} />
+        <ProfileTodos pk={pk} to={(paneOf ? paneOf + '/u/' : 'u/') + nip19.npubEncode(pk) + '/todos'} always={!!owner} />
+        {/* Xavier 21 Dec: their last 5 actions in the places I see (UI-62), each opening its place */}
+        <ProfileActivity pk={pk} always={!!owner} />
         {/* Tags right under the actions, above Role (board home/profile v68, as iOS); none = no section */}
         {tags.length > 0 && (
           <section className="profile-tags-sec" aria-labelledby="profile-tags-h">
@@ -209,18 +218,17 @@ function ProfileByKey({ id, inGroup }: { id?: string; inGroup?: string }) {
         )}
         {mine && THEME === 'belfry' && !isGuest(me()) && !agentOwner(me()) && !isAgent(me()) && <MyAgentCard />}
         {x?.place && <div className="profile-place"><PinIcon /> {placeLabel(x.place)}</div>}
-        {about ? <Markdown text={about} className="profile-about" /> : mine && <p className="hint">Say a few words about yourself: tap Edit.</p>}
-        {(canOwn || canDrop) && (
+        {owner ? null : about ? <Markdown text={about} className="profile-about" /> : mine && <p className="hint">Say a few words about yourself: tap Edit.</p>}
+        {(canOwn || (canDrop && !myAgent)) && (
           <div className="card">
             {canOwn && <>
               <b>Make it my agent</b>
               <p className="hint" style={{ margin: '4px 0 10px' }}>It is a guest for 30 days now. As your agent it becomes a member and stays for as long as you are one: it reads every open channel and people can message it. Everyone sees it is yours.</p>
               <Btn className="btn" onClick={async () => { setAgentError(''); try { await setMyAgent(pk, true) } catch (e) { setAgentError(plainError(e)) } }}>Make it my agent</Btn>
             </>}
-            {canDrop && <>
+            {canDrop && !myAgent && <>
               <b>{owner === me() ? 'Your agent' : `${displayName(owner!)}'s agent`}</b>
               <p className="hint" style={{ margin: '4px 0 10px' }}>A member for as long as {owner === me() ? 'you are' : `${displayName(owner!)} is`} one. Removing it takes it out of the belfry and every channel.</p>
-              {owner === me() && encOn() && <AgentAccess agent={pk} />}
               {dropping
                 ? <div className="row" style={{ gap: 8 }}>
                     <Btn className="btn danger" onClick={async () => { setAgentError(''); try { await setMyAgent(pk, false); setDropping(false) } catch (e) { setAgentError(plainError(e)) } }}>Remove {displayName(pk)}</Btn>
