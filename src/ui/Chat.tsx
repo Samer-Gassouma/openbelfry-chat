@@ -1015,9 +1015,13 @@ export function Conversation({ id, events = false, readOnly = false, topic, onTo
             }
             if (it.t === 'act') {
               const key = 'act:' + it.root.ev.id
+              // the day line goes above the quote, not between the quote and its reply
+              const prevAt = items[i - 1]?.at, d = new Date(it.last.ev.created_at * 1000)
+              const newDay = !prevAt || new Date(prevAt * 1000).toDateString() !== d.toDateString()
               return <Fragment key={key}>
+                {newDay && <div className="day" role="separator"><span>{fmtDay(d)}</span></div>}
                 <ReplyQuote root={it.root} onOpen={() => openThread(it.root)} open={activeThread === it.root.ev.id} />
-                <Row m={it.last} prevAt={items[i - 1]?.at} groupId={id} name={displayName(it.last.ev.pubkey, ps)}
+                <Row m={it.last} prevAt={newDay ? it.last.ev.created_at : prevAt} groupId={id} name={displayName(it.last.ev.pubkey, ps)}
                   reactions={rx.get(it.last.ev.id) ?? []} onAct={(emoji) => { if (frozen) return; if (reading()) return askToJoin(); setPicking(!!emoji); setActing(it.last) }}
                   topic={topic} onTopic={onTopic} announce={false} active={activeThread === it.root.ev.id} />
               </Fragment>

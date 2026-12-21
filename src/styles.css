@@ -649,7 +649,10 @@ a.chip { text-decoration: none; color: inherit; }
 .composer.compact textarea { font-size: 16px; }
 .reply-quote { display: flex; align-items: center; gap: 6px; width: calc(100% - 24px); margin: 6px 12px 0; padding: 2px 4px 0 22px;
   min-height: 24px; text-align: left; background: none; border: 0; border-radius: 8px; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; }
-.reply-quote:hover, .reply-quote.open { background: var(--surface); }
+.reply-quote:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+/* open thread: the quote and its reply read as one highlighted block (same tint, same bar) */
+.reply-quote.open { width: 100%; margin: 6px 0 0; padding-left: 34px; border-radius: 0;
+  background: color-mix(in srgb, var(--accent) 8%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
 .reply-quote .elbow { width: 22px; height: 12px; margin-top: 10px; flex: none; border-left: 2px solid var(--line); border-top: 2px solid var(--line); border-top-left-radius: 6px; }
 .reply-quote b { font-weight: 600; color: var(--text); flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reply-quote .q { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
