@@ -81,6 +81,8 @@ export interface PersonAct {
   at: number
   groupId: string
   verb: ActVerb | 'posted' | 'replied'
+  /** who did it */
+  who: string
   /** the to-do's, event's or proposal's title, or the start of the message */
   title: string
   to?: string
@@ -92,11 +94,12 @@ const excerpt = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 120)
 let actsKey: Ev[] | undefined
 const actsCache = new Map<string, PersonAct[]>()
 
-/** PK's latest N actions in the groups I'm in (or can read), newest first. */
-export function personActs(pk: string, n = 5): PersonAct[] {
+/** PK's latest N actions in the groups I'm in (or can read), newest first; PK null: everyone's (the
+ *  belfry's own "what everyone is doing", the Home widget, Xavier 21 Dec). */
+export function personActs(pk: string | null, n = 5): PersonAct[] {
   const list = all(me())
   if (list !== actsKey) { actsCache.clear(); actsKey = list }
-  const k = pk + ':' + n
+  const k = (pk ?? '*') + ':' + n
   const hit = actsCache.get(k)
   if (hit) return hit
   const seen = new Map(groups().map((g) => [g.id, g]))
@@ -105,22 +108,22 @@ export function personActs(pk: string, n = 5): PersonAct[] {
   const out: PersonAct[] = []
   const enc = encodeURIComponent
   for (const e of list) {
-    if ((e.kind !== 9 && e.kind !== 1111) || e.pubkey !== pk || gone.has(e.id)) continue
+    if ((e.kind !== 9 && e.kind !== 1111) || (pk !== null && e.pubkey !== pk) || gone.has(e.id)) continue
     const h = tag(e, 'h')
     if (!h || !seen.has(h) || e.tags.some((t) => t[0] === 'pod')) continue
     const text = excerpt(e.content)
     if (!text) continue
-    out.push({ id: e.id, at: e.created_at, groupId: h, verb: e.kind === 9 ? 'posted' : 'replied', title: text, route: `c/${enc(h)}/m/${e.id}` })
+    out.push({ id: e.id, at: e.created_at, groupId: h, who: e.pubkey, verb: e.kind === 9 ? 'posted' : 'replied', title: text, route: `c/${enc(h)}/m/${e.id}` })
   }
   // the activity lines: only in groups where they did something of that kind
   const busy = new Set<string>()
-  for (const e of list) if (e.pubkey === pk && (e.kind === 2100 || e.kind === 2101 || e.kind === 1018 || e.kind === 31925)) { const h = tag(e, 'h'); if (h) busy.add(h); else for (const g of seen.keys()) busy.add(g) }
+  for (const e of list) if ((pk === null || e.pubkey === pk) && (e.kind === 2100 || e.kind === 2101 || e.kind === 1018 || e.kind === 31925)) { const h = tag(e, 'h'); if (h) busy.add(h); else for (const g of seen.keys()) busy.add(g) }
   for (const g of busy) {
     if (!seen.has(g)) continue
     for (const a of activities(g)) {
-      if (a.who !== pk) continue
+      if (pk !== null && a.who !== pk) continue
       const route = 'todo' in a.item ? `c/${enc(g)}/todo/${a.item.todo}` : 'event' in a.item ? `ev:${a.item.event}` : `c/${enc(g)}`
-      out.push({ id: a.id, at: a.at, groupId: g, verb: a.verb, title: a.title, to: a.to, route })
+      out.push({ id: a.id, at: a.at, groupId: g, who: a.who, verb: a.verb, title: a.title, to: a.to, route })
     }
   }
   const uniq = new Map<string, PersonAct>()

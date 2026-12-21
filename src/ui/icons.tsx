@@ -108,6 +108,8 @@ export const ScanIcon = () => <Svg><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 
 export const PersonPlusIcon = () => <Svg><circle cx="10" cy="8" r="4" /><path d="M3 21a7 7 0 0 1 14 0M19 8v6M16 11h6" /></Svg>
 export const PersonMinusIcon = () => <Svg><circle cx="10" cy="8" r="4" /><path d="M3 21a7 7 0 0 1 14 0M16 11h6" /></Svg>
 export const ShareIcon = () => <Svg><path d="M12 3v12M7 8l5-5 5 5M5 13v7h14v-7" /></Svg>
+/** a pulse line: what is going on (Latest activity) */
+export const ActivityIcon = () => <Svg><path d="M3 12h4l3-8 4 16 3-8h4" /></Svg>
 export const MessageIcon = () => <Svg><path d="M4 5h16v11H9l-5 4z" /></Svg>
 // the bottom bar (Home · Calendar · Create · Groups · Town)
 export const HomeIcon = () => <Svg><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z" /></Svg>

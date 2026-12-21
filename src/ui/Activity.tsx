@@ -14,7 +14,7 @@ import { calendar, displayName, eventLink, group, proposals, reactions, tasklist
 import { me } from '../core/sync'
 import { Avatar, fmtTime, go } from './common'
 import { EmojiSheet, ReactionChips, type Chip } from './Reactions'
-import { ChevronRightIcon, MessageIcon, ReplyIcon, SmilePlusIcon } from './icons'
+import { CalendarIcon, CheckCircleIcon, ChevronRightIcon, MessageIcon, ReplyIcon, SmilePlusIcon } from './icons'
 
 const first = (pk: string) => { const n = displayName(pk); return n.endsWith('’s agent') || n.endsWith("'s agent") ? n : n.split(' ')[0] }
 const chipsOf = (rx: Reaction[]): Chip[] => rx.map((r) => ({ emoji: r.emoji, who: r.at, mine: !!r.mine }))
@@ -140,25 +140,36 @@ export function openPersonAct(a: PersonAct) {
   if (a.route.startsWith('ev:')) { const c = a.route.slice(3); const ev = calendar().find((e) => e.coord === c); if (ev) go('events/' + encodeURIComponent(eventLink(ev))); return }
   go(a.route)
 }
-/** The words of one action, without the name: "wrote: <i>…</i>", "made a to-do: <i>…</i>". */
-function personActWords(a: PersonAct): React.ReactNode {
-  if (a.verb === 'posted' || a.verb === 'replied') return <>{a.verb === 'posted' ? 'wrote: ' : 'replied in a thread: '}<i>{a.title}</i></>
-  const to = a.verb === 'gave' ? (a.to === me() ? 'you' : first(a.to ?? '')) : undefined
-  const [x, y] = lineParts(a.verb, to)
-  return <>{x}<i>{a.title}</i>{y}</>
+/** One action as a pointer (Xavier 21 Dec, "like a notification center"): "<name> replied" over "thread in #x";
+ *  what it says stays out (a hover shows it); the kind of thing and its place go underneath. */
+const pointer = (a: PersonAct): string => {
+  switch (a.verb) {
+    case 'posted': return 'posted'
+    case 'replied': return 'replied'
+    case 'made': return 'added'
+    case 'took': return 'took'
+    case 'gave': return `assigned ${a.to === me() ? 'you' : first(a.to ?? '')}`
+    case 'done': return 'completed'
+    case 'going': return 'is going'
+    case 'maybe': return 'might go'
+    case 'voted': return 'voted'
+  }
 }
+const kindWord = (a: PersonAct) => (a.verb === 'posted' ? 'message' : a.verb === 'replied' ? 'thread' : a.verb === 'going' || a.verb === 'maybe' ? 'event' : a.verb === 'voted' ? 'proposal' : 'to-do')
 const actIcon = (a: PersonAct) => a.verb === 'posted' ? <MessageIcon /> : a.verb === 'replied' ? <ReplyIcon />
-  : a.verb === 'going' || a.verb === 'maybe' ? <span aria-hidden="true">📅</span> : a.verb === 'voted' ? <span aria-hidden="true">🗳</span>
+  : a.verb === 'going' || a.verb === 'maybe' ? <CalendarIcon /> : a.verb === 'voted' ? <CheckCircleIcon />
   : <TodoStateIcon state={a.verb === 'done' ? 'done' : 'open'} />
 
-/** PK's latest actions as rows (the Home widget and the profile section share them). */
-export function LatestActRows({ pk, n = 5, empty }: { pk: string; n?: number; empty?: string }) {
+/** Latest actions as rows: the face of who did it, "<name> <what>", then the kind's icon, "<kind> in
+ *  <place> · <when>". PK: one person's (a profile), null: everyone's (the Home widget). */
+export function LatestActRows({ pk, n = 5, empty }: { pk: string | null; n?: number; empty?: string }) {
   const list = personActs(pk, n)
   if (!list.length) return empty ? <div className="sm2 la-empty">{empty}</div> : null
   return <>{list.map((a) => (
-    <button key={a.id} type="button" className="la-row" onClick={() => openPersonAct(a)}>
-      <span className="la-ico" aria-hidden="true">{actIcon(a)}</span>
-      <span className="t"><span className="la-w">{personActWords(a)}</span><small>{placeName(a.groupId)} · {whenWords(a.at)}</small></span>
+    <button key={a.id} type="button" className="la-row" onClick={() => openPersonAct(a)} title={a.title}>
+      <Avatar pubkey={a.who} size={28} />
+      <span className="t"><span className="la-w"><b>{a.who === me() ? 'You' : first(a.who)}</b> {pointer(a)}</span>
+        <small><span className="la-k" aria-hidden="true">{actIcon(a)}</span>{kindWord(a)} in {placeName(a.groupId)} · {whenWords(a.at)}</small></span>
     </button>))}</>
 }
 

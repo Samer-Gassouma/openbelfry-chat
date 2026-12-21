@@ -42,7 +42,7 @@ import { isBelfryAdmin } from '../core/people'
 import { inOrder } from '../core/order'
 import { Avatar, Btn, Form, fmtTime, go, isOpen, Sheet, back, useRoute, useNow, useWide, WorkRing, XL } from './common'
 import { useCommunityName } from './community'
-import { ReplyIcon, CalendarIcon, ChevronDownIcon, ChevronRightIcon, DocIcon, GateIcon, HexIcon, HomeIcon, MessageIcon, PeopleIcon, PlusIcon, SearchIcon, TodoIcon, TownIcon, AtIcon, ArchiveIcon, PodShape, ClockIcon, CheckCircleIcon, SunIcon, HashIcon } from './icons'
+import { ActivityIcon, CalendarIcon, ChevronDownIcon, ChevronRightIcon, DocIcon, GateIcon, HexIcon, HomeIcon, MessageIcon, PeopleIcon, PlusIcon, SearchIcon, TodoIcon, TownIcon, AtIcon, ArchiveIcon, PodShape, ClockIcon, CheckCircleIcon, SunIcon, HashIcon } from './icons'
 import { personActs } from '../core/activity'
 import { LatestActRows } from './Activity'
 import { mentions, isNew as isNewMention, preview } from './Mentions'
@@ -815,11 +815,6 @@ const dayHead = (d = new Date()) => 'Today · ' + d.toLocaleDateString([], { wee
  *  channel or group I added one in, else the town's channel; "in #x" under the field changes it. */
 const TODO_WHERE = 'belfry-todo-where'
 const todoPlaces = () => inOrder(groups().filter((g) => !g.isEvent && !g.archived && !NOT_CHANNELS.has(g.id) && (g.members.has(me()) || g.admins.has(me()) || isTownChannel(g.id))))
-function todoWhere(): string {
-  const saved = (() => { try { return localStorage.getItem(TODO_WHERE) ?? '' } catch { return '' } })()
-  const ok = todoPlaces()
-  return ok.some((g) => g.id === saved) ? saved : ok.find((g) => g.id === 'general')?.id ?? ok[0]?.id ?? ''
-}
 /** "Just me" in the picker (CH-102): a personal to-do, the default; the remembered channel comes next. */
 const JUST_ME = ':me'
 /** Add a to-do, mine: sent at once; claimed once it is published (a queued one has no id yet). */
@@ -834,21 +829,40 @@ async function addMyTodo(groupId: string, title: string) {
   }
 }
 
-function TodoAdd({ onDone }: { onDone: () => void }) {
+/** Xavier 21 Dec: a to-do from Today goes, by default, to the channel or group open beside it, else
+ *  the town's channel (Townsquare); a visible picker changes it: the places I was last active in,
+ *  "Just me" (Notes to myself), then every other place I can add to. */
+function myLastIn(): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const e of all(me())) {
+    if (e.pubkey !== me()) continue
+    const h = e.tags.find((t) => t[0] === 'h')?.[1]
+    if (h && (out.get(h) ?? 0) < e.created_at) out.set(h, e.created_at)
+  }
+  return out
+}
+function TodoAdd({ onDone, here }: { onDone: () => void; /** the channel or group open beside Today */ here?: string }) {
   const [title, setTitle] = useState('')
-  const [where, setWhere] = useState(JUST_ME)
-  const last = todoWhere()
-  const places = todoPlaces().sort((a, b) => (a.id === last ? -1 : b.id === last ? 1 : 0))
-  const g = where === JUST_ME ? undefined : group(where)
-  const pick = <select value={where} onChange={(e) => setWhere(e.target.value)} aria-label="Where the to-do goes"><option value={JUST_ME}>Just me</option>{places.map((x) => <option key={x.id} value={x.id}>{x.name || x.id}</option>)}</select>
+  const all_ = todoPlaces()
+  const start = (here && all_.some((g) => g.id === here) ? here : undefined) ?? all_.find((g) => g.id === 'general')?.id ?? all_.find((g) => isTownChannel(g.id))?.id ?? JUST_ME
+  const [where, setWhere] = useState(start)
+  useEffect(() => { setWhere(start) }, [start]) // another place opened beside Today: it becomes the default
+  const last = myLastIn()
+  const recent = all_.filter((g) => last.has(g.id) || g.id === start).sort((a, b) => (a.id === start ? -1 : b.id === start ? 1 : (last.get(b.id) ?? 0) - (last.get(a.id) ?? 0))).slice(0, 6)
+  const rest = all_.filter((g) => !recent.includes(g))
+  const label = (g: (typeof all_)[number]) => (isTownChannel(g.id) || !(g.isPod || g.closed) ? '#' : '') + (g.name || g.id)
   return (
     <form className="wd-add" onSubmit={(e) => { e.preventDefault(); const t = title.trim(); if (!t || todoOver(t) || !where) return; if (where === JUST_ME) void sendPersonalTodo(2100, [], t); else void addMyTodo(where, t); setTitle('') }}>
       <span className="tdin"><i aria-hidden="true" /><input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="A new to-do" aria-label="A new to-do"
         onKeyDown={(e) => { if (e.key === 'Escape') onDone() }} onBlur={(e) => { if (!title.trim() && !e.currentTarget.form?.contains(e.relatedTarget as Node)) onDone() }} /></span>
-      {where === JUST_ME
-        ? <p className="tdh">Enter adds it for <label className="wd-where">Just me{pick}</label>. Only you see it.</p>
-        : <p className="tdh">Enter adds it, yours, in{' '}
-          <label className="wd-where">{g ? (isTownChannel(g.id) || !(g.isPod || g.closed) ? '#' : '') + (g.name || g.id) : '…'}{pick}</label>. Open it to assign it.</p>}
+      <p className="tdh">
+        <select className="wd-pick" value={where} onChange={(e) => setWhere(e.target.value)} aria-label="Where the to-do goes">
+          {recent.length > 0 && <optgroup label="Recent">{recent.map((g) => <option key={g.id} value={g.id}>{label(g)}</option>)}</optgroup>}
+          <option value={JUST_ME}>Just me</option>
+          {rest.length > 0 && <optgroup label="All channels and groups">{rest.map((g) => <option key={g.id} value={g.id}>{label(g)}</option>)}</optgroup>}
+        </select>
+        <span className="wd-say">{where === JUST_ME ? 'Only you see it.' : 'Yours; open it to assign it.'}</span>
+      </p>
     </form>
   )
 }
@@ -904,7 +918,7 @@ export function TodayWidgets() {
         </button>))}</Wg>}
       <Wg k="todos" icon={<TodoIcon />} title={todos.length ? `To-dos for you · ${todos.length}` : 'To-dos for you'}
         add={<button type="button" className={'add' + (adding ? ' on' : '')} aria-label="Add a to-do" aria-pressed={adding} onClick={() => setAdding((x) => !x)}><PlusIcon /></button>}>
-        {adding && <TodoAdd onDone={() => setAdding(false)} />}
+        {adding && <TodoAdd onDone={() => setAdding(false)} here={route[0] === 'c' && route[1] ? decodeURIComponent(route[1]) : undefined} />}
         {todos.slice(0, 5).map((t) => { const to = todoPath(t); return (
           <button key={t.id} className={'td' + (here === to && t.g ? ' sel' : '')} onClick={() => go(to)}><i aria-hidden="true" /><span>{t.title}</span><small className="tdw">{todoPlace(t)}</small></button>) })}
         {!todos.length && !adding && <div className="sm2">Nothing on you</div>}
@@ -924,9 +938,9 @@ export function TodayWidgets() {
             <b>{r.k === 'dm' ? convName(r.id) : g?.name || r.id}</b><small className="rs">{r.k === 'dm' ? 'message' : r.k === 'g' ? 'group' : 'channel'}</small>
           </button>) })}
       </Wg>}
-      {/* Xavier 21 Dec: my last 5 actions (UI-62: never a conversation), each opening its place */}
-      {personActs(me(), 5).length > 0 && <Wg k="latest" icon={<ReplyIcon />} title="Latest activity" sum={String(personActs(me(), 5).length)}>
-        <LatestActRows pk={me()} />
+      {/* Xavier 21 Dec: what everyone is doing, the last 5 (UI-62: never a conversation, never a place I can't read), each opening its place */}
+      {personActs(null, 5).length > 0 && <Wg k="latest" icon={<ActivityIcon />} title="Latest activity" sum={String(personActs(null, 5).length)}>
+        <LatestActRows pk={null} />
       </Wg>}
     </div>
   )
