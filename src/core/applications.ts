@@ -117,17 +117,24 @@ export const NEW_QUESTION = 'New question from the hosts'
  *  with ["a", the form] a host's app posts in every thread, §11): the questions that were new for this
  *  thread's person then (the form's questions their newest answers before the line don't have; every
  *  question when they hadn't answered), whether they answered since, and whether I am that person. */
+function ticketForThread(thread: string): string | undefined {
+  for (const v of demoRecords.values()) if (v.thread === thread) return v.ticket
+  for (const v of records.values()) { if (v.r?.thread === thread) return v.r.ticket }
+  for (const v of lists.values()) { const r = v.l?.applications.find((x) => x.thread === thread) ?? v.l?.holders.find((x) => x.thread === thread); if (r?.ticket) return r.ticket }
+  return undefined
+}
 export function newQuestionCard(ev: { kind: number; created_at: number; tags: string[][] }, thread: string): { questions: string[]; answered: boolean; mine: boolean } | null {
   if (ev.kind !== 9 || !THREAD.test(thread)) return null
   const coord = ev.tags.find((t) => t[0] === 'a' && typeof t[1] === 'string' && t[1].startsWith(FORM + ':'))?.[1]
   if (!coord) return null
   const d = coord.split(':').slice(2).join(':')
   const e = calendar().find((x) => x.d === d)
+  const ticket = ticketForThread(thread)
   const form = e ? eventForm(e) : null
   const sent = all(me()).filter((x) => x.kind === 1069 && x.tags.some((t) => t[0] === 'h' && t[1] === thread)).sort((x, y) => y.created_at - x.created_at)
   const before = sent.find((x) => x.created_at <= ev.created_at), after = sent.find((x) => x.created_at > ev.created_at)
   const had = new Set((before?.tags ?? []).filter((t) => t[0] === 'response' && (t[2] ?? '').trim()).map((t) => t[1]))
-  const questions = (form?.fields ?? []).filter((f) => !had.has(f.id)).map((f) => f.label)
+  const questions = (form?.fields ?? []).filter((f) => !had.has(f.id) && (!f.tickets || !ticket || f.tickets.includes(ticket))).map((f) => f.label)
   const k = me()
   return { questions, answered: !!after, mine: !!e && e.creator !== k && !e.hosts.has(k) }
 }

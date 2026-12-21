@@ -22,6 +22,7 @@ export interface Field {
   tickets?: string[]
 }
 export interface Form { id: string; author: string; d: string; coord: string; at: number; fields: Field[] }
+export const fieldsForTicket = (form: Form, ticket: string): Form => ({ ...form, fields: form.fields.filter((f) => !f.tickets || f.tickets.includes(ticket)) })
 
 interface Ev { id: string; pubkey: string; kind: number; created_at: number; tags: string[][]; content: string }
 const isEv = (e: unknown): e is Ev => !!e && typeof e === 'object' && typeof (e as Ev).id === 'string' && typeof (e as Ev).pubkey === 'string' &&
