@@ -15,7 +15,7 @@ import { isMail, mailAddress, convName, peers, type Conv } from '../core/dm'
 import { Avatar, Btn, Sheet, up } from './common'
 import { DoubleLock } from './Sealed'
 import { MailIcon } from './icons'
-import { AgentDeviceRow, DeviceRow } from './DeviceRow'
+import { AgentDeviceRow, DeviceRow, deviceName, duplicateTitles } from './DeviceRow'
 
 const encConv = (c: Conv) => encodeURIComponent(c)
 const devicesWord = (n: number) => (n === 1 ? '1 device' : `${n} devices`)
@@ -26,10 +26,13 @@ function MyDevices({ rows, setRemoving }: { rows: SessionRow[] | null; setRemovi
   const here = encDevice()
   const byKey = new Map((rows ?? []).filter((r) => r.client_pubkey).map((r) => [r.client_pubkey!, r]))
   const list = (mine?.devices ?? []).slice().sort((a, b) => (a === here ? -1 : b === here ? 1 : (mine?.since?.get(b) ?? 0) - (mine?.since?.get(a) ?? 0)))
+  const loading = rows === null
+  const titleOf = (k: string) => (loading ? k : deviceName(byKey.get(k)))
+  const repeated = loading ? new Set<string>() : duplicateTitles(list.map(titleOf))
   return <>
     {list.map((k) => {
       const r = byKey.get(k)
-      return <DeviceRow key={k} row={r} loading={rows === null} here={k === here} onRemove={(name) => setRemoving({ kind: 'device', key: k, name, bunker: (r as { bunker_pubkey?: string } | undefined)?.bunker_pubkey })} />
+      return <DeviceRow key={k} row={r} id={k} suffix={repeated.has(titleOf(k))} loading={loading} here={k === here} onRemove={(name) => setRemoving({ kind: 'device', key: k, name, bunker: (r as { bunker_pubkey?: string } | undefined)?.bunker_pubkey })} />
     })}
     {(mine?.readers ?? []).map((k) => <AgentDeviceRow key={k} name={displayName(k)} since={mine?.since?.get(k)} onRemove={() => setRemoving({ kind: 'agent', key: k, name: displayName(k) })} />)}
     {!mine && <div className="home-row"><span className="t"><small>This device isn’t set up for encrypted messages yet.</small></span></div>}

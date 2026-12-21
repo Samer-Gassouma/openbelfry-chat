@@ -46,7 +46,7 @@ import { channelNewest, channelUnread, threadNewest, threadUnread, useVisible } 
 import { BELFRY, NAME, THEME, PRIMARY, OWN, ownOrigin } from '../config'
 
 /** The groups relay is connected: a send that is retried says so, not "waiting for connection". */
-import { ArchiveIcon, AtIcon, BellIcon, MicIcon, CalendarIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, DocIcon, HexIcon, ImageIcon, MegaphoneIcon, CopyIcon, GearIcon, GlobeIcon, LinkIcon, MailIcon, MenuIcon, MoreIcon, PencilIcon, PeopleIcon, PushPinIcon, PodShape, TodoIcon, InboxIcon, ReplyIcon, SearchIcon, SmilePlusIcon, ThreadIcon, TrashIcon, PlusIcon } from './icons'
+import { ArchiveIcon, AtIcon, BellIcon, MicIcon, CalendarIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, DocIcon, HexIcon, ImageIcon, MegaphoneIcon, CopyIcon, GearIcon, GlobeIcon, LinkIcon, MailIcon, MenuIcon, MoreIcon, PencilIcon, PeopleIcon, PushPinIcon, PodShape, TodoIcon, InboxIcon, ReplyIcon, SearchIcon, SmilePlusIcon, ThreadIcon, TrashIcon, PlusIcon, ShieldIcon } from './icons'
 import { closeDrawer, toggleDrawer } from './drawer'
 import { ChannelHeader } from './ChannelHeader'
 import { encOn, isPrivateGroup, messageIdFor } from '../core/enc/runtime'
@@ -231,6 +231,10 @@ function TownList({ current, side = false, section, drawer = false, top, fold }:
             <span className="t"><b>Archived</b></span>
           </button>
         )}
+        <button className={'chan' + (section === 'guardrails' ? ' on' : '')} onClick={() => closeDrawer('guardrails')}>
+          <span className="hash"><ShieldIcon /></span>
+          <span className="t"><b>Guardrails</b></span>
+        </button>
       </div>
       {side && <SideUser />}
       {creating && <NewChannel category={creating} onClose={() => setCreating(null)} />}
@@ -344,6 +348,10 @@ function OldChannelList({ current, side = false, section, drawer = false }: List
             <span className="t"><b>Archived</b><small>{archivedGroups().length === 1 ? '1 channel or group, read only' : `${archivedGroups().length} channels and groups, read only`}</small></span>
           </button>
         )}
+        <button className={'chan' + (section === 'guardrails' ? ' on' : '')} onClick={() => closeDrawer('guardrails')}>
+          <span className="hash"><ShieldIcon /></span>
+          <span className="t"><b>Guardrails</b></span>
+        </button>
       </div>
       {side && <SideUser />}
       {creating && <NewChannel onClose={() => setCreating(false)} />}

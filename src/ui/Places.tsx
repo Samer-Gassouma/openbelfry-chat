@@ -42,7 +42,7 @@ import { isBelfryAdmin } from '../core/people'
 import { inOrder } from '../core/order'
 import { Avatar, Btn, Form, fmtTime, go, isOpen, Sheet, back, useRoute, useNow, useWide, WorkRing, XL } from './common'
 import { useCommunityName } from './community'
-import { CalendarIcon, ChevronDownIcon, ChevronRightIcon, DocIcon, GateIcon, HexIcon, HomeIcon, MessageIcon, PeopleIcon, PlusIcon, SearchIcon, TodoIcon, TownIcon, AtIcon, ArchiveIcon, PodShape, ClockIcon, CheckCircleIcon, SunIcon, HashIcon } from './icons'
+import { CalendarIcon, ChevronDownIcon, ChevronRightIcon, DocIcon, GateIcon, HexIcon, HomeIcon, MessageIcon, PeopleIcon, PlusIcon, SearchIcon, TodoIcon, TownIcon, AtIcon, ArchiveIcon, PodShape, ClockIcon, CheckCircleIcon, SunIcon, HashIcon, ShieldIcon } from './icons'
 import { mentions, isNew as isNewMention, preview } from './Mentions'
 import { eventPath, when, NewEventSheet } from './Calendar'
 import { Arms } from './Login'
@@ -173,6 +173,9 @@ export function SidePlaces({ place }: { place?: Place }) {
       <button className={'chan side-place' + (route[0] === 'mentions' ? ' on' : '')} onClick={() => go('mentions')}>
         <span className="hash"><AtIcon /></span><span className="t"><b>Mentions</b></span>
         {mentionsNew() ? <span className="badge lime">{mentionsNew()}</span> : null}
+      </button>
+      <button className={'chan side-place' + (route[0] === 'guardrails' ? ' on' : '')} onClick={() => go('guardrails')}>
+        <span className="hash"><ShieldIcon /></span><span className="t"><b>Guardrails</b></span>
       </button>
       {/* Create is the + at the top of the list (TownList's header) */}
     </div>

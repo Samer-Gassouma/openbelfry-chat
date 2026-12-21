@@ -5,7 +5,7 @@ import { MailPasswordsSection } from './MailClient'
 import { plainError } from '../core/net'
 import { devicesOf, encConvHere, encOn, encOnlyDevice } from '../core/enc/runtime'
 import { EncDevicesScreen, WhoCanRead } from './WhoCanRead'
-import { DeviceRow, deviceName } from './DeviceRow'
+import { DeviceRow, deviceName, duplicateTitles } from './DeviceRow'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { convName, isMail, mailAddress, peers, type Conv } from '../core/dm'
 import { displayName, realName } from '../core/model'
@@ -165,6 +165,8 @@ export function MyDeviceRows({ list }: { list: MyDevice[] }) {
   const [read, setRead] = useState(!!sessionsShown())
   useEffect(() => { void loadKeptSessions().then((k) => { if (k) { setRead(true); touch() } }); void mySessions(60e3).finally(() => { setRead(true); touch() }) }, [])
   const auto = new Map(addedNotices().map((n) => [n.id, n]))
+  const titleOf = (d: MyDevice) => (read ? deviceName(rowOf(d)) : d.id)
+  const repeated = read ? duplicateTitles(list.map(titleOf)) : new Set<string>()
   const [asked, setAsked] = useState<MyDevice | null>(null)
   const [removing, setRemoving] = useState('')
   const [error, setError] = useState('')
@@ -174,7 +176,7 @@ export function MyDeviceRows({ list }: { list: MyDevice[] }) {
   }
   return <>
     {list.map((d) => (
-      <DeviceRow key={d.id} row={rowOf(d)} loading={!read} here={!!d.here}
+      <DeviceRow key={d.id} row={rowOf(d)} id={d.id} suffix={read && repeated.has(titleOf(d))} loading={!read} here={!!d.here}
         extra={removing === d.id ? <span className="seal-removing"><Spin /> Removing…</span> : auto.has(d.id) ? <AutoLine n={auto.get(d.id)!} /> : undefined}
         onRemove={canRemoveDevices() && !removing ? () => setAsked(d) : undefined} />
     ))}

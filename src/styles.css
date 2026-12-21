@@ -1998,6 +1998,7 @@ div.seal-line { cursor: default; }
 .seal-pp { display: flex; align-items: center; gap: 10px; margin: 18px 16px 6px; font-size: 15px; font-weight: 600; }
 .seal-you { font-weight: 400; color: var(--muted); }
 .seal-here { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 10px; background: var(--seal-blue-bg); color: var(--seal-blue); font-size: 12px; font-weight: 600; margin-left: 6px; vertical-align: 1px; }
+.seal-dev-id { color: var(--muted); font-size: 12px; font-weight: 500; margin-left: 5px; vertical-align: 1px; font-variant-numeric: tabular-nums; }
 .seal-dev .row-ico { color: var(--text); }
 .seal-count { font-size: 15px; color: var(--muted); white-space: nowrap; }
 .seal-me { background: none; border: 0; color: inherit; cursor: pointer; font: inherit; }
@@ -3393,3 +3394,6 @@ html:not(:has(.screen.login)), html:not(:has(.screen.login)) body { overflow: hi
 .code-help-open svg { width: 16px; height: 16px; }
 /* UI-77: the reason a form's button is off, in a line that keeps its height */
 .btn-why { min-height: 20px; margin: 0 0 -4px; font-size: 14px; text-align: center; }
+
+/* Public Guardrail documentation */
+.gd-body{max-width:980px;margin:auto;padding:20px;line-height:1.55}.gd-body section{scroll-margin-top:24px;padding:22px 0;border-bottom:1px solid var(--line,#ddd)}.gd-toc,.gd-tabs{display:flex;flex-wrap:wrap;gap:8px}.gd-toc button,.gd-tabs button,.gd-command button{padding:8px 12px;border:1px solid var(--line,#ddd);border-radius:8px;background:var(--card,#fff);color:inherit}.gd-tabs .active{background:var(--accent,#444);color:white}.gd-flow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.gd-node{position:relative;padding:14px;border:1px solid var(--line,#ddd);border-radius:10px;flex:1;min-width:145px}.gd-node span{position:absolute;right:-12px}.gd-body video{display:block;width:100%;max-width:760px;margin:12px 0 24px;border-radius:12px}.gd-table{overflow:auto}.gd-table table{border-collapse:collapse;min-width:650px}.gd-table td,.gd-table th{border:1px solid var(--line,#ddd);padding:10px;text-align:left;vertical-align:top}.gd-command{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px;border-bottom:1px solid var(--line,#ddd)}.gd-command code{overflow-wrap:anywhere}@media(max-width:600px){.gd-body{padding:14px}.gd-flow{display:grid;grid-template-columns:1fr}.gd-node span{display:none}}

@@ -23,6 +23,8 @@ following; guest links (`/join/<token>`); member profiles with tags, a city and 
   against `python3 -m http.server 4391` in `dist/`.
 - The server side is in [BELFRY-API.md](BELFRY-API.md). The native apps' `SPEC.md`
   (belfry-ios, belfry-android) are derived from this code.
+- Developer setup, the guardrails/local-guardd architecture, tests, and commit rules:
+  [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## How it works
 - `src/core/` has no UI code: `auth` (sign-in, guest join, the signer: NIP-46 bunker or a local

@@ -92,6 +92,8 @@ const ProfileView = lazyOf(() => import('./Profile'), 'ProfileView')
 const SearchView = lazyOf(() => import('./Search'), 'SearchView')
 const SettingsScreen = lazyOf(() => import('./Settings'), 'SettingsScreen')
 const SignInMethods = lazyOf(() => import('./SignInMethods'), 'SignInMethods')
+const GuardrailsScreen = lazyOf(() => import('./Guardrails'), 'Guardrails')
+const GuardrailDocs = lazyOf(() => import('./GuardrailDocs'), 'GuardrailDocs')
 
 const CHANNEL_PAGES = new Set(['pinned', 'proposals', 'todos', 'photos', 'files', 'groups', 'topics', 'members', 'notifications', 'settings', 'log', 'unverified'])
 const eventPath = (e: { d: string; slug?: string }) => 'events/' + encodeURIComponent(e.slug || e.d)
@@ -123,6 +125,7 @@ function RemovedScreen({ r }: { r: { at: number; by?: string } }) {
 
 export function App() {
   const [phase, setPhase] = useState<Phase>({ p: 'loading' })
+  const appRoute = useRoute()
   // another of my devices removed this one (§16.6): its data goes at once, then one screen
   const [removedHere, setRemovedHere] = useState(removedNow())
   useEffect(() => onRemoved(() => void (async () => {
@@ -239,6 +242,11 @@ export function App() {
       onApply={() => { setPendingEvent(eventLinkFromUrl()); startAt('apply'); setSignInFirst(true) }}
       onJoined={async (s) => { await wipe(); await enter(s) }}
       onDemo={(name) => void enter(demoSession(`${name.toLowerCase().replace(/[^a-z0-9]+/g, '.') || 'guest'}@example.org`))} /></Suspense>
+  // #/guardrails/sync opened while logged out: the sync view itself says to log in first
+  // (no separate guardrail password, and the existing OpenBelfry sign-in is the only way in)
+  if (phase.p === 'out' && appRoute[0] === 'guardrails' && (appRoute[1] ?? '').split('?')[0] === 'sync')
+    return <Suspense fallback={<div className="screen" />}><GuardrailsScreen sub="sync" /></Suspense>
+  if (appRoute[0] === 'guardrails' && (appRoute[1] ?? '').split('?')[0] === 'docs') return <Suspense fallback={<div className="screen" />}><GuardrailDocs /></Suspense>
   if (phase.p === 'out') return <WelcomeScreen invited={!!pendingInvite()} backend={backend} error={phase.error} onDemo={(email) => enter(demoSession(email))} onIn={directIn} />
   return <>{veil}<Village key={phase.s.bunkerUrl ?? phase.s.email} session={phase.s} onSignOut={signOut} onSignIn={signInInstead} /></>
 }
@@ -515,6 +523,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
   else if (section === 'members') view = <MembersDirectory />
   else if (section === 'admin') view = <Admin sub={a} id={b} />
   else if (section === 'search') view = <SearchView channel={a} />
+  else if (section === 'guardrails') view = <GuardrailsScreen sub={a} />
   else if (section === 'u' && a && b === 'prompt') view = <AgentPromptScreen key={a} id={a} />
   else if (section === 'u' && a && b === 'todos') view = <PersonTodosColumn key={a} id={a} backTo={'u/' + a} />
   else if (section === 'u') view = <ProfileView key={a + (b === 'in' ? c : '')} id={a} inGroup={b === 'in' ? c : undefined} />
@@ -730,6 +739,13 @@ function Me({ session, onSignOut }: { session: Session; onSignOut: () => void | 
           </div>
           <span className="hint" aria-hidden="true">›</span>
         </button>}
+        <button className="card row" style={{ width: '100%', textAlign: 'left', justifyContent: 'space-between' }} onClick={() => go('guardrails/docs')}>
+          <div>
+            <div style={{ fontWeight: 600 }}>Guardrail Docs</div>
+            <div className="hint" style={{ fontSize: 14 }}>How OpenBelfry protects AI agent access</div>
+          </div>
+          <span className="hint" aria-hidden="true">›</span>
+        </button>
         {/* board home/mail-client-account: members only, where the belfry offers mail clients (belfry.json "imap") */}
         {mailClientsOn() && !guestInfo() && !isGuest(me()) && !agentOwner(me()) && !isAgent(me()) && <button className="card row me-mail" style={{ width: '100%', textAlign: 'left', justifyContent: 'space-between' }} onClick={() => go('me/mail')}>
           <div>
