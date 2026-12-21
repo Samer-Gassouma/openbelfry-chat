@@ -10,7 +10,8 @@
 import { plainError } from '../core/net'
 import { CodeHelp } from './CodeHelp'
 import { useEffect, useRef, useState } from 'react'
-import { BELFRY, NAME } from '../config'
+import { BELFRY, NAME, OWN } from '../config'
+import { LOGIN_USER } from '../core/accounts'
 import { startSignIn } from '../core/auth'
 import { loadRemoteCharter, type RemoteAgreement } from '../core/charter'
 import { applyComment, type ApplyComment, type ApplyThread } from '../core/direct'
@@ -178,6 +179,10 @@ export function StartScreen({ onIn, invited, error: given }: { onIn: (r: SignedI
     return () => removeEventListener('hashchange', on)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const emailOk = /^\S+@\S+\.\S+$/.test(email.trim())
+  // Log in also takes a bare username (Xavier 2026-12-21): it stands for <username>@<this belfry's
+  // domain>, which /login/start already maps to that member's own e-mail address (applyverified.py)
+  const bareUser = LOGIN_USER.test(email.trim().toLowerCase())
+  const loginAddr = () => bareUser ? `${email.trim().toLowerCase()}@${BELFRY.domain}` : email.trim()
   const codeStep = async (c: string, from: 'login' | 'apply') => {
     if (busy) return
     setBusy(true); setError(''); setNote('')
@@ -199,6 +204,8 @@ export function StartScreen({ onIn, invited, error: given }: { onIn: (r: SignedI
     } catch (e) { fail(e) }
   }
 
+  /** <someone>@<this belfry's domain>: the server mails the code to that member's own address, not this one */
+  const ownAddr = (a: string) => { const d = a.split('@')[1]?.toLowerCase(); return !!d && (d === BELFRY.domain.toLowerCase() || OWN.includes(d)) }
   const head = <><Logo /><h2>{community}</h2></>
   const err = (error || given) ? <div className="error" role="alert">{error || given}</div> : null
 
@@ -225,9 +232,9 @@ export function StartScreen({ onIn, invited, error: given }: { onIn: (r: SignedI
         {head}
         <Form className="join-sheet start-form" enterAnywhere onSubmit={async () => {
           setError('')
-          if (!emailOk) return
+          if (!(emailOk || (!apply && bareUser))) return
           try {
-            sentTo.current = email.trim()
+            sentTo.current = apply ? email.trim() : loginAddr()
             if (apply) await applyStart(sentTo.current, why, [...ticked], undefined, named)
             else await loginStart(sentTo.current)
             setCode(''); setSentAt(Date.now()); go({ s: apply ? 'apply-code' : 'login-code' })
@@ -235,11 +242,11 @@ export function StartScreen({ onIn, invited, error: given }: { onIn: (r: SignedI
         }}>{(sending) => <>
           <h3>{apply ? 'Your e-mail' : 'Log in'}</h3>
           <p className="hint">{apply ? 'We send a 6-digit code to check it’s yours. The stewards’ answer comes here too.' : 'We send a 6-digit code to your e-mail. No password.'}</p>
-          <label className="field"><span>E-mail</span>
-            <input className="input" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required autoFocus
-              placeholder="you@example.org" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+          <label className="field"><span>{apply ? 'E-mail' : 'E-mail or username'}</span>
+            <input className="input" type={apply ? 'email' : 'text'} inputMode="email" autoComplete={apply ? 'email' : 'username'} autoCapitalize="none" spellCheck={false} required autoFocus
+              placeholder={apply ? 'you@example.org' : 'you@example.org or your username'} value={email} onChange={(e) => setEmail(e.target.value)} /></label>
           {err}
-          <button className="btn" disabled={!emailOk}>{sending ? 'Sending the code…' : 'Send me a code'}</button>
+          <button className="btn" disabled={!(emailOk || (!apply && bareUser))}>{sending ? 'Sending the code…' : 'Send me a code'}</button>
           <button type="button" className="link" onClick={() => go(apply ? { s: 'apply' } : { s: 'start' })}>‹ Back</button>
         </>}</Form>
       </div>
@@ -253,7 +260,9 @@ export function StartScreen({ onIn, invited, error: given }: { onIn: (r: SignedI
         {head}
         <div className="join-sheet start-form">
           <h3>Check your e-mail</h3>
-          <p>We sent a 6-digit code <b>by e-mail</b> to <b className="addr">{sentTo.current}</b>. It can take a minute.</p>
+          {ownAddr(sentTo.current)
+            ? <p>We sent a 6-digit code <b>by e-mail</b> to the address <b className="addr">{sentTo.current.split('@')[0]}</b> uses here. It can take a minute.</p>
+            : <p>We sent a 6-digit code <b>by e-mail</b> to <b className="addr">{sentTo.current}</b>. It can take a minute.</p>}
           <CodeBoxes value={code} disabled={busy} invalid={!!error} onChange={(v) => { setCode(v); setError(''); if (v.length === 6) void codeStep(v, from) }} />
           <CodeHelp email={sentTo.current} />
           <div className="join-state" role="status" aria-live="polite">
