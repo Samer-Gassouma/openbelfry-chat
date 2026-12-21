@@ -2,6 +2,7 @@ import { OutsidePrivacy, RequestsScreen } from './Outside'
 import { outsideHere } from '../core/outside'
 import { startPrivReceipts } from '../core/privsend'
 import { readReceipts, setReadReceipts, startSettings } from '../core/settings'
+import { startMute } from '../core/mute'
 import { MyFace } from './Pending'
 import { dismissNotice, notices } from '../core/notice'
 import { plainError } from '../core/net'
@@ -281,6 +282,7 @@ function Village({ session, onSignOut, onSignIn }: { session: Session; onSignOut
         void startReadState() // what I read, shared across my devices (before startDms: it reads the marks)
         void startReceipts() // group receipts (docs/receipts.md §2): the ticks under my channel messages
         void startSettings() // my settings across my devices (belfry:settings: read receipts, §5)
+        void startMute() // NIP-51 mute list (kind 10000)
         void startPrivReceipts() // private receipts, sending (§3): my 8576 in people conversations and private groups
         // sealed conversations (docs/sealed.md): this sign-in's device key is the session's client
         // key; members and admins only, never a guest session (§5.1). Sends wait until it has loaded.

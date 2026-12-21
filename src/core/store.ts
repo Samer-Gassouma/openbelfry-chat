@@ -185,7 +185,7 @@ const SEALED_ANCHOR_D = 'belfry:sealed'
 function addressOf(e: NostrEvent): string | undefined {
   const k = e.kind
   if (k === 0 || k === 3 || (k >= 10000 && k < 20000)) return `${k}:${e.pubkey}`
-  if (k !== 30078 && k !== 38576) return undefined
+  if (k < 30000 || k >= 40000) return undefined
   const d = e.tags.find((t) => t[0] === 'd')?.[1] ?? ''
   return d === SEALED_ANCHOR_D ? undefined : `${k}:${e.pubkey}:${d}`
 }

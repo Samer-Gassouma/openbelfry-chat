@@ -1,3 +1,4 @@
+import { isMuted } from "./mute"
 import { guestInfo } from './auth'
 import { foldHead } from '../lib/fold'
 import { wellKnown } from './wellknown'
@@ -657,9 +658,16 @@ function dmIndex() {
 }
 
 /** Where an outside message goes for me (outsidecore.ts): a conversation, a request, or hidden. */
-const outsidePlace = (d: Dm, people: OutsidePeople, iWrote: boolean): Place => (d.mine ? 'conversation' : placeOf(people, outsideKey(d.conv), d.at, iWrote))
+const outsidePlace = (d: Dm, people: OutsidePeople, iWrote: boolean): Place => {
+  if (d.mine) return 'conversation'
+  const pk = outsideKey(d.conv)
+  if (isMuted(pk)) return 'hidden'
+  return placeOf(people, pk, d.at, iWrote)
+}
 /** CONV's messages I see: an outside one without what I deleted or blocked (none while the belfry has it off). */
 function visible(conv: Conv, list: Dm[]): Dm[] {
+  const peer = isOutside(conv) ? outsideKey(conv) : /^dm:([0-9a-f]{64})$/.exec(conv)?.[1]
+  if (peer && isMuted(peer)) return []
   if (!isOutside(conv)) return list
   if (!outsideHere()) return []
   const people = outsidePeople(), iWrote = list.some((d) => d.mine)
