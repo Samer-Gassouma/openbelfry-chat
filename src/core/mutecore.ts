@@ -3,8 +3,8 @@
 //
 // Kind 10000 is the mute list: a replaceable event of mine whose ["p", <key>] tags are the people
 // I mute (["t", <topic>], ["e", <event>], ["word", <word>] mute those too, and are kept as they
-// are). The content may be a JSON array of tags I mute privately (encrypted to myself): read
-// when it was decrypted already, never written here.
+// are). Public p tags from older lists are still read; new mutes go only in the private list: the
+// content is a JSON array of tags, NIP-44 encrypted to myself. mute.ts reads and writes it.
 
 export const MUTE_KIND = 10000
 const HEX = /^[0-9a-f]{64}$/

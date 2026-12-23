@@ -17,6 +17,12 @@ export const outboxItems = (): unknown[] => []
 export const dropOutbox = async (_id: string) => {}
 export const me = () => g.__ME
 export const enqueue = async (..._a: unknown[]): Promise<string> => ''
+export const currentSigner = () => ({
+  pubkey: g.__ME,
+  sign: async () => { throw new Error('no signer in vectors') },
+  encrypt: async (_peer: string, _text: string) => { throw new Error('no signer in vectors') },
+  decrypt: async (_peer: string, _payload: string) => { throw new Error('no signer in vectors') },
+})
 export const setWriteGuard = () => {}
 export const belfryAdminKeys = (): string[] => []
 export const belfryGroupsKey = (): string => ''
